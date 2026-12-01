@@ -245,7 +245,7 @@ class _OutboundMetrics {
       gap: 16,
       ipTop: 10,
       cellGap: 28,
-      badgeSize: 48,
+      badgeSize: 51.2,
       ip: AppTextStyle.title1,
       buttonSize: 104,
       buttonSlot: 120,
@@ -257,7 +257,7 @@ class _OutboundMetrics {
       gap: 16,
       ipTop: 8,
       cellGap: 22,
-      badgeSize: 40,
+      badgeSize: 44.0,
       ip: AppTextStyle.title2,
       buttonSize: 84,
       buttonSlot: 100,
@@ -269,7 +269,7 @@ class _OutboundMetrics {
       gap: 10,
       ipTop: 12,
       cellGap: 18,
-      badgeSize: 48,
+      badgeSize: 51.2,
       ip: AppTextStyle.title2,
       buttonSize: 88,
       buttonSlot: 88,
@@ -778,7 +778,7 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
         cardColor,
       ),
     );
-    final ringPadding = size >= 44 ? 2.4 : 2.0;
+    const ringPadding = 4.0;
     final flagSize = size - ringPadding * 2;
     final flagAsset = _displayedFlagAsset;
     final cloverChild = code == null || code.isEmpty
