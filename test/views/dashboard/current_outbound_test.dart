@@ -577,8 +577,35 @@ void main() {
           tintedScheme,
           ColorStyle.tinted,
         );
-        expect(tintedOverlay.tintVeil.a, greaterThan(0));
-        expect(tintedOverlay.colorMatrix[0], lessThan(0.9));
+        expect(tintedOverlay.tintVeil.a, 0);
+        expect(tintedOverlay.colorMatrix[0], greaterThan(0.92));
+        final cnHalo = countryFlagHaloColors(
+          'CN',
+          vividScheme,
+          ColorStyle.vivid,
+        );
+        expect(cnHalo.colors, hasLength(1));
+        expect(cnHalo.innerRim.a, 0);
+        final jpHalo = countryFlagHaloColors(
+          'JP',
+          vividScheme,
+          ColorStyle.vivid,
+        );
+        expect(jpHalo.colors, hasLength(1));
+        expect(jpHalo.innerRim.a, greaterThan(0));
+        final usHalo = countryFlagHaloColors(
+          'US',
+          tintedScheme,
+          ColorStyle.tinted,
+        );
+        expect(usHalo.colors, hasLength(8));
+        expect(usHalo.innerRim.a, 0);
+        final monoUsHalo = countryFlagHaloColors(
+          'US',
+          monoScheme,
+          ColorStyle.monochrome,
+        );
+        expect(monoUsHalo.colors, hasLength(1));
         final sameToneSeeds = <Color>[
           const Color(0xFF77D5FF),
           const Color(0xFFADCAFF),
