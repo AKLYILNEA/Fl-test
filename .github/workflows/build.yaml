@@ -1,4 +1,5 @@
 name: build
+run-name: build ${{ github.ref_name }}
 
 on:
   push:
@@ -22,9 +23,6 @@ jobs:
           - platform: android
             os: ubuntu-latest
             arch: arm64
-          - platform: windows
-            os: Windows-2022
-            arch: amd64
 
     steps:
       - name: Free disk space (Linux)
@@ -150,13 +148,13 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: artifact-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) }}
+          name: FlClash-${{ github.ref_name }}-android-arm64
           path: ./dist
           overwrite: true
 
   publish:
     # action-gh-release needs a tag, and a manual run has no version to publish.
-    if: startsWith(github.ref, 'refs/tags/')
+    if: false
     permissions:
       contents: write
     needs: [ build ]
