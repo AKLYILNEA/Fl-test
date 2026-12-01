@@ -761,9 +761,9 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
       seedColor: seedColor,
     );
     final flagOverlay = countryFlagOverlayStyle(colorScheme, colorStyle);
-    final ringPadding = size >= 44 ? 1.8 : 1.4;
+    final ringPadding = size >= 44 ? 1.2 : 1.0;
     final flagSize = size - ringPadding * 2;
-    final haloOutset = size >= 44 ? 6.5 : 5.2;
+    final haloOutset = size >= 44 ? 8.0 : 6.4;
     final flagAsset = _displayedFlagAsset;
     final hoverBoost = enabled && _hovered ? 1.16 : 1.0;
     final hoverTint = enabled && _hovered
@@ -904,7 +904,7 @@ class CountryBadgeShape extends StatelessWidget {
     this.haloColors = const <Color>[],
     this.haloPeakAlpha = 0.0,
     this.flagSize,
-    this.haloOutset = 6.5,
+    this.haloOutset = 8.0,
     required this.size,
     this.ring,
     this.child,
@@ -1026,7 +1026,7 @@ class _CountryBadgeMorphPainter extends CustomPainter {
       final flagRadius = flagSize / 2;
       final outerRadius = flagRadius + haloOutset;
       final rStart = ((flagRadius - 0.6) / outerRadius).clamp(0.0, 0.99);
-      final rRim = ((flagRadius + 1.35) / outerRadius).clamp(rStart, 0.99);
+      final rRim = ((flagRadius + 1.8) / outerRadius).clamp(rStart, 0.99);
       final rMid1 = ((flagRadius + haloOutset * 0.48) / outerRadius).clamp(
         rRim,
         0.99,
@@ -1038,9 +1038,9 @@ class _CountryBadgeMorphPainter extends CustomPainter {
       final stops = <double>[rStart, rRim, rMid1, rMid2, 1.0];
       final alphas = <double>[
         haloPeakAlpha,
-        haloPeakAlpha * 0.78,
-        haloPeakAlpha * 0.40,
-        haloPeakAlpha * 0.13,
+        haloPeakAlpha * 0.80,
+        haloPeakAlpha * 0.42,
+        haloPeakAlpha * 0.14,
         0.0,
       ];
 
