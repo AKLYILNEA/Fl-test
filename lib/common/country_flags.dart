@@ -281,7 +281,7 @@ Color _edgeTokenColor(String token, bool isDark) {
     final mono = isDark ? const Color(0xFFBAC4D4) : const Color(0xFF7B8799);
     return (
       colors: [mono],
-      peakAlpha: isDark ? 0.42 : 0.34,
+      peakAlpha: isDark ? 0.48 : 0.38,
       innerRim: isDark ? const Color(0x00000000) : const Color(0x1E5A6B82),
     );
   }
@@ -313,10 +313,10 @@ Color _edgeTokenColor(String token, bool isDark) {
       : [for (var i = 0; i < 8; i++) resolve(effective[i])];
 
   final peakAlpha = switch (style) {
-    ColorStyle.vivid => isDark ? 0.56 : 0.46,
-    ColorStyle.tinted => isDark ? 0.52 : 0.43,
-    ColorStyle.soft => isDark ? 0.42 : 0.35,
-    ColorStyle.monochrome => isDark ? 0.42 : 0.34,
+    ColorStyle.vivid => isDark ? 0.66 : 0.56,
+    ColorStyle.tinted => isDark ? 0.62 : 0.52,
+    ColorStyle.soft => isDark ? 0.50 : 0.42,
+    ColorStyle.monochrome => isDark ? 0.48 : 0.38,
   };
 
   final hasWhiteRim = uniqueTokens.contains('s');
