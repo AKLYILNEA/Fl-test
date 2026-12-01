@@ -606,6 +606,19 @@ void main() {
           ColorStyle.monochrome,
         );
         expect(monoUsHalo.colors, hasLength(1));
+        final dualUs = countryFlagDualAuraColors(
+          'US',
+          vividScheme,
+          ColorStyle.vivid,
+        );
+        expect(dualUs.primary, isNot(dualUs.secondary));
+        expect(dualUs.peakAlpha, closeTo(0.50, 0.01));
+        final dualMono = countryFlagDualAuraColors(
+          'US',
+          monoScheme,
+          ColorStyle.monochrome,
+        );
+        expect(dualMono.primary, dualMono.secondary);
         final sameToneSeeds = <Color>[
           const Color(0xFF77D5FF),
           const Color(0xFFADCAFF),

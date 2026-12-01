@@ -399,3 +399,119 @@ List<double> _flagToneMatrix(
     tintVeil: const Color(0x00000000),
   );
 }
+
+/// Whether [countryCode] has a white/silver outer edge segment.
+bool countryFlagHasWhiteRim(String? countryCode) {
+  final code = countryCode?.trim().toLowerCase();
+  final pattern = code != null ? _flagEdgePatterns[code] : null;
+  if (pattern != null && pattern.isNotEmpty) {
+    return pattern.contains('s');
+  }
+  return countryFlagTone(countryCode) == CountryFlagTone.grey;
+}
+
+Color _morandiTokenColor(String token, bool isDark) {
+  return switch (token) {
+    'r' => isDark ? const Color(0xFFD96E76) : const Color(0xFFC4565E),
+    'b' => isDark ? const Color(0xFF6894D4) : const Color(0xFF4C74AD),
+    'g' => isDark ? const Color(0xFF66B882) : const Color(0xFF4B9B66),
+    'y' => isDark ? const Color(0xFFDFB362) : const Color(0xFFC89846),
+    'k' => isDark ? const Color(0xFF8F99A8) : const Color(0xFF748092),
+    _ => isDark ? const Color(0xFFA6B5CA) : const Color(0xFF8E9DB2),
+  };
+}
+
+/// Derives a calm, desaturated 2-tone diagonal aura for Plan 3.
+({Color primary, Color secondary, double peakAlpha, Color innerRim})
+countryFlagDualAuraColors(
+  String? countryCode,
+  ColorScheme colorScheme,
+  ColorStyle style, {
+  Color? seedColor,
+}) {
+  final isDark = colorScheme.brightness == Brightness.dark;
+  final source = Hct.fromInt((seedColor ?? colorScheme.primary).toARGB32());
+  final isMonochrome = style == ColorStyle.monochrome || source.chroma < 8.0;
+  final hasWhiteRim = countryFlagHasWhiteRim(countryCode);
+  final innerRim = !isDark && hasWhiteRim
+      ? const Color(0x2956667E)
+      : (isDark ? const Color(0x17FFFFFF) : const Color(0x0A000000));
+
+  if (isMonochrome) {
+    final mono = isDark ? const Color(0xFFAAB5C5) : const Color(0xFF7C889A);
+    return (
+      primary: mono,
+      secondary: mono,
+      peakAlpha: isDark ? 0.46 : 0.36,
+      innerRim: innerRim,
+    );
+  }
+
+  final code = countryCode?.trim().toLowerCase();
+  final pattern = code != null ? _flagEdgePatterns[code] : null;
+  final fallbackToken = switch (countryFlagTone(countryCode)) {
+    CountryFlagTone.red => 'r',
+    CountryFlagTone.blue => 'b',
+    CountryFlagTone.green => 'g',
+    CountryFlagTone.yellow => 'y',
+    CountryFlagTone.grey => 's',
+  };
+  final effective = (pattern != null && pattern.length == 8)
+      ? pattern
+      : fallbackToken * 8;
+
+  final counts = <String, int>{};
+  for (var i = 0; i < effective.length; i++) {
+    final ch = effective[i];
+    counts[ch] = (counts[ch] ?? 0) + 1;
+  }
+  final chromatic = counts.entries
+      .where((e) => e.key != 's' && e.key != 'k')
+      .toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+
+  late final Color c1;
+  late final Color c2;
+  if (code == 'jp') {
+    c1 = isDark ? const Color(0xFFA9B8CE) : const Color(0xFF93A1B5);
+    c2 = isDark ? const Color(0xFFCFA5AC) : const Color(0xFFB58D94);
+  } else if (code == 'kr') {
+    c1 = isDark ? const Color(0xFFA4B5CC) : const Color(0xFF8D9DB3);
+    c2 = isDark ? const Color(0xFFB8BDD2) : const Color(0xFF9EA4B8);
+  } else if (chromatic.length >= 2) {
+    c1 = _morandiTokenColor(chromatic[0].key, isDark);
+    c2 = _morandiTokenColor(chromatic[1].key, isDark);
+  } else if (chromatic.length == 1) {
+    final tok = chromatic.first.key;
+    c1 = _morandiTokenColor(tok, isDark);
+    c2 = switch (tok) {
+      'r' => isDark ? const Color(0xFFE69578) : const Color(0xFFD27962),
+      'b' => isDark ? const Color(0xFF85AEE6) : const Color(0xFF658EC8),
+      'g' => isDark ? const Color(0xFFA4CC72) : const Color(0xFF8AB25A),
+      'y' => isDark ? const Color(0xFFE8C47A) : const Color(0xFFD4AC60),
+      _ => _morandiTokenColor('s', isDark),
+    };
+  } else {
+    c1 = _morandiTokenColor('s', isDark);
+    c2 = _morandiTokenColor('k', isDark);
+  }
+
+  final softMix = style == ColorStyle.soft ? 0.22 : 0.0;
+  final neutral = isDark ? const Color(0xFFA6B5CA) : const Color(0xFF8E9DB2);
+  final primary = softMix > 0 ? Color.lerp(c1, neutral, softMix)! : c1;
+  final secondary = softMix > 0 ? Color.lerp(c2, neutral, softMix)! : c2;
+
+  final peakAlpha = switch (style) {
+    ColorStyle.vivid => isDark ? 0.60 : 0.50,
+    ColorStyle.tinted => isDark ? 0.56 : 0.46,
+    ColorStyle.soft => isDark ? 0.46 : 0.38,
+    ColorStyle.monochrome => isDark ? 0.46 : 0.36,
+  };
+
+  return (
+    primary: primary,
+    secondary: secondary,
+    peakAlpha: peakAlpha,
+    innerRim: innerRim,
+  );
+}

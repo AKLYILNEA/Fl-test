@@ -754,7 +754,7 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
         ? Color(themeSpec.primaryColor!)
         : dynamicSeed;
     final colorStyle = themeSpec.colorStyle;
-    final halo = countryFlagHaloColors(
+    final dual = countryFlagDualAuraColors(
       _displayedCountryCode,
       colorScheme,
       colorStyle,
@@ -763,9 +763,9 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
     final flagOverlay = countryFlagOverlayStyle(colorScheme, colorStyle);
     final ringPadding = size >= 44 ? 1.2 : 1.0;
     final flagSize = size - ringPadding * 2;
-    final haloOutset = size >= 44 ? 8.0 : 6.4;
+    final haloOutset = size >= 44 ? 6.4 : 5.0;
     final flagAsset = _displayedFlagAsset;
-    final hoverBoost = enabled && _hovered ? 1.16 : 1.0;
+    final hoverBoost = enabled && _hovered ? 1.15 : 1.0;
     final hoverTint = enabled && _hovered
         ? foreground.withValues(alpha: 0.08)
         : const Color(0x00000000);
@@ -809,8 +809,8 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
                 final fill = cloverColor.withValues(
                   alpha: cloverColor.a * bodyAlpha,
                 );
-                final haloAlpha = (halo.peakAlpha * (1 - t * 1.55) * hoverBoost)
-                    .clamp(0.0, 0.85);
+                final haloAlpha = (dual.peakAlpha * (1 - t * 1.55) * hoverBoost)
+                    .clamp(0.0, 0.75);
                 final flagOpacity = flagAsset == null
                     ? 0.0
                     : (1 - t * 1.45).clamp(0.0, 1.0);
@@ -822,7 +822,7 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
                   rotation: rotation,
                   color: fill,
                   glow: const Color(0x00000000),
-                  haloColors: halo.colors,
+                  haloColors: [dual.primary, dual.secondary],
                   haloPeakAlpha: haloAlpha,
                   flagSize: flagSize,
                   haloOutset: haloOutset,
@@ -844,11 +844,11 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
                                   child: CustomPaint(
                                     foregroundPainter:
                                         (flagOverlay.tintVeil.a > 0 ||
-                                            halo.innerRim.a > 0 ||
+                                            dual.innerRim.a > 0 ||
                                             hoverTint.a > 0)
                                         ? _FlagRimPainter(
                                             tintVeil: flagOverlay.tintVeil,
-                                            innerRim: halo.innerRim,
+                                            innerRim: dual.innerRim,
                                             hoverTint: hoverTint,
                                           )
                                         : null,
@@ -904,7 +904,7 @@ class CountryBadgeShape extends StatelessWidget {
     this.haloColors = const <Color>[],
     this.haloPeakAlpha = 0.0,
     this.flagSize,
-    this.haloOutset = 8.0,
+    this.haloOutset = 6.4,
     required this.size,
     this.ring,
     this.child,
@@ -953,7 +953,7 @@ class _FlagRimPainter extends CustomPainter {
     required this.hoverTint,
   });
 
-  static const _rimWidth = 0.6;
+  static const _rimWidth = 0.75;
 
   final Color tintVeil;
   final Color innerRim;
@@ -1026,7 +1026,7 @@ class _CountryBadgeMorphPainter extends CustomPainter {
       final flagRadius = flagSize / 2;
       final outerRadius = flagRadius + haloOutset;
       final rStart = ((flagRadius - 0.6) / outerRadius).clamp(0.0, 0.99);
-      final rRim = ((flagRadius + 1.8) / outerRadius).clamp(rStart, 0.99);
+      final rRim = ((flagRadius + 1.45) / outerRadius).clamp(rStart, 0.99);
       final rMid1 = ((flagRadius + haloOutset * 0.48) / outerRadius).clamp(
         rRim,
         0.99,
@@ -1038,14 +1038,14 @@ class _CountryBadgeMorphPainter extends CustomPainter {
       final stops = <double>[rStart, rRim, rMid1, rMid2, 1.0];
       final alphas = <double>[
         haloPeakAlpha,
-        haloPeakAlpha * 0.80,
-        haloPeakAlpha * 0.42,
-        haloPeakAlpha * 0.14,
+        haloPeakAlpha * 0.74,
+        haloPeakAlpha * 0.36,
+        haloPeakAlpha * 0.11,
         0.0,
       ];
-
-      if (haloColors.length == 1) {
-        final base = haloColors.first;
+      final c1 = haloColors.first;
+      final c2 = haloColors.length > 1 ? haloColors[1] : c1;
+      if (c1 == c2) {
         canvas.drawCircle(
           center,
           outerRadius,
@@ -1053,16 +1053,12 @@ class _CountryBadgeMorphPainter extends CustomPainter {
             ..shader = ui.Gradient.radial(
               center,
               outerRadius,
-              [for (final a in alphas) base.withValues(alpha: a)],
+              [for (final a in alphas) c1.withValues(alpha: a)],
               stops,
             ),
         );
       } else {
-        final sweepColors = [...haloColors, haloColors.first];
-        final sweepStops = [
-          for (var i = 0; i < sweepColors.length; i++)
-            i / (sweepColors.length - 1),
-        ];
+        final d = outerRadius * 0.72;
         canvas.saveLayer(
           Rect.fromCircle(center: center, radius: outerRadius),
           Paint(),
@@ -1071,7 +1067,11 @@ class _CountryBadgeMorphPainter extends CustomPainter {
           center,
           outerRadius,
           Paint()
-            ..shader = ui.Gradient.sweep(center, sweepColors, sweepStops),
+            ..shader = ui.Gradient.linear(
+              Offset(center.dx - d, center.dy - d),
+              Offset(center.dx + d, center.dy + d),
+              [c1, c2],
+            ),
         );
         canvas.drawCircle(
           center,
