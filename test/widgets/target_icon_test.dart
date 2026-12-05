@@ -142,7 +142,8 @@ void main() {
         inner: inner,
         minCacheDuration: const Duration(days: 7),
       );
-      final shortExpiry = DateTime.now().add(const Duration(minutes: 5));
+      final now = DateTime.now();
+      final shortExpiry = now.add(const Duration(minutes: 5));
       final requested = <String>[];
       var failRaw = false;
 
@@ -165,7 +166,10 @@ void main() {
         headers: const {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'},
       );
       expect(firstRes.statusCode, 200);
-      expect(firstRes.validTill, shortExpiry);
+      expect(
+        firstRes.validTill.isAfter(now.add(const Duration(days: 6))),
+        isTrue,
+      );
       expect(
         requested,
         contains(

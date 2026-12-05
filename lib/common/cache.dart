@@ -229,7 +229,10 @@ class IconFileService extends FileService {
           final rawResponse = await _fetchFresh(rawUrl, freshHeaders);
           if (rawResponse.statusCode >= 200 && rawResponse.statusCode < 300) {
             unawaited(purgeFuture);
-            return rawResponse;
+            // Keep the GitHub raw override valid for minCacheDuration (7 days >>
+            // jsDelivr's 12h @branch TTL) so background resume after 5 minutes
+            // does not revalidate against jsDelivr and overwrite with stale v1.
+            return _MinCacheFileServiceResponse(rawResponse, minCacheDuration);
           }
           _discardResponse(rawResponse);
         } catch (_) {
