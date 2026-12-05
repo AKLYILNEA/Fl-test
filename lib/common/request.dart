@@ -118,9 +118,7 @@ class Request {
     ProviderReader read,
   ) async {
     final target = downloadTarget(url);
-    final checkCertificate = read(
-      appSettingProvider.select((state) => state.checkCertificate),
-    );
+    final checkCertificate = read(appSettingProvider).checkCertificate;
     final result = await read(coreHandlerProvider).downloadProfileDirect(
       url: target.uri.toString(),
       headers: {
