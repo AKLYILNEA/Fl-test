@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -10,7 +9,6 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -387,112 +385,14 @@ class _MultiplierBadge extends StatelessWidget {
           ? (const Color(0x33F87171), const Color(0xFFFCA5A5))
           : (const Color(0x24EF4444), const Color(0xFFB91C1C)),
     };
-    final textStyle = AppTextStyle.caption2
-        .of(context, emphasized: true)
-        .copyWith(
-          fontSize: 10,
-          height: 1.2,
-          leadingDistribution: TextLeadingDistribution.even,
-          color: fg,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        );
-    return DecoratedBox(
-      decoration: ShapeDecoration(color: bg, shape: AppShape.xs),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-        child: _CapCentered(
-          fontSize: textStyle.fontSize!,
-          child: Text(
-            info.badgeLabel,
-            maxLines: 1,
-            softWrap: false,
-            textAlign: TextAlign.center,
-            style: textStyle,
-          ),
-        ),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: TonalChip(
+        label: info.badgeLabel,
+        color: bg,
+        foregroundColor: fg,
       ),
-    );
-  }
-}
-
-/// Centers digit/cap glyphs optically inside a tight pill using the actual
-/// rendered alphabetic baseline (matching prism_ui's `TonalChip`).
-class _CapCentered extends SingleChildRenderObjectWidget {
-  static const _capHeightPerEm = 0.7;
-
-  final double fontSize;
-
-  const _CapCentered({required this.fontSize, required super.child});
-
-  double _capHeight(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(fontSize) * _capHeightPerEm;
-
-  @override
-  _RenderCapCentered createRenderObject(BuildContext context) =>
-      _RenderCapCentered(_capHeight(context));
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderCapCentered renderObject,
-  ) {
-    renderObject.capHeight = _capHeight(context);
-  }
-}
-
-class _RenderCapCentered extends RenderShiftedBox {
-  _RenderCapCentered(this._capHeight) : super(null);
-
-  double _capHeight;
-
-  set capHeight(double value) {
-    if (_capHeight == value) {
-      return;
-    }
-    _capHeight = value;
-    markNeedsLayout();
-  }
-
-  double _shift(Size size, double alphabeticBaseline) =>
-      (size.height + _capHeight) / 2 - alphabeticBaseline;
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      child?.getDryLayout(constraints) ?? constraints.smallest;
-
-  @override
-  double? computeDryBaseline(
-    covariant BoxConstraints constraints,
-    TextBaseline baseline,
-  ) {
-    final child = this.child;
-    if (child == null) {
-      return null;
-    }
-    final alphabetic = child.getDryBaseline(
-      constraints,
-      TextBaseline.alphabetic,
-    );
-    final result = child.getDryBaseline(constraints, baseline);
-    if (alphabetic == null || result == null) {
-      return null;
-    }
-    return result + _shift(child.getDryLayout(constraints), alphabetic);
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(constraints, parentUsesSize: true);
-    size = child.size;
-    final baseline = child.getDistanceToBaseline(TextBaseline.alphabetic);
-    (child.parentData! as BoxParentData).offset = Offset(
-      0,
-      baseline == null ? 0 : _shift(size, baseline),
     );
   }
 }
