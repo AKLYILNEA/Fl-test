@@ -18,6 +18,7 @@ import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/text_ink.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -930,6 +931,19 @@ class CountryBadgeShape extends StatelessWidget {
   }
 }
 
+/// Computes the unit-square linear gradient endpoints counter-rotated by
+/// [rotation] around `(0.5, 0.5)` so the 135-degree dual-tone ring gradient
+/// stays locked in screen space across clover rotation and never jumps when
+/// `morphProgress` settles to `0`.
+@visibleForTesting
+({Offset from, Offset to}) countryBadgeGradientEndpoints(double rotation) {
+  final cosR = math.cos(-rotation);
+  final sinR = math.sin(-rotation);
+  final dx = 0.36 * cosR - 0.36 * sinR;
+  final dy = 0.36 * sinR + 0.36 * cosR;
+  return (from: Offset(0.5 - dx, 0.5 - dy), to: Offset(0.5 + dx, 0.5 + dy));
+}
+
 class _CountryBadgeMorphPainter extends CustomPainter {
   const _CountryBadgeMorphPainter({
     required this.morphProgress,
@@ -980,11 +994,11 @@ class _CountryBadgeMorphPainter extends CustomPainter {
     final path = _badgeMorphPath(morphProgress);
     final paint = Paint();
     if (hasGradient) {
-      paint.shader = ui.Gradient.linear(
-        const Offset(0.14, 0.14),
-        const Offset(0.86, 0.86),
-        [color, secondaryColor],
-      );
+      final endpoints = countryBadgeGradientEndpoints(rotation);
+      paint.shader = ui.Gradient.linear(endpoints.from, endpoints.to, [
+        color,
+        secondaryColor,
+      ]);
     } else {
       paint.color = color;
     }

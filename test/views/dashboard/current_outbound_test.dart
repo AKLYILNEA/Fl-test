@@ -619,6 +619,32 @@ void main() {
           ColorStyle.monochrome,
         );
         expect(dualMono.primary, dualMono.secondary);
+        for (final angle in [
+          0.0,
+          math.pi / 2,
+          math.pi,
+          3 * math.pi / 2,
+          1.23,
+        ]) {
+          final endpoints = countryBadgeGradientEndpoints(angle);
+          Offset rotateAroundCenter(Offset p) {
+            final ux = p.dx - 0.5;
+            final uy = p.dy - 0.5;
+            final cosA = math.cos(angle);
+            final sinA = math.sin(angle);
+            return Offset(
+              0.5 + ux * cosA - uy * sinA,
+              0.5 + ux * sinA + uy * cosA,
+            );
+          }
+
+          final screenFrom = rotateAroundCenter(endpoints.from);
+          final screenTo = rotateAroundCenter(endpoints.to);
+          expect(screenFrom.dx, closeTo(0.14, 1e-9));
+          expect(screenFrom.dy, closeTo(0.14, 1e-9));
+          expect(screenTo.dx, closeTo(0.86, 1e-9));
+          expect(screenTo.dy, closeTo(0.86, 1e-9));
+        }
         final sameToneSeeds = <Color>[
           const Color(0xFF77D5FF),
           const Color(0xFFADCAFF),
