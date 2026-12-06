@@ -295,6 +295,16 @@ double? _extractRate(RegExpMatch match) {
   return (value * 1000).roundToDouble() / 1000;
 }
 
+const String _barSepChars = '|｜丨︱│┃';
+
+int _separatorPriority(String rawSep) {
+  final trimmed = rawSep.trim();
+  if (trimmed.isEmpty) return 0;
+  if (_barSepChars.contains(trimmed[0])) return 3;
+  final hasSpace = rawSep.length > trimmed.length;
+  return hasSpace ? 2 : 1;
+}
+
 String _stripMatchAndClean(String rawName, int start, int end) {
   final before = rawName.substring(0, start);
   final after = rawName.substring(end);
@@ -330,12 +340,22 @@ String _stripMatchAndClean(String rawName, int start, int end) {
     // Head position: "[2x] 新加坡W02" -> "新加坡W02"
     joined = rightSepMatch != null ? after.substring(rightSepMatch.end) : after;
   } else if (leftSepMatch != null && rightSepMatch != null) {
-    // Middle position flanked by separators: "美国 | 1.5x | IEPL" -> "美国 | IEPL"
+    // Middle position flanked by separators: preserve the higher-precedence
+    // structural separator (e.g. "新加坡01-0.1倍 | 电信" -> "新加坡01 | 电信").
     final cleanBefore = before.substring(0, leftSepMatch.start).trimRight();
     final cleanAfter = after.substring(rightSepMatch.end).trimLeft();
-    final sepSample = leftSepMatch.group(0)!.trim();
+    final leftRaw = leftSepMatch.group(0)!;
+    final rightRaw = rightSepMatch.group(0)!;
+    final chosenRaw =
+        _separatorPriority(rightRaw) > _separatorPriority(leftRaw)
+        ? rightRaw
+        : leftRaw;
+    final sepSample = chosenRaw.trim();
     final primarySep = sepSample.isNotEmpty ? sepSample[0] : '|';
-    joined = '$cleanBefore $primarySep $cleanAfter';
+    final hasSpace = chosenRaw.length > sepSample.length;
+    joined = hasSpace
+        ? '$cleanBefore $primarySep $cleanAfter'
+        : '$cleanBefore$primarySep$cleanAfter';
   } else if (leftSepMatch != null) {
     // Separator only on left: "日本 - 1.5x IEPL" -> "日本 IEPL"
     final cleanBefore = before.substring(0, leftSepMatch.start).trimRight();
