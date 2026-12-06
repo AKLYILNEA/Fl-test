@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -66,12 +67,12 @@ class ProxyCard extends ConsumerWidget {
 
   Measure get measure => globalState.measure;
 
-  Widget _buildProxyNameText(BuildContext context) {
+  Widget _buildProxyNameText(BuildContext context, String displayName) {
     if (type == ProxyCardType.compact) {
       return SizedBox(
         height: measure.textHeight(AppTextStyle.subheadline) * 1,
         child: EmojiText(
-          proxy.name,
+          displayName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyle.subheadline.of(context),
@@ -81,7 +82,7 @@ class ProxyCard extends ConsumerWidget {
       return SizedBox(
         height: measure.textHeight(AppTextStyle.subheadline) * 2,
         child: EmojiText(
-          proxy.name,
+          displayName,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyle.subheadline.of(context),
@@ -166,8 +167,12 @@ class ProxyCard extends ConsumerWidget {
     return icon;
   }
 
-  Widget _buildNameRow(BuildContext context, WidgetRef ref) {
-    final name = _buildProxyNameText(context);
+  Widget _buildNameRow(
+    BuildContext context,
+    WidgetRef ref,
+    String displayName,
+  ) {
+    final name = _buildProxyNameText(context, displayName);
     final iconStyle = ref.watch(
       proxiesStyleSettingProvider.select((state) => state.iconStyle),
     );
@@ -206,6 +211,12 @@ class ProxyCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final measure = globalState.measure;
     final isLoose = type == ProxyCardType.loose;
+    final isGroup = GroupType.values.any((t) => t.name == proxy.type);
+    final multiplier = parseProxyMultiplier(
+      proxy.name,
+      isGroup: isGroup,
+      proxyType: proxy.type,
+    );
     return Consumer(
       builder: (context, ref, _) {
         final inUse = ref.watch(
@@ -241,7 +252,18 @@ class ProxyCard extends ConsumerWidget {
                 children: [
                   SizedBox(
                     height: measure.textHeight(AppTextStyle.footnote),
-                    child: _ProxyDesc(proxy: proxy, style: typeStyle),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (multiplier.hasBadge) ...[
+                          _MultiplierBadge(info: multiplier),
+                          const SizedBox(width: 5),
+                        ],
+                        Expanded(
+                          child: _ProxyDesc(proxy: proxy, style: typeStyle),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   delayText,
@@ -255,10 +277,27 @@ class ProxyCard extends ConsumerWidget {
                   children: [
                     Flexible(
                       flex: 1,
-                      child: TooltipText(
-                        text: Text(proxy.type, maxLines: 1, style: typeStyle),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (multiplier.hasBadge) ...[
+                            _MultiplierBadge(info: multiplier),
+                            const SizedBox(width: 5),
+                          ],
+                          Flexible(
+                            child: TooltipText(
+                              text: Text(
+                                proxy.type,
+                                maxLines: 1,
+                                style: typeStyle,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(width: 6),
                     delayText,
                   ],
                 ),
@@ -291,7 +330,13 @@ class ProxyCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 4,
                   children: [
-                    Expanded(child: _buildNameRow(context, ref)),
+                    Expanded(
+                      child: _buildNameRow(
+                        context,
+                        ref,
+                        multiplier.displayName,
+                      ),
+                    ),
                     if (pinned)
                       SelectionBadge(glyph: Glyphs.pin, tonal: !inUse),
                   ],
@@ -303,6 +348,62 @@ class ProxyCard extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _MultiplierBadge extends StatelessWidget {
+  const _MultiplierBadge({required this.info});
+
+  final ProxyMultiplierInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    final tier = info.tier;
+    if (tier == null) return const SizedBox.shrink();
+    final colorScheme = context.colorScheme;
+    final isDark = colorScheme.brightness == Brightness.dark;
+    final (Color bg, Color fg) = switch (tier) {
+      ProxyMultiplierTier.free => isDark
+          ? (const Color(0x2E38BDF8), const Color(0xFF7DD3FC))
+          : (const Color(0x240EA5E9), const Color(0xFF0369A1)),
+      ProxyMultiplierTier.low => isDark
+          ? (const Color(0x2E34D399), const Color(0xFF6EE7B7))
+          : (const Color(0x2410B981), const Color(0xFF047857)),
+      ProxyMultiplierTier.normal => isDark
+          ? (
+              colorScheme.onSurface.withValues(alpha: 0.11),
+              colorScheme.onSurface.withValues(alpha: 0.65),
+            )
+          : (
+              colorScheme.onSurface.withValues(alpha: 0.08),
+              colorScheme.onSurface.withValues(alpha: 0.62),
+            ),
+      ProxyMultiplierTier.elevated => isDark
+          ? (const Color(0x2EFBBF24), const Color(0xFFFCD34D))
+          : (const Color(0x29F59E0B), const Color(0xFFB45309)),
+      ProxyMultiplierTier.high => isDark
+          ? (const Color(0x33F87171), const Color(0xFFFCA5A5))
+          : (const Color(0x24EF4444), const Color(0xFFB91C1C)),
+    };
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: bg, shape: AppShape.xs),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        child: Text(
+          info.badgeLabel,
+          maxLines: 1,
+          softWrap: false,
+          style: AppTextStyle.caption2
+              .of(context, emphasized: true)
+              .copyWith(
+                fontSize: 10,
+                height: 1.15,
+                color: fg,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+        ),
+      ),
     );
   }
 }
