@@ -84,18 +84,14 @@ class ProfileIconBadge extends ConsumerWidget {
         color: accent,
       ),
     );
-    final customPadding = size >= 44 ? 7.0 : 6.0;
     final inner = SizedBox.square(
       dimension: size,
       child: customSrc.isEmpty
           ? fallback
           : Padding(
-              padding: EdgeInsets.all(customPadding),
+              padding: EdgeInsets.all(size >= 44 ? 7 : 6),
               child: IconTheme.merge(
-                data: IconThemeData(
-                  size: size - customPadding * 2,
-                  color: accent,
-                ),
+                data: IconThemeData(size: glyphSize, color: accent),
                 child: CommonTargetIcon(
                   src: customSrc,
                   fallback: fallback,

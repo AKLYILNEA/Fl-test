@@ -23,7 +23,6 @@ const _maxConcurrentIconDecodes = 4;
 // so the precache resolves at the view's ratio to share the widget's
 // ImageCache entry.
 const _iconDecodeExtent = 48;
-const _maxSvgRasterExtent = 256.0;
 
 double? _iconDevicePixelRatio() {
   final dispatcher = ui.PlatformDispatcher.instance;
@@ -64,34 +63,20 @@ class _SvgRasterKey {
   int get hashCode => Object.hash(bytes, maxExtentPx, scale);
 }
 
-/// Rasterizes an SVG icon once into Flutter's [ImageCache] at the target
-/// display extent so scrolled or newly mounted proxy icons paint synchronously
-/// on their first frame, align 1:1 with physical pixels, and share the same
-/// memory-pressure / prewarm lifecycle as raster icons.
+/// Rasterizes an SVG icon once into Flutter's [ImageCache] so scrolled or
+/// newly mounted proxy icons paint synchronously on their first frame and
+/// share the same memory-pressure / prewarm lifecycle as raster icons.
 class _SvgRasterImageProvider extends ImageProvider<_SvgRasterKey> {
-  const _SvgRasterImageProvider(
-    this.bytes, {
-    this.logicalExtent = _iconDecodeExtent * 1.0,
-  });
+  const _SvgRasterImageProvider(this.bytes);
 
   final Uint8List bytes;
-  final double logicalExtent;
-
-  static int maxExtentPxFor(double logicalExtent, double scale) {
-    final clampedExtent = logicalExtent.isFinite && logicalExtent > 0
-        ? logicalExtent.clamp(1.0, _maxSvgRasterExtent)
-        : _iconDecodeExtent.toDouble();
-    return math.max(1, (clampedExtent * scale + 1e-6).floor());
-  }
-
-  _SvgRasterKey keyForScale(double scale) {
-    return _SvgRasterKey(bytes, maxExtentPxFor(logicalExtent, scale), scale);
-  }
 
   @override
   Future<_SvgRasterKey> obtainKey(ImageConfiguration configuration) {
     final scale = configuration.devicePixelRatio ?? 1.0;
-    return SynchronousFuture(keyForScale(scale));
+    return SynchronousFuture(
+      _SvgRasterKey(bytes, (_iconDecodeExtent * scale).ceil(), scale),
+    );
   }
 
   @override
@@ -144,12 +129,10 @@ class _SvgRasterImageProvider extends ImageProvider<_SvgRasterKey> {
 
   @override
   bool operator ==(Object other) =>
-      other is _SvgRasterImageProvider &&
-      other.bytes == bytes &&
-      other.logicalExtent == logicalExtent;
+      other is _SvgRasterImageProvider && other.bytes == bytes;
 
   @override
-  int get hashCode => Object.hash(bytes, logicalExtent);
+  int get hashCode => bytes.hashCode;
 }
 
 ImageProvider _rasterIconImage(Uint8List bytes, {required bool isSvg}) {
@@ -359,10 +342,6 @@ class _BytesImage extends StatefulWidget {
 
 class _BytesImageState extends State<_BytesImage> {
   bool _hasRasterFrame = false;
-  ImageStream? _exactSvgStream;
-  ImageStreamListener? _exactSvgListener;
-  _SvgRasterKey? _pendingExactSvgKey;
-  _SvgRasterKey? _failedExactSvgKey;
 
   @override
   void didUpdateWidget(covariant _BytesImage oldWidget) {
@@ -371,76 +350,6 @@ class _BytesImageState extends State<_BytesImage> {
         oldWidget.rasterizeSvg != widget.rasterizeSvg) {
       _hasRasterFrame = false;
     }
-    if (oldWidget.bytes != widget.bytes ||
-        oldWidget.isSvg != widget.isSvg ||
-        oldWidget.rasterizeSvg != widget.rasterizeSvg) {
-      _clearExactSvgWarmup();
-      _failedExactSvgKey = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _clearExactSvgWarmup();
-    super.dispose();
-  }
-
-  void _clearExactSvgWarmup() {
-    if (_exactSvgStream != null && _exactSvgListener != null) {
-      _exactSvgStream!.removeListener(_exactSvgListener!);
-    }
-    _exactSvgStream = null;
-    _exactSvgListener = null;
-    _pendingExactSvgKey = null;
-  }
-
-  void _scheduleExactSvgWarmup(
-    _SvgRasterImageProvider provider,
-    _SvgRasterKey key,
-    double dpr,
-  ) {
-    if (_pendingExactSvgKey == key || _failedExactSvgKey == key) {
-      return;
-    }
-    _clearExactSvgWarmup();
-    _pendingExactSvgKey = key;
-    scheduleMicrotask(() {
-      if (!mounted || _pendingExactSvgKey != key) {
-        return;
-      }
-      if (PaintingBinding.instance.imageCache.statusForKey(key).keepAlive) {
-        _pendingExactSvgKey = null;
-        setState(() {});
-        return;
-      }
-      final stream = provider.resolve(
-        ImageConfiguration(devicePixelRatio: dpr),
-      );
-      late final ImageStreamListener listener;
-      listener = ImageStreamListener(
-        (_, _) {
-          if (_exactSvgStream == stream && _exactSvgListener == listener) {
-            _clearExactSvgWarmup();
-          } else {
-            stream.removeListener(listener);
-          }
-          if (mounted) {
-            setState(() {});
-          }
-        },
-        onError: (_, _) {
-          if (_exactSvgStream == stream && _exactSvgListener == listener) {
-            _clearExactSvgWarmup();
-          } else {
-            stream.removeListener(listener);
-          }
-          _failedExactSvgKey = key;
-        },
-      );
-      _exactSvgStream = stream;
-      _exactSvgListener = listener;
-      stream.addListener(listener);
-    });
   }
 
   Widget _buildFallback() {
@@ -462,41 +371,11 @@ class _BytesImageState extends State<_BytesImage> {
         errorBuilder: (_, _, _) => _buildFallback(),
       );
     }
-    final ImageProvider imageProvider;
-    if (widget.isSvg) {
-      final dpr =
-          MediaQuery.maybeDevicePixelRatioOf(context) ??
-          _iconDevicePixelRatio() ??
-          1.0;
-      final exactProvider = _SvgRasterImageProvider(
-        widget.bytes,
-        logicalExtent: size,
-      );
-      final exactKey = exactProvider.keyForScale(dpr);
-      final prewarmProvider = _SvgRasterImageProvider(widget.bytes);
-      final prewarmKey = prewarmProvider.keyForScale(dpr);
-      final cache = PaintingBinding.instance.imageCache;
-      if (exactKey == prewarmKey || cache.statusForKey(exactKey).keepAlive) {
-        if (_pendingExactSvgKey != null) {
-          _clearExactSvgWarmup();
-        }
-        imageProvider = exactProvider;
-      } else if (cache.statusForKey(prewarmKey).keepAlive &&
-          _failedExactSvgKey != exactKey) {
-        imageProvider = prewarmProvider;
-        _scheduleExactSvgWarmup(exactProvider, exactKey, dpr);
-      } else {
-        imageProvider = exactProvider;
-      }
-    } else {
-      imageProvider = _iconImage(widget.bytes);
-    }
     return Image(
-      image: imageProvider,
+      image: _rasterIconImage(widget.bytes, isSvg: widget.isSvg),
       width: size,
       height: size,
       fit: BoxFit.scaleDown,
-      filterQuality: FilterQuality.high,
       gaplessPlayback: true,
       frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
         _hasRasterFrame |= wasSynchronouslyLoaded || frame != null;
