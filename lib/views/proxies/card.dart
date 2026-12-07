@@ -9,6 +9,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -239,7 +240,7 @@ class ProxyCard extends ConsumerWidget {
           testUrl: testUrl,
           alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
         );
-        final typeStyle = AppTextStyle.footnote
+        final typeStyle = AppTextStyle.caption1
             .of(context)
             .copyWith(
               overflow: TextOverflow.ellipsis,
@@ -259,7 +260,10 @@ class ProxyCard extends ConsumerWidget {
                           const SizedBox(width: 5),
                         ],
                         Expanded(
-                          child: _ProxyDesc(proxy: proxy, style: typeStyle),
+                          child: _CapCentered(
+                            fontSize: AppTextStyle.caption1.size,
+                            child: _ProxyDesc(proxy: proxy, style: typeStyle),
+                          ),
                         ),
                       ],
                     ),
@@ -285,11 +289,14 @@ class ProxyCard extends ConsumerWidget {
                             const SizedBox(width: 5),
                           ],
                           Flexible(
-                            child: TooltipText(
-                              text: Text(
-                                proxy.type,
-                                maxLines: 1,
-                                style: typeStyle,
+                            child: _CapCentered(
+                              fontSize: AppTextStyle.caption1.size,
+                              child: TooltipText(
+                                text: Text(
+                                  proxy.type,
+                                  maxLines: 1,
+                                  style: typeStyle,
+                                ),
                               ),
                             ),
                           ),
@@ -393,6 +400,88 @@ class _MultiplierBadge extends StatelessWidget {
         color: bg,
         foregroundColor: fg,
       ),
+    );
+  }
+}
+
+/// Aligns single-line text optically to the same horizontal cap-height midline
+/// as prism_ui's `TonalChip`.
+class _CapCentered extends SingleChildRenderObjectWidget {
+  static const _capHeightPerEm = 0.7;
+
+  final double fontSize;
+
+  const _CapCentered({required this.fontSize, required super.child});
+
+  double _capHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(fontSize) * _capHeightPerEm;
+
+  @override
+  _RenderCapCentered createRenderObject(BuildContext context) =>
+      _RenderCapCentered(_capHeight(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderCapCentered renderObject,
+  ) {
+    renderObject.capHeight = _capHeight(context);
+  }
+}
+
+class _RenderCapCentered extends RenderShiftedBox {
+  _RenderCapCentered(this._capHeight) : super(null);
+
+  double _capHeight;
+
+  set capHeight(double value) {
+    if (_capHeight == value) {
+      return;
+    }
+    _capHeight = value;
+    markNeedsLayout();
+  }
+
+  double _shift(Size size, double alphabeticBaseline) =>
+      (size.height + _capHeight) / 2 - alphabeticBaseline;
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      child?.getDryLayout(constraints) ?? constraints.smallest;
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final child = this.child;
+    if (child == null) {
+      return null;
+    }
+    final alphabetic = child.getDryBaseline(
+      constraints,
+      TextBaseline.alphabetic,
+    );
+    final result = child.getDryBaseline(constraints, baseline);
+    if (alphabetic == null || result == null) {
+      return null;
+    }
+    return result + _shift(child.getDryLayout(constraints), alphabetic);
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = child.size;
+    final baseline = child.getDistanceToBaseline(TextBaseline.alphabetic);
+    (child.parentData! as BoxParentData).offset = Offset(
+      0,
+      baseline == null ? 0 : _shift(size, baseline),
     );
   }
 }
@@ -526,6 +615,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
             alignment: widget.alignment,
             child: phase != null || delay == null
                 ? SizedBox(
+                    key: const ValueKey('phase'),
                     height: slot,
                     width: slot,
                     child: _withFocusRing(context, switch (phase) {
@@ -545,21 +635,39 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                       ),
                     }),
                   )
-                : GestureDetector(
-                    onTap: _handleTestCurrentDelay,
-                    child: _withFocusRing(
-                      context,
-                      Text(
-                        delay > 0
-                            ? '$delay ms'
-                            : delayFailureText(delay, context.appLocalizations),
-                        maxLines: 1,
-                        style: AppTextStyle.caption2
-                            .of(context, emphasized: true)
-                            .copyWith(
-                              overflow: TextOverflow.ellipsis,
-                              color: context.colorScheme.delayColor(delay),
+                : SizedBox(
+                    key: const ValueKey('delay'),
+                    height: slot,
+                    child: Align(
+                      alignment: widget.alignment,
+                      widthFactor: 1,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _handleTestCurrentDelay,
+                        child: _withFocusRing(
+                          context,
+                          _CapCentered(
+                            fontSize: AppTextStyle.caption1.size,
+                            child: Text(
+                              delay > 0
+                                  ? '$delay ms'
+                                  : delayFailureText(
+                                      delay,
+                                      context.appLocalizations,
+                                    ),
+                              maxLines: 1,
+                              style: AppTextStyle.caption1
+                                  .of(context, emphasized: true)
+                                  .toTabular
+                                  .copyWith(
+                                    overflow: TextOverflow.ellipsis,
+                                    color: context.colorScheme.delayColor(
+                                      delay,
+                                    ),
+                                  ),
                             ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
