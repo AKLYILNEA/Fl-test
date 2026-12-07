@@ -318,6 +318,11 @@ void main() {
         'Traffic Remaining: 100GB',
         'Expire: 2026-12-31',
         'Expires 2026-12-31',
+        '🇭🇰 网站 : nav.example.info',
+        'VPN2.CC',
+        'Pv2026-9-25',
+        '⚠️特殊时期部分线路不稳，预计持续数日',
+        '1❤️官网：example.net 1.5x',
       ];
       for (final row in infoRows) {
         final info = parseProxyMultiplier(row, proxyType: 'Shadowsocks');
