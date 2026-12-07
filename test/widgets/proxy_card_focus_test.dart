@@ -539,14 +539,22 @@ void main() {
       expect(delayFinder, findsOneWidget);
       expect(find.text('Selector(🇭🇰 香港02)'), findsNothing);
 
-      // Selected node is dimmed via Opacity and placed above the footer row.
-      final opacityWidget = tester.widget<Opacity>(
-        find.ancestor(
-          of: selectedNodeFinder,
-          matching: find.byType(Opacity),
-        ).first,
+      // Selected node is dimmed via text color alpha (never an Opacity layer,
+      // which triggers Impeller saveLayer top-clipping on scaled text) and
+      // placed above the footer row.
+      final selectedEmojiText = tester.widget<EmojiText>(
+        find
+            .ancestor(
+              of: selectedNodeFinder,
+              matching: find.byType(EmojiText),
+            )
+            .first,
       );
-      expect(opacityWidget.opacity, lessThan(0.75));
+      expect(selectedEmojiText.style?.color?.a, lessThan(0.75));
+      expect(
+        find.descendant(of: root, matching: find.byType(Opacity)),
+        findsNothing,
+      );
       expect(
         tester.getTopLeft(selectedNodeFinder).dy,
         lessThan(tester.getTopLeft(selectorFinder).dy),
@@ -647,6 +655,10 @@ void main() {
             .first,
       );
       expect(overflowBox.maxHeight, double.infinity);
+      expect(
+        find.descendant(of: root, matching: find.byType(Opacity)),
+        findsNothing,
+      );
 
       final nodeRect = tester.getRect(selectedNodeFinder);
       final cardRect = tester.getRect(root);

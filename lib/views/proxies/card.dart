@@ -532,25 +532,26 @@ class _GroupSelectedNode extends ConsumerWidget {
     if (nodeName.isEmpty || nodeName == proxy.name) {
       return const SizedBox.shrink();
     }
+    // Dim via TextStyle color alpha rather than an Opacity widget: on Android
+    // Impeller, OpacityLayer computes a tight saveLayer coverage rect around
+    // glyphs that clips the top 1-2px of uppercase letters at fractional text
+    // scales such as 105%.
     final style = AppTextStyle.caption1
         .of(context)
-        .copyWith(height: 1.55, color: context.colorScheme.onSurface);
+        .copyWith(
+          height: 1.55,
+          color: context.colorScheme.onSurface.withValues(alpha: 0.62),
+        );
     return OverflowBox(
       alignment: Alignment.centerLeft,
       minHeight: 0,
       maxHeight: double.infinity,
       fit: OverflowBoxFit.deferToChild,
-      child: Opacity(
-        opacity: 0.62,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: EmojiText(
-            nodeName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
+      child: EmojiText(
+        nodeName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
       ),
     );
   }
