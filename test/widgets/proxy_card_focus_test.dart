@@ -461,4 +461,102 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'loose group card displays dimmed selected node above protocol and right-aligned delay',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const groupProxy = Proxy(name: '🇭🇰 香港', type: 'Selector');
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          proxiesActionProvider.overrideWith(_RecordingProxiesAction.new),
+          realSelectedProxyStateProvider('🇭🇰 香港').overrideWithValue(
+            const SelectedProxyState(proxyName: '🇭🇰 香港02'),
+          ),
+          delayDataSourceProvider.overrideWithBuild(
+            (_, _) => {
+              _testUrl: {'🇭🇰 香港02': -1},
+            },
+          ),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      globalState.container = scoped;
+      scoped.read(viewSizeProvider.notifier).value = const Size(390, 720);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scoped,
+          child: TestApp(
+            homeBuilder: (child) => HostScaffold(body: child),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 175,
+                height: 120,
+                child: ProxyCard(
+                  key: const ValueKey('hk-group'),
+                  groupName: 'Proxy',
+                  testUrl: _testUrl,
+                  proxy: groupProxy,
+                  groupType: GroupType.Selector,
+                  type: ProxyCardType.loose,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final root = find.byKey(const ValueKey('hk-group'));
+      final selectedNodeFinder = find.descendant(
+        of: root,
+        matching: find.text('🇭🇰 香港02'),
+      );
+      final selectorFinder = find.descendant(
+        of: root,
+        matching: find.text('Selector'),
+      );
+      final timeoutText = delayFailureText(
+        -1,
+        tester.element(root).appLocalizations,
+      );
+      final delayFinder = find.descendant(
+        of: root,
+        matching: find.text(timeoutText),
+      );
+
+      expect(selectedNodeFinder, findsOneWidget);
+      expect(selectorFinder, findsOneWidget);
+      expect(delayFinder, findsOneWidget);
+      expect(find.text('Selector(🇭🇰 香港02)'), findsNothing);
+
+      // Selected node is dimmed via Opacity and placed above the footer row.
+      final opacityWidget = tester.widget<Opacity>(
+        find.ancestor(
+          of: selectedNodeFinder,
+          matching: find.byType(Opacity),
+        ).first,
+      );
+      expect(opacityWidget.opacity, lessThan(0.75));
+      expect(
+        tester.getTopLeft(selectedNodeFinder).dy,
+        lessThan(tester.getTopLeft(selectorFinder).dy),
+      );
+      // Delay sits to the right of Selector on the same bottom row.
+      expect(
+        tester.getTopLeft(delayFinder).dx,
+        greaterThan(tester.getTopRight(selectorFinder).dx),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

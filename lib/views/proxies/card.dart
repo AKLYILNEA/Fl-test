@@ -238,7 +238,7 @@ class ProxyCard extends ConsumerWidget {
         final delayText = _DelayText(
           proxy: proxy,
           testUrl: testUrl,
-          alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
+          alignment: Alignment.centerRight,
         );
         final typeStyle = AppTextStyle.caption2
             .of(context)
@@ -246,47 +246,42 @@ class ProxyCard extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
               color: colorScheme.onSurface.opacity80,
             );
+        final footerRow = SizedBox(
+          height: measure.textHeight(AppTextStyle.footnote),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Flexible(
+                child: _ProtocolMultiplierPill(
+                  protocol: TooltipText(
+                    text: Text(
+                      proxy.type,
+                      maxLines: 1,
+                      style: typeStyle,
+                    ),
+                  ),
+                  multiplier: multiplier,
+                ),
+              ),
+              const SizedBox(width: 4),
+              delayText,
+            ],
+          ),
+        );
         final details = isLoose
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
                     height: measure.textHeight(AppTextStyle.footnote),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: _ProtocolMultiplierPill(
-                        protocol: _ProxyDesc(proxy: proxy, style: typeStyle),
-                        multiplier: multiplier,
-                      ),
-                    ),
+                    child: isGroup ? _GroupSelectedNode(proxy: proxy) : null,
                   ),
                   const SizedBox(height: 6),
-                  delayText,
+                  footerRow,
                 ],
               )
-            : SizedBox(
-                height: measure.textHeight(AppTextStyle.footnote),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: _ProtocolMultiplierPill(
-                        protocol: TooltipText(
-                          text: Text(
-                            proxy.type,
-                            maxLines: 1,
-                            style: typeStyle,
-                          ),
-                        ),
-                        multiplier: multiplier,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    delayText,
-                  ],
-                ),
-              );
+            : footerRow;
         final showTint = inUse;
         return ContextMenuRegion(
           menuItems: _menuItems(
@@ -523,27 +518,34 @@ class _RenderCapCentered extends RenderShiftedBox {
   }
 }
 
-class _ProxyDesc extends ConsumerWidget {
-  const _ProxyDesc({required this.proxy, required this.style});
+class _GroupSelectedNode extends ConsumerWidget {
+  const _GroupSelectedNode({required this.proxy});
 
   final Proxy proxy;
-  final TextStyle style;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isGroup = GroupType.values.any((type) => type.name == proxy.type);
-    final nodeName = isGroup
-        ? ref.watch(
-            realSelectedProxyStateProvider(
-              proxy.name,
-            ).select((state) => state.proxyName),
-          )
-        : proxy.name;
-    return EmojiText(
-      nodeName == proxy.name ? proxy.type : '${proxy.type}($nodeName)',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
+    final nodeName = ref.watch(
+      realSelectedProxyStateProvider(
+        proxy.name,
+      ).select((state) => state.proxyName),
+    );
+    if (nodeName.isEmpty || nodeName == proxy.name) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Opacity(
+        opacity: 0.62,
+        child: EmojiText(
+          nodeName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: context.colorScheme.onSurface),
+        ),
+      ),
     );
   }
 }
