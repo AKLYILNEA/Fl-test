@@ -9,6 +9,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/proxies/card.dart';
+import 'package:fl_clash/views/proxies/common.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -555,6 +556,102 @@ void main() {
         tester.getTopLeft(delayFinder).dx,
         greaterThan(tester.getTopRight(selectorFinder).dx),
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'loose group card stays unclipped at 105% text scale and updates on scale change',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const groupProxy = Proxy(name: '🇭🇰 香港', type: 'Selector');
+      const longNodeName = '🇭🇰 香港 02 | IEPL 专线高速节点 1.5x';
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          proxiesActionProvider.overrideWith(_RecordingProxiesAction.new),
+          realSelectedProxyStateProvider('🇭🇰 香港').overrideWithValue(
+            const SelectedProxyState(proxyName: longNodeName),
+          ),
+          delayDataSourceProvider.overrideWithBuild(
+            (_, _) => {
+              _testUrl: {longNodeName: 88},
+            },
+          ),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      globalState.container = scoped;
+      scoped.read(viewSizeProvider.notifier).value = const Size(900, 720);
+
+      Future<void> pumpAtScale(double scale) async {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scoped,
+            child: TestApp(
+              textScale: scale,
+              homeBuilder: (child) => HostScaffold(body: child),
+              child: Builder(
+                builder: (context) {
+                  final measure = MeasureScope.of(context);
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: 175,
+                      height: getItemHeight(ProxyCardType.loose, measure),
+                      child: const ProxyCard(
+                        key: ValueKey('hk-scaled'),
+                        groupName: 'Proxy',
+                        testUrl: _testUrl,
+                        proxy: groupProxy,
+                        groupType: GroupType.Selector,
+                        type: ProxyCardType.loose,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await pumpAtScale(0.95);
+      expect(tester.takeException(), isNull);
+      final root = find.byKey(const ValueKey('hk-scaled'));
+      final cardHeightAt95 = tester.getSize(root).height;
+
+      await pumpAtScale(1.05);
+      expect(tester.takeException(), isNull);
+      final cardHeightAt105 = tester.getSize(root).height;
+      expect(cardHeightAt105, greaterThan(cardHeightAt95));
+
+      final selectedNodeFinder = find.descendant(
+        of: root,
+        matching: find.text(longNodeName),
+      );
+      expect(selectedNodeFinder, findsOneWidget);
+
+      final overflowBox = tester.widget<OverflowBox>(
+        find
+            .ancestor(
+              of: selectedNodeFinder,
+              matching: find.byType(OverflowBox),
+            )
+            .first,
+      );
+      expect(overflowBox.maxHeight, double.infinity);
+
+      final nodeRect = tester.getRect(selectedNodeFinder);
+      final cardRect = tester.getRect(root);
+      expect(nodeRect.top, greaterThan(cardRect.top));
+      expect(nodeRect.bottom, lessThan(cardRect.bottom));
 
       await tester.pumpWidget(const SizedBox.shrink());
     },

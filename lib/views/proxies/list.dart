@@ -162,6 +162,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    MeasureScope.of(context);
     return Consumer(
       builder: (_, ref, _) {
         final groups = ref.watch(
@@ -308,7 +309,7 @@ class _GroupSliver extends ConsumerStatefulWidget {
 class _GroupSliverState extends ConsumerState<_GroupSliver>
     with SingleTickerProviderStateMixin {
   Widget? _rows;
-  (double, double)? _rowsShape;
+  (double, double, Measure)? _rowsShape;
   double _rowExtent = 0;
   late final _controller = AnimationController(
     vsync: this,
@@ -349,11 +350,11 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     }
   }
 
-  Widget _buildCard(Proxy proxy) {
+  Widget _buildCard(Proxy proxy, Measure measure) {
     final group = widget.group;
     final cardType = widget.cardType;
     return MemoBuilder(
-      inputs: [proxy, group.name, group.type, group.testUrl, cardType],
+      inputs: [proxy, group.name, group.type, group.testUrl, cardType, measure],
       builder: (context) => SurfaceScope(
         level: context.raisedSurfaceLevel,
         child: Padding(
@@ -373,7 +374,12 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
 
   /// Rows past the [count] the unfolding shows stay hidden until it settles,
   /// and build one after another behind the ones it shows.
-  Widget _buildRows(double extent, double unfoldingExtent, int count) {
+  Widget _buildRows(
+    double extent,
+    double unfoldingExtent,
+    int count,
+    Measure measure,
+  ) {
     final proxies = widget.group.all;
     final columns = widget.columns;
     return SliverPadding(
@@ -394,7 +400,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
               buildAfter: row < count
                   ? max(0.0, 1 - (row + 1) * extent / unfoldingExtent)
                   : min(0.6 + 0.1 * (row - count), 0.95),
-              builder: (_) => _buildCard(proxy),
+              builder: (_) => _buildCard(proxy, measure),
             );
           },
           childCount: proxies.length,
@@ -407,6 +413,8 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
 
   @override
   Widget build(BuildContext context) {
+    final measure = MeasureScope.of(context);
+    final headerHeight = listHeaderHeightOf(measure);
     final groupName = widget.group.name;
     final isExpand = ref.watch(
       unfoldSetProvider.select((state) => state.contains(groupName)),
@@ -414,7 +422,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     final unfolded = _controller.isCompleted;
     Widget? rows;
     if (!_controller.isDismissed && widget.group.all.isNotEmpty) {
-      final extent = getRowExtent(widget.cardType);
+      final extent = getRowExtent(widget.cardType, measure);
       final columns = widget.columns;
       final rowCount = (widget.group.all.length + columns - 1) ~/ columns;
       final visible = min(
@@ -424,9 +432,9 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
       final count = min(rowCount, visible.floor() + 1);
       final unfoldingExtent =
           count * extent + (count == rowCount ? _lastRowGrowth : 0);
-      if (_rows == null || _rowsShape != (extent, unfoldingExtent)) {
-        _rows = _buildRows(extent, unfoldingExtent, count);
-        _rowsShape = (extent, unfoldingExtent);
+      if (_rows == null || _rowsShape != (extent, unfoldingExtent, measure)) {
+        _rows = _buildRows(extent, unfoldingExtent, count, measure);
+        _rowsShape = (extent, unfoldingExtent, measure);
       }
       if (unfolded) {
         _rowExtent = extent;
@@ -453,7 +461,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
       _rows = null;
     }
     Widget buildHeader({double floating = 0, double lift = 0}) => SizedBox(
-      height: listHeaderHeight,
+      height: headerHeight,
       child: ListHeader(
         enterAnimated: false,
         floating: floating,
@@ -470,7 +478,10 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     return SliverPadding(
       padding: EdgeInsets.only(bottom: widget.gap),
       sliver: SliverMainAxisGroup(
-        slivers: [_buildPinnedHeader(isExpand, buildHeader), ?rows],
+        slivers: [
+          _buildPinnedHeader(isExpand, headerHeight, measure, buildHeader),
+          ?rows,
+        ],
       ),
     );
   }
@@ -482,16 +493,18 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
   /// out on every pass, so one beyond the cache area builds nothing.
   Widget _buildPinnedHeader(
     bool isExpand,
+    double headerHeight,
+    Measure measure,
     Widget Function({double floating, double lift}) buildHeader,
   ) {
     final columns = widget.columns;
     final rowCount = (widget.group.all.length + columns - 1) ~/ columns;
     final rowsExtent = isExpand ? _rowsExtent(rowCount, _rowExtent) : 0.0;
     final groupExtent =
-        listHeaderHeight +
+        headerHeight +
         (_controller.isDismissed
             ? 0.0
-            : _rowsExtent(rowCount, getRowExtent(widget.cardType)));
+            : _rowsExtent(rowCount, getRowExtent(widget.cardType, measure)));
     final coversRows = !_controller.isDismissed;
     (double, double, double, Color)? headerState;
     Widget? header;
@@ -520,7 +533,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
         headerState = state;
         if (state == null) {
           return header = PinnedHeaderSliver(
-            child: SizedBox(height: listHeaderHeight),
+            child: SizedBox(height: headerHeight),
           );
         }
         final (floating, lift, cover, pageColor) = state;
@@ -534,7 +547,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
                     top: -cover,
                     left: 0,
                     right: 0,
-                    height: cover + listHeaderHeight / 2,
+                    height: cover + headerHeight / 2,
                     child: ColoredBox(color: pageColor),
                   ),
                 buildHeader(floating: floating, lift: lift),

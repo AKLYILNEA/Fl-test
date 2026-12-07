@@ -2,38 +2,39 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/typography.dart';
 
 const proxyGridSpacing = 8.0;
 
-double get listHeaderHeight {
-  final measure = globalState.measure;
-  return 20 +
-      measure.textHeight(AppTextStyle.callout) +
-      2 +
-      measure.textHeight(AppTextStyle.caption1) +
-      2;
-}
+double listHeaderHeightOf(Measure measure) =>
+    20 +
+    measure.textHeight(AppTextStyle.callout) +
+    2 +
+    measure.textHeight(AppTextStyle.caption1) +
+    2;
 
-double getItemHeight(ProxyCardType proxyCardType) {
-  final measure = globalState.measure;
+double get listHeaderHeight => listHeaderHeightOf(globalState.measure);
+
+double getItemHeight(ProxyCardType proxyCardType, [Measure? measure]) {
+  final resolvedMeasure = measure ?? globalState.measure;
   final baseHeight =
       16 +
-      measure.textHeight(AppTextStyle.subheadline) * 2 +
-      measure.textHeight(AppTextStyle.footnote) +
+      resolvedMeasure.textHeight(AppTextStyle.subheadline) * 2 +
+      resolvedMeasure.textHeight(AppTextStyle.footnote) +
       8 +
       4;
   return switch (proxyCardType) {
     ProxyCardType.loose =>
-      baseHeight + measure.textHeight(AppTextStyle.footnote) + 6,
+      baseHeight + resolvedMeasure.textHeight(AppTextStyle.footnote) + 6,
     ProxyCardType.standard => baseHeight,
     ProxyCardType.compact =>
-      baseHeight - measure.textHeight(AppTextStyle.subheadline),
+      baseHeight - resolvedMeasure.textHeight(AppTextStyle.subheadline),
   };
 }
 
-double getRowExtent(ProxyCardType proxyCardType) =>
-    getItemHeight(proxyCardType) + proxyGridSpacing;
+double getRowExtent(ProxyCardType proxyCardType, [Measure? measure]) =>
+    getItemHeight(proxyCardType, measure) + proxyGridSpacing;
 
 class GroupOffsets {
   const GroupOffsets(this.groups, this.offsets);

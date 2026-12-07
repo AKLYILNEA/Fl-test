@@ -65,30 +65,27 @@ class ProxyCard extends ConsumerWidget {
     required this.type,
   });
 
-  Measure get measure => globalState.measure;
-
-  Widget _buildProxyNameText(BuildContext context, String displayName) {
-    if (type == ProxyCardType.compact) {
-      return SizedBox(
-        height: measure.textHeight(AppTextStyle.subheadline) * 1,
+  Widget _buildProxyNameText(
+    BuildContext context,
+    Measure measure,
+    String displayName,
+  ) {
+    final lines = type == ProxyCardType.compact ? 1 : 2;
+    return SizedBox(
+      height: measure.textHeight(AppTextStyle.subheadline) * lines,
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        minHeight: 0,
+        maxHeight: double.infinity,
+        fit: OverflowBoxFit.deferToChild,
         child: EmojiText(
           displayName,
-          maxLines: 1,
+          maxLines: lines,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyle.subheadline.of(context),
         ),
-      );
-    } else {
-      return SizedBox(
-        height: measure.textHeight(AppTextStyle.subheadline) * 2,
-        child: EmojiText(
-          displayName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.subheadline.of(context),
-        ),
-      );
-    }
+      ),
+    );
   }
 
   void _handleSelect(WidgetRef ref) {
@@ -170,9 +167,10 @@ class ProxyCard extends ConsumerWidget {
   Widget _buildNameRow(
     BuildContext context,
     WidgetRef ref,
+    Measure measure,
     String displayName,
   ) {
-    final name = _buildProxyNameText(context, displayName);
+    final name = _buildProxyNameText(context, measure, displayName);
     final iconStyle = ref.watch(
       proxiesStyleSettingProvider.select((state) => state.iconStyle),
     );
@@ -209,7 +207,7 @@ class ProxyCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final measure = globalState.measure;
+    final measure = MeasureScope.of(context);
     final isLoose = type == ProxyCardType.loose;
     final isGroup = GroupType.values.any((t) => t.name == proxy.type);
     final multiplier = parseProxyMultiplier(
@@ -314,6 +312,7 @@ class ProxyCard extends ConsumerWidget {
                       child: _buildNameRow(
                         context,
                         ref,
+                        measure,
                         multiplier.displayName,
                       ),
                     ),
@@ -350,7 +349,7 @@ class _ProtocolMultiplierPill extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final isDark = colorScheme.brightness == Brightness.dark;
     final pillHeight =
-        globalState.measure.textHeight(AppTextStyle.caption2) + 4;
+        MeasureScope.of(context).textHeight(AppTextStyle.caption2) + 4;
     final protoBg = colorScheme.onSurface.withValues(
       alpha: isDark ? 0.105 : 0.075,
     );
@@ -533,17 +532,24 @@ class _GroupSelectedNode extends ConsumerWidget {
     if (nodeName.isEmpty || nodeName == proxy.name) {
       return const SizedBox.shrink();
     }
-    return Align(
+    final style = AppTextStyle.caption1
+        .of(context)
+        .copyWith(height: 1.55, color: context.colorScheme.onSurface);
+    return OverflowBox(
       alignment: Alignment.centerLeft,
+      minHeight: 0,
+      maxHeight: double.infinity,
+      fit: OverflowBoxFit.deferToChild,
       child: Opacity(
         opacity: 0.62,
-        child: EmojiText(
-          nodeName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.caption1
-              .of(context)
-              .copyWith(color: context.colorScheme.onSurface),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: EmojiText(
+            nodeName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
         ),
       ),
     );
@@ -627,7 +633,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
 
   @override
   Widget build(BuildContext context) {
-    final slot = globalState.measure.textHeight(AppTextStyle.footnote);
+    final slot = MeasureScope.of(context).textHeight(AppTextStyle.footnote);
     final delay = ref.watch(
       delayProvider(proxyName: widget.proxy.name, testUrl: widget.testUrl),
     );
