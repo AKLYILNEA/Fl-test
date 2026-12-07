@@ -240,7 +240,7 @@ class ProxyCard extends ConsumerWidget {
           testUrl: testUrl,
           alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
         );
-        final typeStyle = AppTextStyle.caption1
+        final typeStyle = AppTextStyle.caption2
             .of(context)
             .copyWith(
               overflow: TextOverflow.ellipsis,
@@ -282,7 +282,7 @@ class ProxyCard extends ConsumerWidget {
                         multiplier: multiplier,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     delayText,
                   ],
                 ),
@@ -337,8 +337,9 @@ class ProxyCard extends ConsumerWidget {
   }
 }
 
-/// Borderless two-tone split-pill fusing the protocol label (flush-left) with
-/// an optional semantic-tinted billing multiplier cap on the right.
+/// Borderless two-tone split-pill matching prism_ui's `MetaChip` scale
+/// (`caption2` 11sp, 4dp horizontal padding, 17dp height) fusing the protocol
+/// label (flush-left) with an optional semantic-tinted multiplier cap.
 class _ProtocolMultiplierPill extends StatelessWidget {
   const _ProtocolMultiplierPill({
     required this.protocol,
@@ -352,7 +353,8 @@ class _ProtocolMultiplierPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final isDark = colorScheme.brightness == Brightness.dark;
-    final slot = globalState.measure.textHeight(AppTextStyle.footnote);
+    final pillHeight =
+        globalState.measure.textHeight(AppTextStyle.caption2) + 4;
     final protoBg = colorScheme.onSurface.withValues(
       alpha: isDark ? 0.105 : 0.075,
     );
@@ -383,7 +385,7 @@ class _ProtocolMultiplierPill extends StatelessWidget {
                 : (const Color(0x38EF4444), const Color(0xFFB91C1C)),
           };
     return SizedBox(
-      height: slot,
+      height: pillHeight,
       child: ClipPath(
         clipper: const ShapeBorderClipper(shape: AppShape.sm),
         child: Row(
@@ -394,12 +396,12 @@ class _ProtocolMultiplierPill extends StatelessWidget {
               child: ColoredBox(
                 color: protoBg,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     widthFactor: 1,
                     child: _CapCentered(
-                      fontSize: AppTextStyle.caption1.size,
+                      fontSize: AppTextStyle.caption2.size,
                       child: protocol,
                     ),
                   ),
@@ -410,16 +412,16 @@ class _ProtocolMultiplierPill extends StatelessWidget {
               ColoredBox(
                 color: rateColors.$1,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Align(
                     alignment: Alignment.center,
                     widthFactor: 1,
                     child: _CapCentered(
-                      fontSize: AppTextStyle.caption1.size,
+                      fontSize: AppTextStyle.caption2.size,
                       child: Text(
                         multiplier.badgeLabel,
                         maxLines: 1,
-                        style: AppTextStyle.caption1
+                        style: AppTextStyle.caption2
                             .of(context, emphasized: true)
                             .toTabular
                             .copyWith(color: rateColors.$2),
@@ -678,7 +680,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                         child: _withFocusRing(
                           context,
                           _CapCentered(
-                            fontSize: AppTextStyle.caption1.size,
+                            fontSize: AppTextStyle.caption2.size,
                             child: Text(
                               delay > 0
                                   ? '$delay ms'
@@ -687,10 +689,11 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                                       context.appLocalizations,
                                     ),
                               maxLines: 1,
-                              style: AppTextStyle.caption1
+                              style: AppTextStyle.caption2
                                   .of(context, emphasized: true)
                                   .toTabular
                                   .copyWith(
+                                    height: 15 / 11,
                                     overflow: TextOverflow.ellipsis,
                                     color: context.colorScheme.delayColor(
                                       delay,
