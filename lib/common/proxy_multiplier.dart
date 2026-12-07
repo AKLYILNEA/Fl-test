@@ -53,7 +53,7 @@ class ProxyMultiplierInfo {
     return ProxyMultiplierTier.high;
   }
 
-  /// Formatted badge text, e.g. `0x`, `0.5x`, `1x`, `1.5x`, `2x`, `5x`.
+  /// Formatted badge text, e.g. `0x`, `0.0001x`, `0.5x`, `1x`, `1.5x`, `2x`.
   String get badgeLabel {
     final value = rate;
     if (value == null) return '';
@@ -61,7 +61,7 @@ class ProxyMultiplierInfo {
     if (value == value.roundToDouble()) {
       return '${value.toInt()}x';
     }
-    var text = value.toStringAsFixed(3);
+    var text = value.toStringAsFixed(4);
     while (text.contains('.') && (text.endsWith('0') || text.endsWith('.'))) {
       text = text.substring(0, text.length - 1);
     }
@@ -107,30 +107,60 @@ const Set<String> _nonBillableTypes = {
   'compatible',
 };
 
-/// Dummy informational / status / announcement rows commonly injected by
-/// subscription providers.
+/// Common infrastructure / airport TLDs for bare-domain info rows (excludes
+/// `.ai`, `.tv`, and country codes so streaming/AI nodes like `Open.AI`,
+/// `Abema.TV`, and `DMM.JP` are never misclassified).
+const String _webTlds =
+    r'com|net|org|info|cc|xyz|top|vip|site|online|shop|club|icu|cyou|cfd|sbs|'
+    r'buzz|win|pub|ink|moe|fun|work|click|quest|ltd|wang|ren|biz|asia|wiki|'
+    r'cloud|store|space|live|today|best|cool|ooo|pw|la|gg|cn';
+
+/// Structural subscription info / status / website / announcement rows
+/// injected by airport panels (SSPanel, V2Board, Xboard, Sub-Store, etc.).
 final RegExp _infoRowRe = RegExp(
   r'(?:'
-  r'剩余流量|剩餘流量|套餐到期|到期时间|到期時間|过期时间|過期時間|'
-  r'距离下次重置|距離下次重置|下次重置|重置日|重置剩余|重置剩餘|流量重置|'
+  // Traffic / quota / reset / expiry phrases
+  r'剩余流量|剩餘流量|总流量|總流量|套餐流量|本月流量|流量剩余|流量剩餘|流量统计|流量統計|'
+  r'套餐到期|到期时间|到期時間|过期时间|過期時間|有效期|到期日|剩余天数|剩餘天數|套餐(?:名称|名稱|类型|類型|详情|詳情)|'
+  r'(?:距离|距離|距)(?:下次)?重置|下次重置|重置时间|重置時間|重置日|重置剩余|重置剩餘|流量重置|'
   r'已用流量|可用流量|累计已用|累計已用|套餐剩余|套餐剩餘|'
-  r'流量已用尽|流量已用盡|流量耗尽|流量耗盡|套餐已过期|套餐已過期|已到期|已过期|已過期|'
+  r'流量已用尽|流量已用盡|流量耗尽|流量耗盡|流量用尽|流量用盡|'
+  r'套餐已过期|套餐已過期|账户已到期|賬戶已到期|账号已到期|賬號已到期|已到期|已过期|已過期|已欠费|已欠費|余额不足|餘額不足|'
+  r'(?:剩余|剩餘)\s*\d+(?:\.\d+)?\s*(?:天|日|小时|小時|(?:[KMGT]i?B|[KMGT])\b)|'
+  r'\d+(?:\.\d+)?\s*[KMGT]i?B?\s*/\s*\d+(?:\.\d+)?\s*[KMGT]i?B\b|'
+  // Website / domain / subscription / support / social channels
   r'官网地址|官網地址|最新网址|最新網址|最新地址|永久网址|永久網址|备用网址|備用網址|'
   r'备用域名|備用域名|最新域名|发布页|發布頁|防失联|防失聯|失联地址|失聯地址|'
-  r'订阅更新|訂閱更新|更新订阅|更新訂閱|节点失效|節點失效|订阅地址|訂閱地址|订阅转换|訂閱轉換|'
-  r'特殊时期|特殊時期|线路不稳|線路不穩|维护通知|維護通知|预计持续|預計持續|预计恢复|預計恢復|'
-  r'如遇无法|如遇無法|请及时|請及時|请收藏|請收藏|请牢记|請牢記|温馨提示|溫馨提示|'
+  r'订阅更新|訂閱更新|更新订阅|更新訂閱|重新订阅|重新訂閱|节点失效|節點失效|订阅失效|訂閱失效|订阅地址|訂閱地址|订阅转换|訂閱轉換|'
   r'官方(?:网站|網站|网址|網址|频道|頻道|群组?|群組?|电报|電報|TG|客服)|'
   r'(?:TG|Telegram|QQ|电报|電報)\s*(?:群|频道|頻道|通知|交流|客服)|'
-  r'客服(?:邮箱|郵箱|QQ|TG|微信|群|联系|聯繫|地址)|(?:联系|聯繫|在线|在線)客服|'
+  r'客服(?:邮箱|郵箱|QQ|TG|微信|群|联系|聯繫|地址)|(?:联系|聯繫|在线|在線)客服|联系我们|聯繫我們|'
+  r'加入群组|加入群組|加入频道|加入頻道|提交工单|提交工單|邀请返利|邀請返利|'
+  // Notices / maintenance / announcements (never matches real node rules like "禁止BT" or "避免晚高峰")
+  r'特殊时期|特殊時期|线路不稳|線路不穩|节点维护中|節點維護中|正在维护|正在維護|维护通知|維護通知|维护公告|維護公告|'
+  r'预计持续|預計持續|预计恢复|預計恢復|'
+  r'如遇无法|如遇無法|无法使用请|無法使用請|请更新|請更新|请及时|請及時|请重新|請重新|请收藏|請收藏|请牢记|請牢記|请关注|請關注|'
+  r'温馨提示|溫馨提示|特别提示|特別提示|使用须知|使用須知|使用说明|使用說明|欢迎使用|歡迎使用|感谢使用|感謝使用|同步时间|同步時間|更新时间|更新時間|'
+  // Colon-keyed info rows & website + domain cues
   r'流量\s*[:：]\s*\d+(?:\.\d+)?\s*(?:[KMGT]i?B?|[KMGT]\b)|'
-  r'(?:到期|过期|過期|剩余|剩餘|官网|官網|网站|網站|网址|網址|域名|地址|重置|订阅|訂閱|邮箱|郵箱|频道|頻道|群组?|群組?|公告|通知|提示|警告|续费|續費)\s*[:：]|'
-  r'(?<![A-Za-z0-9.-])[A-Za-z0-9-]{2,}\.(?:com|net|org|info|cc|xyz|top|me|io|app|site|vip|pro|club|shop|online|link|icu|pw|tv|la|gg|cn)\b|'
-  r'^\s*(?:[A-Za-z]{0,3}\s*)?20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\s*$|'
-  r'Traffic\s*Remaining|Remaining\s*(?:Traffic|Data)\b|Data\s*Remaining|Used\s*Traffic|'
-  r'(?:Remaining|Used)\s*:|'
+  r'(?:到期|过期|過期|剩余|剩餘|已用|可用|官网|官網|网站|網站|网址|網址|域名|地址|重置|订阅|訂閱|邮箱|郵箱|频道|頻道|群组?|群組?|公告|通知|提示|警告|续费|續費|套餐|TG|Telegram|QQ)\s*[:：]|'
+  r'(?:官网|官網|网站|網站|网址|網址|域名|发布页|發布頁|防失联|防失聯)\s+\S+\.[A-Za-z]{2,}|'
+  // URLs, Telegram links, emails
+  r'https?://|t\.me/|tg://|\bwww\.[A-Za-z0-9-]+\.[A-Za-z]{2,}|'
+  r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|'
+  // Bare domain rows (whole row is optional emoji/index + domain + optional path/rate;
+  // avoids false positives on real unlock nodes like "🇺🇸 美国 | 解锁 netflix.com")
+  r'^[^A-Za-z0-9\u4e00-\u9fff]*(?:\d+[\s._-]*)?(?<![A-Za-z0-9.-])[A-Za-z0-9-]{2,}\.(?:'
+  '$_webTlds'
+  r')(?:/[^\s]*)?(?:\s+\d+(?:\.\d+)?x)?\s*$|'
+  // Pure date / version timestamp rows ("Pv2026-9-25", "2026-12-31", "2026年12月07日")
+  r'^\s*(?:[A-Za-z]{0,3}\s*)?20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s*$|'
+  // English info rows
+  r'Traffic\s*Remaining|Remaining\s*(?:Traffic|Data)\b|Data\s*Remaining|Used\s*Traffic|Total\s*Traffic|'
+  r'(?:Remaining|Used|Quota)\s*:|'
   r'Expire(?:s|d)?\s*(?:Date|Time|On|At)?\s*[:：]|'
   r'Expire(?:s|d)?\s+\d{4}[-/.]\d{1,2}|'
+  r'Valid\s*Until\b|Days\s*Left\b|'
   r'Expiration\s*[:：]|Next\s*Reset|Reset\s*(?:In|Date|Days?)\b|'
   r'Official\s*(?:Site|Website|Channel|Group)\b|Update\s*Sub(?:scription)?\b'
   r')',
@@ -161,19 +191,25 @@ const Map<String, String> _bracketPairs = {
 const String _cjkOpenBrackets = '（【「『《〔〖［｛＜〈｢';
 const String _cjkCloseBrackets = '）】」』》〕〗］｝＞〉｣';
 
-/// Numeric value pattern: 0, 0.xxx, 1..99(.xxx), or .xxx (rejects zero-padded
-/// integers such as 01, 02, 08 which are server indices like X01 / W02).
+/// Numeric value pattern: 0, 0.xxxx, 1..99(.xxxx), or .xxxx (rejects
+/// zero-padded integers such as 01, 02, 08 which are server indices).
 const String _numPattern =
-    r'(?:0(?:\.\d{1,3})?|[1-9]\d?(?:\.\d{1,3})?|\.\d{1,3})';
+    r'(?:0(?:\.\d{1,4})?|[1-9]\d?(?:\.\d{1,4})?|\.\d{1,4})';
 const String _decNumPattern =
-    r'(?:0\.\d{1,3}|[1-9]\d?\.\d{1,3}|\.\d{1,3})';
+    r'(?:0\.\d{1,4}|[1-9]\d?\.\d{1,4}|\.\d{1,4})';
 
-/// CJK billing descriptors & labels (Simplified + Traditional).
+/// Optional CJK billing action verb / tier modifier / descriptor prefixes.
+const String _leadVerbExpr = r'(?:按|扣|扣除|计|計|仅需|僅需|仅|僅)';
+const String _rateModExpr = r'(?:(?:超|极|極)?(?:低|高|多|特))';
+const String _kvSepExpr = r'[:=\-_→>]?';
 const String _descExpr = r'(?:流量|计费|扣费|消耗|計費|扣費)';
-const String _cjkKeyExpr = r'(?:倍率|倍数|倍數|计费|扣费|费率|計費|扣費|費率)';
+const String _descPrefixExpr =
+    '(?:(?:$_descExpr|${_rateModExpr}倍)\\s*$_kvSepExpr\\s*)';
+const String _cjkKeyExpr =
+    '(?:$_rateModExpr?(?:倍率|倍数|倍數)|计费|扣费|费率|計費|扣費|費率)';
 
-/// "倍" not followed by speed / acceleration / line / network characters.
-const String _beiExpr = r'倍(?![速线通网線網加])(?:率|数|數)?';
+/// "倍" not followed by speed / acceleration / bandwidth / line / network words.
+const String _beiExpr = r'倍(?![速线通网線網加提带帶增])(?:率|数|數)?';
 
 /// English billing labels (guarded against partial word matches like "pirate").
 const String _enKeyExpr = r'(?<![A-Za-z])(?:rate|ratio|mult(?:iplier)?)';
@@ -181,23 +217,32 @@ const String _enSuffixExpr = r'(?:traffic|billing|rate|ratio|mult(?:iplier)?)\b'
 
 /// Multiplication symbols, allowing an optional emoji variation selector (✖️).
 const String _mulSymExpr = '[xX×*]\uFE0F?';
+const String _trailMulSymExpr = '[xX×]\uFE0F?';
 
 /// Explicit zero-multiplier words (stripped from title as `0x`).
 const String _zeroTokenExpr =
-    r'(?:零倍率|零倍|免倍率|免计费|免扣费|零计费|零扣费|零消耗|免計費|免扣費|零計費|零扣費)';
+    r'(?:零倍率|零倍|免倍率|免计费|免扣费|零计费|零扣费|零消耗|0计费|0扣费|0消耗|'
+    r'免計費|免扣費|零計費|零扣費|0計費|0扣費)';
 
-/// Explicit standard-unit words ("无倍率" = no extra multiplier -> `1x`,
-/// stripped from title; yields to free/charity keywords when both appear).
-const String _unitTokenExpr = r'(?:无倍率|無倍率|不加倍率)';
+/// Explicit standard-unit words ("无倍率"/"标准倍率" -> `1x`, stripped from
+/// title; yields to free/charity keywords when both appear).
+const String _unitTokenExpr =
+    r'(?:无倍率|無倍率|不加倍率|原倍率|标准倍率|標準倍率|普通倍率|常规倍率|常規倍率)';
 
 /// Core multiplier expression (without outer boundaries or brackets).
 const String _coreMultiplierExpr =
-    // 1. Explicit label prefix: 倍率1.5 / 倍率:x2 / 倍率-1.5 / 流量倍率 0.5倍 / rate-0.2 / Rate x2 / 計費0.5
+    // 1. Explicit label prefix: 倍率1.5 / 倍率:x2 / 倍率→1.5 / 低倍率0.5 / 流量倍率 0.5倍 / rate-0.2 / 計費0.5
     r'(?<k1>(?:'
+    '$_leadVerbExpr'
+    r'\s*)?(?:'
     '$_descExpr'
-    r'\s*[:=\-_]?\s*)?(?:'
+    r'\s*'
+    '$_kvSepExpr'
+    r'\s*)?(?:'
     '$_cjkKeyExpr|$_enKeyExpr'
-    r'))\s*[:=\-_]?\s*(?:'
+    r'))\s*'
+    '$_kvSepExpr'
+    r'\s*(?:'
     '$_mulSymExpr'
     r'\s*)?(?<v1>'
     '$_numPattern'
@@ -207,16 +252,24 @@ const String _coreMultiplierExpr =
     '$_descExpr'
     r')?))?'
     '|'
-    // 2. Number + suffix: 0.8x / 1.5X / 2× / 0.5* / 1.5倍 / 2倍数 / 1.5X流量倍率 / 流量2倍 / 2x traffic / 1.5 rate
-    r'(?<d2>'
-    '$_descExpr'
-    r'\s*[:=\-_]?\s*)?(?<v2>'
+    // 2. Number + suffix: 0.8x / 1.5X / 2× / 0.5* / 1.5倍 / 0.5x低倍 / 低倍0.5x / 按0.5倍计费 / 仅0.5x / 2x traffic / 1.5 rate
+    r'(?<d2>(?:'
+    '$_leadVerbExpr'
+    r'\s*)?'
+    '$_descPrefixExpr'
+    r'|(?:'
+    '$_leadVerbExpr'
+    r'\s*))?(?<v2>'
     '$_numPattern'
     r')(?<s2>\s*(?:(?<sym2>'
     '$_mulSymExpr'
     r')(?:\s*(?:'
     '$_descExpr'
-    r'?(?:倍率|倍数|倍數|倍|率)?|'
+    r'(?:'
+    '$_rateModExpr'
+    r'?(?:倍率|倍数|倍數|倍|率))?|'
+    '$_rateModExpr'
+    r'?(?:倍率|倍数|倍數|倍|率)|'
     '$_enSuffixExpr'
     r'))?|(?<bei2>'
     '$_beiExpr'
@@ -224,15 +277,19 @@ const String _coreMultiplierExpr =
     '$_descExpr'
     r')?|(?<en2>(?:rate|ratio)\b)))'
     '|'
-    // 3. Prefix symbol + number: x0.8 / X1.5 / ×2 / ✖️0.5 / *0.5 / 流量x2 / 计费x0.5 / x2流量 / ×0.5倍率
-    r'(?<d3>'
-    '$_descExpr'
-    r'\s*[:=\-_]?\s*)?(?<pfx>'
+    // 3. Prefix symbol + number: x0.8 / X1.5 / ×2 / ✖️0.5 / ×0.5x / *0.5 / 仅x0.5 / 低倍x0.5 / 流量x2 / x2流量 / ×0.5倍率
+    r'(?<d3>(?:'
+    '$_leadVerbExpr'
+    r'\s*)?'
+    '$_descPrefixExpr'
+    r'|(?:'
+    '$_leadVerbExpr'
+    r'\s*))?(?<pfx>'
     '$_mulSymExpr'
     r')(?<psp>\s*)(?<v3>'
     '$_numPattern'
     r')(?<s3>(?:\s*(?:'
-    '$_beiExpr'
+    '$_trailMulSymExpr|$_beiExpr'
     r'(?:\s*'
     '$_descExpr'
     r')?|'
@@ -251,15 +308,15 @@ final List<RegExp> _wrappedPatterns = _bracketPairs.entries.map((entry) {
 }).toList(growable: false);
 
 /// Standalone token pattern:
-/// - Underscore `_` is treated as a separator (e.g. `HK_01_0.5x`), not part of
-///   an identifier.
+/// - Underscore `_` is treated as a separator (`HK_01_0.5x`), not an identifier
+///   character.
 /// - Permits CJK-led labels (`W01倍率2`), `<num>倍` after Latin (`IPLC2倍`),
 ///   and `<decimal>x` after Latin (`IEPL0.5x`), while blocking ambiguous
 ///   `<Latin><int>x` (`S1x`, `V2x`, `M3X`).
 /// - Permits ASCII immediately after CJK-ended tokens (`0.5倍IEPL`).
 final RegExp _standalonePattern = RegExp(
   '(?:(?<![A-Za-z0-9.])'
-  '|(?=$_descExpr|$_cjkKeyExpr|$_zeroTokenExpr|$_unitTokenExpr)'
+  '|(?=$_leadVerbExpr|$_descExpr|${_rateModExpr}倍|$_cjkKeyExpr|$_zeroTokenExpr|$_unitTokenExpr)'
   '|(?<![0-9.])(?=$_numPattern\\s*倍)'
   '|(?<![0-9.])(?=$_decNumPattern\\s*$_mulSymExpr))'
   '(?:(?<z>$_zeroTokenExpr)|(?<u>$_unitTokenExpr)|$_coreMultiplierExpr)'
@@ -270,9 +327,12 @@ final RegExp _standalonePattern = RegExp(
 
 /// Free / charity keywords (fallback to 0x when no numeric multiplier exists;
 /// kept in display name to preserve node identity).
-/// Guards `免流` against mobile carrier SIM zero-rating prefixes (`移动免流`).
+/// - Guards `免流` against mobile carrier zero-rating (`移动免流`, `定向免流`).
+/// - Guards `免费` against unlock/trial promos (`免费解锁ChatGPT`, `免费体验`).
 final RegExp _freeKeywordCnRe = RegExp(
-  r'(?:公益|免费|免費|不计流量|不計流量|不扣流量|不计费|不計費|不扣费|不扣費|'
+  r'(?:公益|'
+  r'(?:免费|免費)(?!\s*(?:解锁|解鎖|看|试用|試用|升级|升級|体验|體驗|赠送|贈送))|'
+  r'不计流量|不計流量|不扣流量|不计费|不計費|不扣费|不扣費|'
   r'免扣流量|免计流量|免計流量|不耗流量|不消耗流量|白嫖|'
   r'(?<!(?:移动|移動|联通|聯通|电信|電信|广电|廣電|定向|混淆|伪装|偽裝|手机|手機|三网|三網|双网|雙網))免流)',
   unicode: true,
@@ -297,8 +357,11 @@ final RegExp _speedTailEnRe = RegExp(
 /// Separators commonly placed around tags in airport node names.
 const String _sepChars = r'|｜丨︱│┃\-–—_·•‧・/\\,，、;；:：~～';
 const String _barSepChars = '|｜丨︱│┃';
+const String _dotSepChars = '·•‧・';
 final RegExp _trailingSepRe = RegExp('(?:\\s*[$_sepChars]\\s*)+\$');
 final RegExp _leadingSepRe = RegExp('^(?:\\s*[$_sepChars]\\s*)+');
+final RegExp _tagSepBeforeXRe = RegExp('[$_sepChars]\\s*\$');
+final RegExp _tagSepAfterXRe = RegExp('^(?:\\s*\$|\\s*[$_sepChars])');
 final RegExp _trailingOpenBracketRe = RegExp(
   '[${_bracketPairs.keys.map(RegExp.escape).join()}]\\s*\$',
 );
@@ -310,25 +373,29 @@ final RegExp _emptyBracketsRe = RegExp(
       .map((e) => '${RegExp.escape(e.key)}\\s*${RegExp.escape(e.value)}')
       .join('|'),
 );
+final RegExp _edgeJunkRe = RegExp(
+  r'^[\u200B\u200C\uFEFF\s]+|[\u200B\u200C\uFEFF\s]+$',
+);
 final RegExp _multiSpaceRe = RegExp(r'\s{2,}');
 final RegExp _wsCharRe = RegExp(r'\s');
 final RegExp _archTokenRe = RegExp(r'^[xX]\s*(?:32|64|86)$');
 final RegExp _uiPanelTailRe = RegExp(r'^[-–—]ui\b', caseSensitive: false);
 final RegExp _startsMulSymRe = RegExp(r'^[xX×*]');
 final RegExp _endsMulSymRe = RegExp('[xX×*]\uFE0F?\$');
+final RegExp _onlyMulSymRe = RegExp('^[xX×*]\uFE0F?\$');
 final RegExp _leadingWsRe = RegExp(r'^\s+');
 final RegExp _leadingWsDigitRe = RegExp(r'^\s+\d');
 final RegExp _trailingDigitWsRe = RegExp(r'\d\s+$');
 
-/// Normalizes fullwidth digits/symbols and multiplication glyph variants to
-/// ASCII 1:1 (preserving exact UTF-16 code-unit indices so slices on the
-/// original string stay exact even with surrogate-pair emoji).
+/// Normalizes fullwidth digits/symbols, multiplication glyphs, and zero-width
+/// spaces to ASCII 1:1 (preserving exact UTF-16 code-unit indices so slices on
+/// the original string stay exact even with surrogate-pair emoji).
 String _normalizeForMatch(String input) {
   final codes = input.codeUnits;
   StringBuffer? buf;
   for (var i = 0; i < codes.length; i++) {
     final c = codes[i];
-    int mapped = c;
+    var mapped = c;
     if (c >= 0xFF10 && c <= 0xFF19) {
       mapped = c - 0xFF10 + 0x30; // ０-９ -> 0-9
     } else if (c == 0xFF0E) {
@@ -345,8 +412,12 @@ String _normalizeForMatch(String input) {
       mapped = 0x3A; // ： -> :
     } else if (c == 0xFF1D) {
       mapped = 0x3D; // ＝ -> =
-    } else if (c == 0x3000 || c == 0x00A0) {
-      mapped = 0x20; // fullwidth space / NBSP -> ASCII space
+    } else if (c == 0x3000 ||
+        c == 0x00A0 ||
+        c == 0x200B ||
+        c == 0x200C ||
+        c == 0xFEFF) {
+      mapped = 0x20; // fullwidth / NBSP / zero-width space -> ASCII space
     }
     if (mapped != c) {
       buf ??= StringBuffer(input.substring(0, i));
@@ -377,20 +448,33 @@ bool _isFalsePositive(
     return true;
   }
 
-  // Guard against uppercase "X 2" (e.g. server line "香港 X 2"), while still
-  // allowing "x 2", "× 2", "X 0.5", "X 1.5", tight "X2", and bracketed "[X 2]".
+  // Guard against bare uppercase "X" + integer server series codes ("香港 X1",
+  // "香港X2", "香港 X 2"), while allowing explicitly delimited tag forms
+  // ("香港 01 | X2", "香港 - X3"), bracketed ("[X2]"), decimals ("X1.5"),
+  // and lowercase ("x2").
   final d3 = match.namedGroup('d3');
+  final hasD3 = d3 != null && d3.trim().isNotEmpty;
+  final s3 = match.namedGroup('s3');
+  final hasS3 = s3 != null && s3.trim().isNotEmpty;
   final pfx = match.namedGroup('pfx');
   final psp = match.namedGroup('psp');
   final v3 = match.namedGroup('v3');
   if (!wrapped &&
-      d3 == null &&
+      !hasD3 &&
+      !hasS3 &&
       pfx == 'X' &&
-      psp != null &&
-      psp.isNotEmpty &&
       v3 != null &&
       !v3.contains('.')) {
-    return true;
+    if (psp != null && psp.isNotEmpty) {
+      return true;
+    }
+    final before = normalized.substring(0, start);
+    final tailAfter = normalized.substring(end);
+    final isDelimitedTag =
+        _tagSepBeforeXRe.hasMatch(before) && _tagSepAfterXRe.hasMatch(tailAfter);
+    if (!isDelimitedTag) {
+      return true;
+    }
   }
 
   // Guard against "3X-UI" / "3x-ui" panel names.
@@ -401,26 +485,44 @@ bool _isFalsePositive(
 
   // Guard against English speed phrases ("2x Speed", "10x Faster") when no
   // explicit billing keyword was matched.
-  final s3 = match.namedGroup('s3');
+  final d2 = match.namedGroup('d2');
+  final hasD2 = d2 != null && d2.trim().isNotEmpty;
   final hasExplicitBilling =
       match.namedGroup('k1') != null ||
-      match.namedGroup('d2') != null ||
-      d3 != null ||
+      hasD2 ||
+      hasD3 ||
       match.namedGroup('bei2') != null ||
       match.namedGroup('en2') != null ||
-      (s3 != null && s3.trim().isNotEmpty);
+      (hasS3 && !_onlyMulSymRe.hasMatch(s3.trim()));
   if (!wrapped && !hasExplicitBilling && _speedTailEnRe.hasMatch(tail)) {
     return true;
   }
 
-  // Guard against decorative emphasis asterisks: "**2**", "**2", "2**", "*2*".
+  // Guard against decorative emphasis asterisks ("**2**", "*2*") and
+  // bullet-spaced asterisks ("香港 2 * 专线", "香港 * 2").
+  if (!wrapped && core.startsWith('*') && core.endsWith('*')) {
+    return true;
+  }
+  final sym2 = match.namedGroup('sym2');
+  final s2 = match.namedGroup('s2');
   if (!wrapped && core.startsWith('*')) {
     if (start > 0 && normalized[start - 1] == '*') return true;
     if (end < normalized.length && normalized[end] == '*') return true;
+    if (psp != null &&
+        psp.isNotEmpty &&
+        (start == 0 || _wsCharRe.hasMatch(normalized[start - 1]))) {
+      return true;
+    }
   }
   if (!wrapped && core.endsWith('*')) {
     if (end < normalized.length && normalized[end] == '*') return true;
     if (start > 0 && normalized[start - 1] == '*') return true;
+    if (sym2 == '*' &&
+        s2 != null &&
+        _leadingWsRe.hasMatch(s2) &&
+        (end == normalized.length || _wsCharRe.hasMatch(normalized[end]))) {
+      return true;
+    }
   }
 
   // Guard against dimension/quantity expressions:
@@ -438,8 +540,6 @@ bool _isFalsePositive(
     return true;
   }
   // 2. Symmetric spaced multiplication ("4 x 4", "2 x 10Gbps", "16 * 9").
-  final sym2 = match.namedGroup('sym2');
-  final s2 = match.namedGroup('s2');
   if (!wrapped &&
       sym2 != null &&
       s2 != null &&
@@ -474,28 +574,33 @@ double? _extractRate(RegExpMatch match) {
   final value = double.tryParse(normalizedNum);
   if (value == null || !value.isFinite) return null;
   if (value < 0 || value > _maxValidMultiplier) return null;
-  return (value * 1000).roundToDouble() / 1000;
+  return (value * 10000).roundToDouble() / 10000;
 }
 
 /// Confidence tier for disambiguating multiple candidates within one node name:
 /// - 4: explicit billing keyword (`倍率`, `倍`, `rate`, `ratio`, `mult`, `流量`, `计费`, zero/unit word)
 /// - 3: bracket-wrapped symbol rate (`[x0.8]`, `(2x)`, `【×1.5】`)
 /// - 2: standalone unambiguous symbol rate (`0.5x`, `2x`, `×2`, `*0.5`, `x2`, `X1.5`)
-/// - 1: bare uppercase `X` + integer prefix (`X1`, `X2`) which often denotes a
-///   server cluster when another multiplier is also present.
+/// - 1: delimited uppercase `X` + integer prefix (`| X2`)
 int _confidenceOf(RegExpMatch match, {required bool wrapped}) {
+  final d2 = match.namedGroup('d2');
+  final d3 = match.namedGroup('d3');
   final s2 = match.namedGroup('s2');
   final sym2 = match.namedGroup('sym2');
   final s3 = match.namedGroup('s3');
+  final hasD2 = d2 != null && d2.trim().isNotEmpty;
+  final hasD3 = d3 != null && d3.trim().isNotEmpty;
+  final hasS3 =
+      s3 != null && s3.trim().isNotEmpty && !_onlyMulSymRe.hasMatch(s3.trim());
   final hasKeyword =
       match.namedGroup('z') != null ||
       match.namedGroup('u') != null ||
       match.namedGroup('k1') != null ||
-      match.namedGroup('d2') != null ||
-      match.namedGroup('d3') != null ||
+      hasD2 ||
+      hasD3 ||
       match.namedGroup('bei2') != null ||
       match.namedGroup('en2') != null ||
-      (s3 != null && s3.trim().isNotEmpty) ||
+      hasS3 ||
       (sym2 != null && s2 != null && s2.trim().length > sym2.length);
   if (hasKeyword) return 4;
   if (wrapped) return 3;
@@ -520,6 +625,12 @@ int _separatorPriority(String rawSep) {
   if (_barSepChars.contains(trimmed[0])) return 3;
   final hasSpace = rawSep.length > trimmed.length;
   return hasSpace ? 2 : 1;
+}
+
+bool _isStructuralLoneSep(String rawSep) {
+  final trimmed = rawSep.trim();
+  if (trimmed.isEmpty) return false;
+  return _barSepChars.contains(trimmed[0]) || _dotSepChars.contains(trimmed[0]);
 }
 
 /// Expands `[start, end)` outward across any directly enclosing paired brackets
@@ -603,21 +714,21 @@ String _stripSingleSpan(String rawName, int start, int end) {
         : leftRaw;
     joined = _joinWithSeparator(cleanBefore, chosenRaw, cleanAfter);
   } else if (leftSepMatch != null) {
-    // Separator only on left: preserve structural bar ("香港 | 0.5x 专线" ->
-    // "香港 | 专线"), otherwise collapse ("日本 - 1.5x IEPL" -> "日本 IEPL").
+    // Separator only on left: preserve structural bar/middot ("香港 | 0.5x 专线"
+    // -> "香港 | 专线", "香港·0.5x ISP" -> "香港·ISP"), otherwise collapse.
     final cleanBefore = before.substring(0, leftSepMatch.start).trimRight();
     final cleanAfter = after.trimLeft();
     final leftRaw = leftSepMatch.group(0)!;
-    joined = _separatorPriority(leftRaw) == 3
+    joined = _isStructuralLoneSep(leftRaw)
         ? _joinWithSeparator(cleanBefore, leftRaw, cleanAfter)
         : '$cleanBefore $cleanAfter';
   } else if (rightSepMatch != null) {
-    // Separator only on right: preserve structural bar ("香港 0.5x | IEPL" ->
-    // "香港 | IEPL"), otherwise collapse ("日本 1.5x - IEPL" -> "日本 IEPL").
+    // Separator only on right: preserve structural bar/middot ("香港 0.5x | IEPL"
+    // -> "香港 | IEPL", "香港·ISP 0.5x·⭐" -> "香港·ISP·⭐"), otherwise collapse.
     final cleanBefore = before.trimRight();
     final cleanAfter = after.substring(rightSepMatch.end).trimLeft();
     final rightRaw = rightSepMatch.group(0)!;
-    joined = _separatorPriority(rightRaw) == 3
+    joined = _isStructuralLoneSep(rightRaw)
         ? _joinWithSeparator(cleanBefore, rightRaw, cleanAfter)
         : '$cleanBefore $cleanAfter';
   } else {
@@ -638,8 +749,10 @@ String _stripSingleSpan(String rawName, int start, int end) {
     cleaned = cleaned.replaceAll(_emptyBracketsRe, ' ');
   }
   cleaned = cleaned
+      .replaceAll(_edgeJunkRe, '')
       .replaceAll(_trailingSepRe, '')
       .replaceAll(_leadingSepRe, '')
+      .replaceAll(_edgeJunkRe, '')
       .replaceAll(_multiSpaceRe, ' ')
       .trim();
 
@@ -789,8 +902,7 @@ ProxyMultiplierInfo _parseProxyMultiplierUncached(
     }
 
     // Strip the winning token plus any duplicate high-confidence token with the
-    // same rate (e.g. "[0.5x] | 0.5倍"), while preserving low-confidence line
-    // codes like "X2" in "香港 X2 | 2x".
+    // same rate (e.g. "[0.5x] | 0.5倍"), while preserving low-confidence tokens.
     final toStrip = candidates
         .where((c) => identical(c, best) || (c.rate == best.rate && c.confidence >= 2))
         .toList(growable: false);
