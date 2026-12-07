@@ -252,20 +252,12 @@ class ProxyCard extends ConsumerWidget {
                 children: [
                   SizedBox(
                     height: measure.textHeight(AppTextStyle.footnote),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (multiplier.hasBadge) ...[
-                          _MultiplierBadge(info: multiplier),
-                          const SizedBox(width: 5),
-                        ],
-                        Expanded(
-                          child: _CapCentered(
-                            fontSize: AppTextStyle.caption1.size,
-                            child: _ProxyDesc(proxy: proxy, style: typeStyle),
-                          ),
-                        ),
-                      ],
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _ProtocolMultiplierPill(
+                        protocol: _ProxyDesc(proxy: proxy, style: typeStyle),
+                        multiplier: multiplier,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -279,28 +271,15 @@ class ProxyCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Flexible(
-                      flex: 1,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          if (multiplier.hasBadge) ...[
-                            _MultiplierBadge(info: multiplier),
-                            const SizedBox(width: 5),
-                          ],
-                          Flexible(
-                            child: _CapCentered(
-                              fontSize: AppTextStyle.caption1.size,
-                              child: TooltipText(
-                                text: Text(
-                                  proxy.type,
-                                  maxLines: 1,
-                                  style: typeStyle,
-                                ),
-                              ),
-                            ),
+                      child: _ProtocolMultiplierPill(
+                        protocol: TooltipText(
+                          text: Text(
+                            proxy.type,
+                            maxLines: 1,
+                            style: typeStyle,
                           ),
-                        ],
+                        ),
+                        multiplier: multiplier,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -358,47 +337,99 @@ class ProxyCard extends ConsumerWidget {
   }
 }
 
-class _MultiplierBadge extends StatelessWidget {
-  const _MultiplierBadge({required this.info});
+/// Borderless two-tone split-pill fusing the protocol label (flush-left) with
+/// an optional semantic-tinted billing multiplier cap on the right.
+class _ProtocolMultiplierPill extends StatelessWidget {
+  const _ProtocolMultiplierPill({
+    required this.protocol,
+    required this.multiplier,
+  });
 
-  final ProxyMultiplierInfo info;
+  final Widget protocol;
+  final ProxyMultiplierInfo multiplier;
 
   @override
   Widget build(BuildContext context) {
-    final tier = info.tier;
-    if (tier == null) return const SizedBox.shrink();
     final colorScheme = context.colorScheme;
     final isDark = colorScheme.brightness == Brightness.dark;
-    final (Color bg, Color fg) = switch (tier) {
-      ProxyMultiplierTier.free => isDark
-          ? (const Color(0x2E38BDF8), const Color(0xFF7DD3FC))
-          : (const Color(0x240EA5E9), const Color(0xFF0369A1)),
-      ProxyMultiplierTier.low => isDark
-          ? (const Color(0x2E34D399), const Color(0xFF6EE7B7))
-          : (const Color(0x2410B981), const Color(0xFF047857)),
-      ProxyMultiplierTier.normal => isDark
-          ? (
-              colorScheme.onSurface.withValues(alpha: 0.11),
-              colorScheme.onSurface.withValues(alpha: 0.65),
-            )
-          : (
-              colorScheme.onSurface.withValues(alpha: 0.08),
-              colorScheme.onSurface.withValues(alpha: 0.62),
+    final slot = globalState.measure.textHeight(AppTextStyle.footnote);
+    final protoBg = colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.105 : 0.075,
+    );
+    final tier = multiplier.tier;
+    final (Color bg, Color fg)? rateColors = tier == null
+        ? null
+        : switch (tier) {
+            ProxyMultiplierTier.free => isDark
+                ? (const Color(0x4538BDF8), const Color(0xFF7DD3FC))
+                : (const Color(0x360EA5E9), const Color(0xFF0369A1)),
+            ProxyMultiplierTier.low => isDark
+                ? (const Color(0x4534D399), const Color(0xFF6EE7B7))
+                : (const Color(0x3610B981), const Color(0xFF047857)),
+            ProxyMultiplierTier.normal => isDark
+                ? (
+                    colorScheme.onSurface.withValues(alpha: 0.17),
+                    colorScheme.onSurface.withValues(alpha: 0.66),
+                  )
+                : (
+                    colorScheme.onSurface.withValues(alpha: 0.135),
+                    colorScheme.onSurface.withValues(alpha: 0.62),
+                  ),
+            ProxyMultiplierTier.elevated => isDark
+                ? (const Color(0x47FBBF24), const Color(0xFFFCD34D))
+                : (const Color(0x3DF59E0B), const Color(0xFFB45309)),
+            ProxyMultiplierTier.high => isDark
+                ? (const Color(0x4AF87171), const Color(0xFFFCA5A5))
+                : (const Color(0x38EF4444), const Color(0xFFB91C1C)),
+          };
+    return SizedBox(
+      height: slot,
+      child: ClipPath(
+        clipper: const ShapeBorderClipper(shape: AppShape.sm),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: ColoredBox(
+                color: protoBg,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: _CapCentered(
+                      fontSize: AppTextStyle.caption1.size,
+                      child: protocol,
+                    ),
+                  ),
+                ),
+              ),
             ),
-      ProxyMultiplierTier.elevated => isDark
-          ? (const Color(0x2EFBBF24), const Color(0xFFFCD34D))
-          : (const Color(0x29F59E0B), const Color(0xFFB45309)),
-      ProxyMultiplierTier.high => isDark
-          ? (const Color(0x33F87171), const Color(0xFFFCA5A5))
-          : (const Color(0x24EF4444), const Color(0xFFB91C1C)),
-    };
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: TonalChip(
-        label: info.badgeLabel,
-        color: bg,
-        foregroundColor: fg,
+            if (rateColors != null)
+              ColoredBox(
+                color: rateColors.$1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Align(
+                    alignment: Alignment.center,
+                    widthFactor: 1,
+                    child: _CapCentered(
+                      fontSize: AppTextStyle.caption1.size,
+                      child: Text(
+                        multiplier.badgeLabel,
+                        maxLines: 1,
+                        style: AppTextStyle.caption1
+                            .of(context, emphasized: true)
+                            .toTabular
+                            .copyWith(color: rateColors.$2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
