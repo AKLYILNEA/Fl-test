@@ -337,9 +337,10 @@ class ProxyCard extends ConsumerWidget {
   }
 }
 
-/// Borderless two-tone split-pill matching prism_ui's `MetaChip` scale
-/// (`caption2` 11sp, 4dp horizontal padding, 17dp height) fusing the protocol
-/// label (flush-left) with an optional semantic-tinted multiplier cap.
+/// Borderless two-tone split-pill (`caption2` 11sp, 17dp height) fusing the
+/// protocol label (flush-left) with an optional semantic-tinted multiplier cap.
+/// Outer rounded edges keep `TonalChip`'s 6dp breathing room while the straight
+/// center seam uses 5dp for optical balance.
 class _ProtocolMultiplierPill extends StatelessWidget {
   const _ProtocolMultiplierPill({
     required this.protocol,
@@ -384,6 +385,9 @@ class _ProtocolMultiplierPill extends StatelessWidget {
                 ? (const Color(0x4AF87171), const Color(0xFFFCA5A5))
                 : (const Color(0x38EF4444), const Color(0xFFB91C1C)),
           };
+    final protoPadding = rateColors != null
+        ? const EdgeInsets.only(left: 6, right: 5)
+        : const EdgeInsets.symmetric(horizontal: 6);
     return SizedBox(
       height: pillHeight,
       child: ClipPath(
@@ -396,7 +400,7 @@ class _ProtocolMultiplierPill extends StatelessWidget {
               child: ColoredBox(
                 color: protoBg,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: protoPadding,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     widthFactor: 1,
@@ -412,7 +416,7 @@ class _ProtocolMultiplierPill extends StatelessWidget {
               ColoredBox(
                 color: rateColors.$1,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.only(left: 5, right: 6),
                   child: Align(
                     alignment: Alignment.center,
                     widthFactor: 1,
