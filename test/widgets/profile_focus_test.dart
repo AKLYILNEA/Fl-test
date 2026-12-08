@@ -413,7 +413,13 @@ void main() {
 
       expect(inCard('Remote Sub', find.byType(ProfileTrafficRing)), findsOneWidget);
       expect(inCard('Remote Sub', find.text(l.remainingShort)), findsOneWidget);
-      expect(inCard('Expired Sub', find.text(l.expired)), findsAtLeastNWidgets(1));
+      expect(inCard('Expired Sub', find.text(l.expired)), findsOneWidget);
+      expect(
+        inCard('Expired Sub', find.byType(ProfileExpiredBadgeCircle)),
+        findsOneWidget,
+      );
+      expect(inCard('Expired Sub', find.byTooltip(l.expired)), findsOneWidget);
+      expect(inCard('Expired Sub', find.byType(TitleChip)), findsNothing);
       expect(inCard('Work File', find.text('YAML')), findsOneWidget);
       expect(inCard('Work File', find.text(l.local)), findsOneWidget);
       expect(

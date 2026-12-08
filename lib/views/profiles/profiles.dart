@@ -1142,7 +1142,10 @@ class ProfileItem extends ConsumerWidget {
 
     final expired = profileIsExpired(profile);
     if (expired) {
-      return TitleChip(label: l.expired, color: colorScheme.error);
+      return Tooltip(
+        message: l.expired,
+        child: const ProfileExpiredBadgeCircle(size: 28),
+      );
     }
 
     final primaryStyle = AppTextStyle.footnote
