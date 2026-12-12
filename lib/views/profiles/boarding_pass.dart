@@ -345,11 +345,10 @@ class _ProfileBoardingPassState extends ConsumerState<ProfileBoardingPass>
   }
 
   Widget _buildTypeStamp(BuildContext context, Profile profile) {
-    final colorScheme = context.colorScheme;
     return TonalChip(
       label: profileTypeStamp(context, profile.type),
-      color: context.raisedSurfaceLevel.colorOf(colorScheme),
-      foregroundColor: colorScheme.onSurfaceVariant,
+      color: DashboardColors.of(context).tone,
+      foregroundColor: context.colorScheme.onSurfaceVariant,
     );
   }
 
