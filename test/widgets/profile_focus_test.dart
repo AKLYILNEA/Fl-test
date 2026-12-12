@@ -165,6 +165,20 @@ void main() {
       expect(find.byType(ProfileBoardingPass), findsOneWidget);
       expect(find.text('Main Sub'), findsOneWidget);
       expect(find.text(l.infiniteTime), findsOneWidget);
+      final pass = find.byType(ProfileBoardingPass);
+      final stamp = find.descendant(of: pass, matching: find.byType(TonalChip));
+      expect(stamp, findsOneWidget);
+      expect(tester.widget<TonalChip>(stamp).label, l.remote);
+      final traffic = find.descendant(
+        of: pass,
+        matching: find.textContaining(' / '),
+      );
+      expect(traffic, findsOneWidget);
+      expect(tester.widget<Text>(traffic).textAlign, TextAlign.end);
+      expect(
+        tester.getRect(traffic).right,
+        moreOrLessEquals(tester.getRect(pass).right - 16, epsilon: 1),
+      );
       expect(
         find.text('75% ${l.usedShort}', findRichText: true),
         findsOneWidget,
@@ -220,6 +234,12 @@ void main() {
 
       final pass = find.byType(ProfileBoardingPass);
       expect(pass, findsOneWidget);
+      expect(
+        profileSubtitleText(tester.element(pass), active),
+        startsWith(
+          DateTime.fromMillisecondsSinceEpoch(_futureExpire * 1000).show,
+        ),
+      );
       final cloudIcons = find.descendant(
         of: pass,
         matching: find.byWidgetPredicate(

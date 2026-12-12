@@ -51,9 +51,6 @@ bool profileIsExpired(Profile profile) {
   return expire != null && expire.isBeforeNow;
 }
 
-int profileDaysLeft(DateTime expire) =>
-    math.max(0, expire.difference(DateTime.now()).inDays);
-
 String profileSubtitleText(BuildContext context, Profile profile) {
   final l = context.appLocalizations;
   final time = profile.lastUpdateDate?.getLastUpdateTimeDesc(
@@ -64,7 +61,7 @@ String profileSubtitleText(BuildContext context, Profile profile) {
   final lead = switch (profile.type) {
     ProfileType.url => switch (expire) {
       final date? when date.isBeforeNow => l.expired,
-      final date? => l.profileDaysLeft(profileDaysLeft(date)),
+      final date? => date.show,
       null => l.infiniteTime,
     },
     ProfileType.file || ProfileType.custom => l.lastEdited,
@@ -349,21 +346,10 @@ class _ProfileBoardingPassState extends ConsumerState<ProfileBoardingPass>
 
   Widget _buildTypeStamp(BuildContext context, Profile profile) {
     final colorScheme = context.colorScheme;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: DashboardColors.of(context).tone,
-        shape: AppShape.all(AppCorner.sm),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Text(
-          profileTypeStamp(context, profile.type),
-          maxLines: 1,
-          style: AppTextStyle.caption2
-              .of(context, emphasized: true)
-              .copyWith(color: colorScheme.onSurfaceVariant),
-        ),
-      ),
+    return TonalChip(
+      label: profileTypeStamp(context, profile.type),
+      color: context.raisedSurfaceLevel.colorOf(colorScheme),
+      foregroundColor: colorScheme.onSurfaceVariant,
     );
   }
 
@@ -520,25 +506,24 @@ class _ProfileBoardingPassState extends ConsumerState<ProfileBoardingPass>
             textBaseline: TextBaseline.alphabetic,
             spacing: 12,
             children: [
-              Flexible(
-                fit: widget.isWide ? FlexFit.tight : FlexFit.loose,
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: percentText, style: percentStyle),
-                      TextSpan(text: ' ${l.usedShort}', style: unitStyle),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: percentText, style: percentStyle),
+                    TextSpan(text: ' ${l.usedShort}', style: unitStyle),
+                  ],
                 ),
-              ),
-              Text(
-                trafficText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: trafficStyle,
+              ),
+              Expanded(
+                child: Text(
+                  trafficText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: trafficStyle,
+                ),
               ),
             ],
           ),
