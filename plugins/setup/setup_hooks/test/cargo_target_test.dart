@@ -1,8 +1,8 @@
 import 'dart:io';
 
+import 'package:code_assets/code_assets.dart';
 import 'package:path/path.dart' as p;
 import 'package:setup_hooks/src/build_cache.dart';
-import 'package:setup_hooks/src/concord_builder.dart';
 import 'package:setup_hooks/src/options.dart';
 import 'package:setup_hooks/src/rust_builder.dart';
 import 'package:setup_hooks/src/target.dart';
@@ -13,7 +13,7 @@ void main() {
   late Directory root;
   late String inherited;
   final config = BuildConfig.load(rootDir: Directory.systemTemp.path);
-  const target = Target.linuxAmd64;
+  const target = Target(OS.linux, Architecture.x64);
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('setup_cargo_target_');
@@ -30,7 +30,7 @@ void main() {
       File(
           p.join(
             environment?['CARGO_TARGET_DIR'] ?? inherited,
-            target.rustTriple,
+            target.triple,
             'release',
             binary,
           ),
@@ -46,7 +46,7 @@ void main() {
           root.path,
           directory,
           'target',
-          target.rustTriple,
+          target.triple,
           'release',
           binary,
         ),
@@ -55,43 +55,48 @@ void main() {
       ..writeAsStringSync('stale');
   }
 
-  String output(String name) => File(
-    p.join(root.path, config.outputDir, target.platformDir, name),
-  ).readAsStringSync();
-
-  test('the Core comes from where Cargo built it', () async {
-    leaveStale(config.concordDir, 'concord');
-
-    await ConcordBuilder(
-      rootDir: root.path,
-      config: config,
-      cache: BuildCache(rootDir: root.path),
-      notice: BuildNotice(),
-      cargo: cargo('concord'),
-      environment: {'CARGO_TARGET_DIR': inherited},
-    ).build(target);
-
-    expect(output(config.coreName), 'fresh');
-    expect(
-      File(
-        p.join(inherited, target.rustTriple, 'release', 'concord'),
-      ).existsSync(),
-      isTrue,
-    );
-  });
-
   test('the Helper comes from where Cargo built it', () async {
     leaveStale(config.helperDir, 'helper');
 
-    await RustBuilder(
+    final helper = await RustBuilder(
       rootDir: root.path,
       config: config,
       cache: BuildCache(rootDir: root.path),
-      notice: BuildNotice(),
       cargo: cargo('helper'),
       environment: {'CARGO_TARGET_DIR': inherited},
-    ).build(target, 'core-sha256');
+    ).build(target, 'core-sha256', 'library.dll');
 
-    expect(output(config.helperName), 'fresh');
+    expect(helper.path, startsWith(inherited));
+    expect(File(helper.path).readAsStringSync(), 'fresh');
   });
+
+  test(
+    'the Helper build is told the Core it pins and the library beside it',
+    () async {
+      Directory(
+        p.join(root.path, config.helperDir),
+      ).createSync(recursive: true);
+      Map<String, String>? seen;
+      final built = cargo('helper');
+
+      await RustBuilder(
+        rootDir: root.path,
+        config: config,
+        cache: BuildCache(rootDir: root.path),
+        cargo: (executable, arguments, {workingDirectory, environment}) {
+          seen = environment;
+          return built(
+            executable,
+            arguments,
+            workingDirectory: workingDirectory,
+            environment: environment,
+          );
+        },
+        environment: {'CARGO_TARGET_DIR': inherited},
+      ).build(target, 'core-sha256', 'concord_tsnet.dll');
+
+      expect(seen?['CORE_SHA256'], 'core-sha256');
+      expect(seen?['CORE_LIBRARY'], 'concord_tsnet.dll');
+    },
+  );
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:fl_clash/common/fixed.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -40,7 +42,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(
-          CoreController.test(mocks.backend),
+          CoreController.scoped(mocks.backend),
         ),
       ],
     );
@@ -61,29 +63,6 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(container.read(activeRulesProvider).value, same(rules));
     expect(calls, 2);
-  });
-
-  group('AuthorizedTunEnable provider', () {
-    test('default is none', () {
-      expect(
-        container.read(authorizedTunEnableProvider),
-        TunAuthorizationState.none,
-      );
-    });
-
-    test('can store authorized and unauthorized results', () {
-      final notifier = container.read(authorizedTunEnableProvider.notifier);
-      notifier.update((_) => TunAuthorizationState.authorized);
-      expect(
-        container.read(authorizedTunEnableProvider),
-        TunAuthorizationState.authorized,
-      );
-      notifier.update((_) => TunAuthorizationState.unauthorized);
-      expect(
-        container.read(authorizedTunEnableProvider),
-        TunAuthorizationState.unauthorized,
-      );
-    });
   });
 
   group('Packages provider', () {
@@ -173,6 +152,40 @@ void main() {
     test('can set runtime', () {
       container.read(runTimeProvider.notifier).update((_) => 3600);
       expect(container.read(runTimeProvider), 3600);
+    });
+  });
+
+  group('AppVisible provider', () {
+    bool visible() => container.read(appVisibleProvider);
+
+    void setShown(bool shown) =>
+        container.read(appVisibleProvider.notifier).shown = shown;
+
+    void setScreensSeen(bool seen) =>
+        container.read(screensSeenProvider.notifier).value = seen;
+
+    test('a shown window on lit screens is visible', () {
+      expect(visible(), isTrue);
+      setShown(false);
+      expect(visible(), isFalse);
+      setShown(true);
+      expect(visible(), isTrue);
+    });
+
+    test('dark screens hide a shown window until they light up', () {
+      setScreensSeen(false);
+      expect(visible(), isFalse);
+      setShown(true);
+      expect(visible(), isFalse, reason: 'the engine still calls it shown');
+      setScreensSeen(true);
+      expect(visible(), isTrue);
+    });
+
+    test('lit screens leave a hidden window hidden', () {
+      setShown(false);
+      setScreensSeen(false);
+      setScreensSeen(true);
+      expect(visible(), isFalse);
     });
   });
 
@@ -391,24 +404,25 @@ void main() {
       );
       addTearDown(subscription.close);
       final later = DateTime.utc(2026, 1, 2);
+      void listOpen(List<TrackerInfo> open) {
+        notifier.poll(
+          open,
+          Int64List.fromList([
+            for (final info in open) trackerDetailHash(info),
+          ]),
+          later,
+        );
+      }
 
       notifier.close([1], at: later);
       expect(notifications, 1);
       notifier.close([1, 99], at: later);
       expect(notifications, 1);
 
-      notifier.sync(
-        [request(3, 2)],
-        requestedAt: later,
-        lineage: container.read(requestsProvider).lineage,
-      );
+      listOpen([request(3, 2)]);
       expect(notifications, 2);
       expect(container.read(requestsProvider)[2]!.closedAt, later);
-      notifier.sync(
-        [request(3, 2)],
-        requestedAt: later,
-        lineage: container.read(requestsProvider).lineage,
-      );
+      listOpen([request(3, 2)]);
       expect(notifications, 2);
 
       notifier.closeAll(at: later);
@@ -482,26 +496,6 @@ void main() {
       expect(container.read(delayDataSourceProvider), {
         url: {'B': 20},
       });
-    });
-
-    test('applies a batch of delays as one state change', () {
-      const url = 'https://test.example';
-      final changes = <DelayMap>[];
-      container.listen(delayDataSourceProvider, (_, next) => changes.add(next));
-
-      container.read(delayDataSourceProvider.notifier).setDelays([
-        const Delay(name: 'A', url: url, value: 10),
-        const Delay(name: 'B', url: url, value: -1),
-        const Delay(name: 'A', url: url, value: 20),
-        const Delay(name: 'A', url: 'https://other.example', value: 30),
-      ]);
-
-      expect(changes, [
-        {
-          url: {'A': 20, 'B': -1},
-          'https://other.example': {'A': 30},
-        },
-      ]);
     });
   });
 
@@ -617,7 +611,7 @@ void main() {
       message: 'removed',
     );
 
-    test('live warnings follow logs without discarding the core report', () {
+    test('live warnings show warning-level items regardless of openLogs', () {
       container.listen(appSettingProvider, (_, _) {});
       container.listen(liveConfigWarningsProvider, (_, _) {});
       container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
@@ -630,12 +624,13 @@ void main() {
         warning,
         note,
       ]);
-      expect(container.read(liveConfigWarningsProvider), isEmpty);
+      expect(container.read(appSettingProvider).openLogs, isFalse);
+      expect(container.read(liveConfigWarningsProvider), [warning]);
       final settings = container.read(appSettingProvider.notifier);
       settings.value = settings.value.copyWith(openLogs: true);
       expect(container.read(liveConfigWarningsProvider), [warning]);
       settings.value = settings.value.copyWith(openLogs: false);
-      expect(container.read(liveConfigWarningsProvider), isEmpty);
+      expect(container.read(liveConfigWarningsProvider), [warning]);
       expect(container.read(configWarningsStateProvider), [warning, note]);
     });
 

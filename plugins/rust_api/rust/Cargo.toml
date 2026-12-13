@@ -17,7 +17,7 @@ ropey = { version = "1.6.1", default-features = false, features = ["simd"] }
 # loads the Core in-process, so nothing below is built into the Android library.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 interprocess = { version = "2", features = ["tokio"] }
-tokio = { version = "1.36", features = ["io-util", "macros", "rt", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "rt", "sync", "time"] }
 global-hotkey = "0.8"
 
 [target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
@@ -59,6 +59,7 @@ objc2-service-management = { version = "0.3", default-features = false, features
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3", default-features = false }
 gdk-sys = "0.18"
 gdk-pixbuf-sys = "0.18"
 gio-sys = "0.18"
@@ -81,6 +82,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_Networking_WinInet",
   "Win32_Networking_WinSock",
   "Win32_Security",
+  "Win32_Security_Authorization",
   "Win32_System_Com",
   "Win32_System_DataExchange",
   "Win32_System_LibraryLoader",
@@ -114,4 +116,5 @@ opt-level = 0
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false }
 serde_json = "1"

@@ -20,14 +20,9 @@ bool buildsAssets(BuildInput input) =>
     input.userDefines['build_assets'] != false;
 
 final class CoreBuilder implements Builder {
-  const CoreBuilder({
-    CoreBuildFunction build = buildPlatform,
-    Architecture? hostArchitecture,
-  }) : _build = build,
-       _hostArchitecture = hostArchitecture;
+  const CoreBuilder({CoreBuildFunction build = buildPlatform}) : _build = build;
 
   final CoreBuildFunction _build;
-  final Architecture? _hostArchitecture;
 
   @override
   Future<void> run({
@@ -90,7 +85,9 @@ final class CoreBuilder implements Builder {
     }
     output.dependencies.addAll([
       for (final path in report.inputs) Uri.file(path),
-      for (final path in report.outputDirectories) Uri.directory(path),
+      for (final path in report.inputDirectories) Uri.directory(path),
+      Uri.directory(report.outputDirectory),
+      Uri.file(report.current),
     ]);
   }
 
@@ -98,26 +95,12 @@ final class CoreBuilder implements Builder {
     if (!input.config.buildCodeAssets) return null;
     final code = input.config.code;
     // Android's Core is the library the :core Gradle module builds.
-    final platform = switch (code.targetOS) {
-      OS.linux => 'linux',
-      OS.macOS => 'macos',
-      OS.windows => 'windows',
-      _ => null,
-    };
-    if (platform == null) return null;
-    final goarch = switch (code.targetArchitecture) {
-      Architecture.arm => 'arm',
-      Architecture.arm64 => 'arm64',
-      Architecture.x64 => 'amd64',
-      final other => throw BuildException('No Core build for $platform $other'),
-    };
-    final target = Target.resolve(platform: platform, goarch: goarch);
-
-    final host = _hostArchitecture ?? Architecture.current;
-    if (code.targetOS == OS.macOS && code.targetArchitecture != host) {
-      _log.info('Skipping non-host macOS slice: $target');
+    if (!const [OS.linux, OS.macOS, OS.windows].contains(code.targetOS)) {
       return null;
     }
+    final target = Target(code.targetOS, code.targetArchitecture);
+    // Fails here, before any build, for an architecture without a Core.
+    target.triple;
 
     final rootDir = repositoryRoot(input);
     final concordDir = options.BuildConfig.load(rootDir: rootDir).concordDir;

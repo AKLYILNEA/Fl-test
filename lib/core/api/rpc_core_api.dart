@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -18,6 +20,8 @@ JsonMap _output(String? file) => file == null
       };
 
 JsonMap _object(Object? value) => value as JsonMap;
+
+const _tailnet = {'network': 'tailscale'};
 
 /// [CoreApi] over a JSON-RPC session.
 final class RpcCoreApi implements CoreApi {
@@ -133,12 +137,16 @@ final class RpcCoreApi implements CoreApi {
     Decoder<T> decode, {
     Object? params,
     Duration? timeout,
+    int? generation,
+    Future<void>? abort,
   }) {
     return client.call<T>(
       method,
       params: params,
       decode: decode,
       timeout: timeout,
+      generation: generation,
+      abort: abort,
     );
   }
 
@@ -204,6 +212,47 @@ final class RpcCoreApi implements CoreApi {
   }
 
   @override
+  Future<MeshStatus> tailnetStatus() => _call(
+    'mesh.status',
+    (r) => MeshStatus.fromJson(_object(r)),
+    params: _tailnet,
+  );
+
+  @override
+  Stream<MeshStatus> watchTailnet() {
+    return client
+        .watch<MeshStatus, MeshStatus>(
+          'mesh.watch',
+          params: _tailnet,
+          decodeSnapshot: (r) => MeshStatus.fromJson(_object(r)),
+          decodeEvent: MeshStatus.fromJson,
+        )
+        .expand((frame) => [?frame.snapshot, ...frame.events]);
+  }
+
+  @override
+  Future<void> setExitNode(String exitNode) =>
+      _command('mesh.setExitNode', params: {..._tailnet, 'exitNode': exitNode});
+
+  @override
+  Future<void> logoutTailnet() => _command('mesh.logout', params: _tailnet);
+
+  @override
+  Future<void> loginTailnet() => _command('mesh.login', params: _tailnet);
+
+  @override
+  Future<MeshPingResult> pingPeer(String addr, {required Duration timeout}) =>
+      _call(
+        'mesh.ping',
+        (r) => MeshPingResult.fromJson(_object(r)),
+        params: {
+          ..._tailnet,
+          'addr': addr,
+          'timeoutMs': timeout.inMilliseconds,
+        },
+      );
+
+  @override
   Future<void> startEngine() => _command('engine.start');
 
   @override
@@ -216,10 +265,12 @@ final class RpcCoreApi implements CoreApi {
     Map<String, String> selection = const {},
     required CoreOptionsArg options,
     JsonMap? host,
+    int? generation,
   }) {
     return _call(
       'config.apply',
       (r) => warningsOf(_object(r)),
+      generation: generation,
       params: {
         if (profilePath != null) 'profile': _profile(profilePath),
         'overlay': ?overlay,
@@ -231,10 +282,11 @@ final class RpcCoreApi implements CoreApi {
   }
 
   @override
-  Future<int> patchConfig(ConfigPatch patch) => _call(
+  Future<int> patchConfig(ConfigPatch patch, {int? generation}) => _call(
     'config.patch',
     (r) => _object(r)['seq'] as int,
     params: patch.toJson(),
+    generation: generation,
   );
 
   @override
@@ -307,20 +359,16 @@ final class RpcCoreApi implements CoreApi {
       _command('profile.clearEffect', params: {'profileId': profileId});
 
   @override
-  Future<ProxyGroupsDto> proxyGroups() =>
-      _call('proxy.groups', (r) => ProxyGroupsDto.fromJson(_object(r)));
-
-  @override
   Stream<ProxyUpdate> watchProxies() {
     return client
-        .watch<ProxyGroupsDto, ProxyDelta>(
+        .watchEncoded<ProxyDelta>(
           'proxy.watch',
-          decodeSnapshot: (r) => ProxyGroupsDto.fromJson(_object(r)),
           decodeEvent: ProxyDelta.fromJson,
         )
         .expand(
           (frame) => [
-            if (frame.snapshot case final snapshot?) ProxiesReset(snapshot),
+            if (frame.snapshot case final snapshot?)
+              _EncodedProxiesReset(snapshot),
             for (final delta in frame.events) ProxiesChanged(delta),
           ],
         );
@@ -344,36 +392,18 @@ final class RpcCoreApi implements CoreApi {
   );
 
   @override
-  Future<DelayResult> testDelay(String proxy, {String? url, int? timeout}) =>
-      _call(
-        'delay.test',
-        (r) => DelayResult.fromJson(_object(r)),
-        params: {'proxy': proxy, 'url': ?url, 'timeout': ?timeout},
-        timeout: delayTestGuardDuration,
-      );
-
-  @override
-  Stream<DelayRunEvent> runDelays(
-    List<String> proxies, {
+  Future<DelayResult> testDelay(
+    String proxy, {
     String? url,
     int? timeout,
-    int? concurrency,
-  }) {
-    return client
-        .watch<Object?, DelayRunEvent>(
-          'delay.run',
-          params: {
-            'proxies': proxies,
-            'url': ?url,
-            'timeout': ?timeout,
-            'concurrency': ?concurrency,
-          },
-          decodeEvent: DelayRunEvent.fromJson,
-          isLast: (event) => event is DelayRunDone,
-          maxBatchMs: 100,
-        )
-        .expand((frame) => frame.events);
-  }
+    Future<void>? abort,
+  }) => _call(
+    'delay.test',
+    (r) => DelayResult.fromJson(_object(r)),
+    params: {'proxy': proxy, 'url': ?url, 'timeout': ?timeout},
+    timeout: delayTestGuardDuration,
+    abort: abort,
+  );
 
   @override
   Future<Map<int, String>> validateProxies(List<JsonMap> proxies) => _call(
@@ -449,8 +479,8 @@ final class RpcCoreApi implements CoreApi {
   Future<Object?> ruleList() => _call('rule.list', (r) => _object(r));
 
   @override
-  Future<RuleSetInfoDto> compileRuleSet(String name, {String? url}) => _call(
-    'ruleSet.compile',
+  Future<RuleSetInfoDto> inspectRuleSet(String name, {String? url}) => _call(
+    'ruleSet.inspect',
     (r) => RuleSetInfoDto.fromJson(_object(r)),
     params: {'name': name, 'url': ?url},
   );
@@ -463,19 +493,40 @@ final class RpcCoreApi implements CoreApi {
   Stream<TrafficSample> watchTraffic({
     int? intervalMs,
     bool onlyProxy = false,
+    bool changesOnly = false,
   }) {
     return client
         .watch<TrafficSample, TrafficSample>(
           'traffic.watch',
-          params: {'intervalMs': ?intervalMs, 'onlyProxy': onlyProxy},
+          params: {
+            'intervalMs': ?intervalMs,
+            'onlyProxy': onlyProxy,
+            if (changesOnly) 'changesOnly': true,
+          },
           decodeSnapshot: (r) => TrafficSample.fromJson(_object(r)),
           decodeEvent: TrafficSample.fromJson,
+          maxBatchMs: 0,
         )
         .expand((frame) => [?frame.snapshot, ...frame.events]);
   }
 
   @override
   Future<void> resetTraffic() => _command('traffic.reset');
+
+  @override
+  int? get readySession => client.readyGeneration;
+
+  @override
+  Future<UsageBatch> takeUsage() => client.callReady(
+    'usage.take',
+    decode: (r) => UsageBatch.fromJson(_object(r)),
+  );
+
+  @override
+  Future<void> ackUsage(int id) => _command('usage.ack', params: {'id': id});
+
+  @override
+  Future<void> stopUsage() => _command('usage.stop');
 
   @override
   Stream<ConnectionUpdate> watchConnections({
@@ -532,11 +583,11 @@ final class RpcCoreApi implements CoreApi {
   }
 
   @override
-  Stream<List<DnsEntry>> watchDns() {
+  Stream<({List<DnsEntry> entries, int dropped})> watchDns() {
     return client
         .watch<Object?, DnsEntry>('dns.watch', decodeEvent: DnsEntry.fromJson)
-        .map((frame) => frame.events)
-        .where((events) => events.isNotEmpty);
+        .where((frame) => frame.events.isNotEmpty || frame.dropped > 0)
+        .map((frame) => (entries: frame.events, dropped: frame.dropped));
   }
 
   @override
@@ -687,21 +738,44 @@ final class RpcCoreApi implements CoreApi {
   );
 
   @override
-  Future<JsonMap> readMitmModule(
+  Future<T> readMitmModule<T>(
     String text, {
     Map<String, String> arguments = const {},
     Map<String, String> attachments = const {},
     String language = '',
-  }) => _call(
-    'mitm.readModule',
-    (r) => _object(r),
-    params: {
-      'text': text,
-      'arguments': arguments,
-      'attachments': attachments,
-      'language': language,
-    },
-  );
+    required T Function(JsonMap answer) read,
+  }) async {
+    final mapped = await _call(
+      'mitm.readModule',
+      _carrying(read),
+      params: {
+        'text': text,
+        'arguments': arguments,
+        'attachments': attachments,
+        'language': language,
+      },
+    );
+    if (mapped.error case final error?) {
+      return Future.error(error, mapped.stack);
+    }
+    return mapped.value as T;
+  }
+
+  /// Made outside an async body, whose frame the closure would carry; the
+  /// stack goes back as text, which any isolate can send.
+  static ({T? value, Object? error, StackTrace? stack}) Function(Object? result)
+  _carrying<T>(T Function(JsonMap answer) read) => (result) {
+    final answer = _object(result);
+    try {
+      return (value: read(answer), error: null, stack: null);
+    } catch (error, stack) {
+      return (
+        value: null,
+        error: error,
+        stack: StackTrace.fromString('$stack'),
+      );
+    }
+  };
 
   @override
   Future<JsonMap> mitmModuleStatus() =>
@@ -710,6 +784,50 @@ final class RpcCoreApi implements CoreApi {
   @override
   Future<void> fetchMitmModule({String? name}) =>
       _call('mitm.fetchModule', (_) {}, params: {'name': ?name});
+
+  @override
+  Future<({Uint8List body, Map<String, List<String>> headers})>
+  downloadProfileDirect({
+    required String url,
+    Map<String, String> headers = const {},
+    bool skipCertVerify = false,
+    Duration? timeout,
+  }) => _call(
+    'profile.downloadDirect',
+    (r) {
+      final obj = _object(r);
+      final rawHeaders = obj['headers'] as Map? ?? const {};
+      final parsedHeaders = <String, List<String>>{
+        for (final entry in rawHeaders.entries)
+          entry.key.toString(): [
+            for (final v in (entry.value as List? ?? const [])) v.toString(),
+          ],
+      };
+      final bodyStr = obj['body'] as String? ?? '';
+      return (
+        body: bodyStr.isEmpty ? Uint8List(0) : base64Decode(bodyStr),
+        headers: parsedHeaders,
+      );
+    },
+    params: {
+      'url': url,
+      'headers': headers,
+      'skipCertVerify': skipCertVerify,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+    },
+    timeout: timeout == null ? null : timeout + const Duration(seconds: 5),
+  );
 }
 
 Object? _resultOrNull(Object? result) => _object(result)['result'];
+
+final class _EncodedProxiesReset extends ProxiesReset {
+  final EncodedSnapshot _snapshot;
+
+  _EncodedProxiesReset(this._snapshot) : super.base();
+
+  @override
+  late final ProxyGroupsDto groups = ProxyGroupsDto.fromJson(
+    _object(_snapshot.decode()),
+  );
+}

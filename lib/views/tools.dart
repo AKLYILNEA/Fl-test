@@ -69,7 +69,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return ListItem.open(
       leading: GlyphIcon(navigationItem.glyph),
       title: Text(navigationItem.label.label),
-      widget: navigationItem.builder(context),
+      builder: navigationItem.builder,
       forceFull: navigationItem.modes.contains(NavigationItemMode.moreFull),
     );
   }
@@ -133,7 +133,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
                   ListItem.open(
                     leading: const GlyphIcon(AppGlyphs.dns),
                     title: Text(context.appLocalizations.dnsQueries),
-                    widget: const RequestsView(segment: RequestsSegment.dns),
+                    widget: const RequestsView(entry: RequestsEntry.dns),
                     forceFull: true,
                   ),
                   ListItem.open(

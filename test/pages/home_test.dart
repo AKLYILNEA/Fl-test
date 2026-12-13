@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -16,6 +18,7 @@ import 'package:fl_clash/views/navigation.dart';
 import 'package:fl_clash/views/tools.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -34,79 +37,6 @@ void main() {
   setUp(() {
     navigationPort = navigation;
     addTearDown(() => navigationPort = null);
-  });
-
-  testWidgets('opening a toolbar menu retains the dock glass capture', (
-    tester,
-  ) async {
-    const size = Size(400, 850);
-    tester.view.physicalSize = size * 3;
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(() => LiquidGlassHost.debugLastCapture = null);
-
-    final container = ProviderContainer(
-      overrides: [
-        profilesProvider.overrideWith(TestProfiles.new),
-        navigationItemsStateProvider.overrideWithValue(
-          NavigationItemsState(
-            value: [
-              NavigationItem(
-                glyph: AppGlyphs.proxies,
-                label: PageLabel.proxies,
-                builder: (_) => Scaffold(
-                  title: 'Proxies',
-                  searchState: AppBarSearchState(onSearch: (_) {}),
-                  menuItems: [
-                    for (var i = 0; i < 6; i++)
-                      PopupMenuItem(label: 'Option $i', onPressed: () {}),
-                  ],
-                  body: const SizedBox.expand(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    globalState.container = container;
-    container.read(viewSizeProvider.notifier).value = size;
-    container.read(currentPageLabelProvider.notifier).toPage(PageLabel.proxies);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const TestApp(
-          includeNavigatorKey: false,
-          liquidGlass: LiquidGlassQuality.ultra,
-          child: HomePage(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(NavigationDock), findsOneWidget);
-
-    await tester.tap(_glyph(Glyphs.more));
-    for (var frame = 0; frame < 9; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-
-    final before = LiquidGlassHost.debugLastCapture!;
-    LiquidGlassHost.debugLastCapture = null;
-    await tester.pump(const Duration(milliseconds: 16));
-    final after = LiquidGlassHost.debugLastCapture!;
-
-    final dock = before.panes.singleWhere(
-      (pane) => pane.pane.top > size.height / 2,
-    );
-    final laterDock = after.panes.singleWhere(
-      (pane) => pane.pane.top > size.height / 2,
-    );
-    expect(find.byType(PopupMenu), findsOneWidget);
-    expect(after.panes.last.pane, isNot(before.panes.last.pane));
-    expect(identical(laterDock.atlas, dock.atlas), isTrue);
   });
 
   testWidgets('initial desktop layout does not animate mobile navigation out', (
@@ -227,18 +157,19 @@ void main() {
       );
       await tester.pump();
 
-      final sidebarBackground = tester.widget<ColoredBox>(
-        find
-            .descendant(
-              of: find.byType(AppSidebarContainer),
-              matching: find.byType(ColoredBox),
-            )
-            .first,
+      final sidebarBackground = find.descendant(
+        of: find.byType(AppSidebarContainer),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Container && widget.child is Row,
+        ),
+      );
+      final sidebarContainer = tester.widget<Container>(
+        sidebarBackground.first,
       );
       final colorScheme = Theme.of(
         tester.element(find.byType(AppSidebarContainer)),
       ).colorScheme;
-      expect(sidebarBackground.color, SurfaceLevel.page.colorOf(colorScheme));
+      expect(sidebarContainer.color, SurfaceLevel.page.colorOf(colorScheme));
       final sidebarSurface = tester.widget<Surface>(
         find
             .ancestor(
@@ -248,7 +179,7 @@ void main() {
             .first,
       );
       expect(sidebarSurface.color, colorScheme.chromeSurface);
-      expect(sidebarSurface.color, isNot(sidebarBackground.color));
+      expect(sidebarSurface.color, isNot(sidebarContainer.color));
       expect(
         (sidebarSurface.shape! as BorderDirectional).end,
         Divider.createBorderSide(
@@ -952,16 +883,81 @@ void main() {
     final page = find.text('page:tools');
     expect(page.hitTestable(), findsOneWidget);
     expect(
-      tester
-          .widget<Opacity>(
-            find.ancestor(of: page, matching: find.byType(Opacity)).first,
-          )
+      (tester
+                  .widget<SnapshotWidget>(
+                    find
+                        .ancestor(
+                          of: page,
+                          matching: find.byType(SnapshotWidget),
+                        )
+                        .first,
+                  )
+                  .painter
+              as FadeSnapshotPainter)
           .opacity,
       1,
     );
     expect(tester.getCenter(page).dx, 250);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'the page on screen keeps its state when capture moves its item',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      List<NavigationItem> items({required bool capturing}) => [
+        for (final item in navigation.getItems(
+          hasProxies: true,
+          capturing: capturing,
+        ))
+          item.copyWith(
+            builder: (_) => Center(child: _TapCounter(label: item.label)),
+          ),
+      ];
+      final container = ProviderContainer(
+        overrides: [
+          navigationItemsStateProvider.overrideWith(
+            (ref) => NavigationItemsState(
+              value: ref.watch(_navigationItemsProvider),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      globalState.container = container;
+      container.read(viewSizeProvider.notifier).value = const Size(1200, 800);
+      final shown = container.read(_navigationItemsProvider.notifier)
+        ..set(items(capturing: false));
+      container
+          .read(currentPageLabelProvider.notifier)
+          .toPage(PageLabel.requests);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(includeNavigatorKey: false, child: HomePage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('requests:0'));
+      await tester.pump();
+
+      for (final capturing in [true, false]) {
+        shown.set(items(capturing: capturing));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('requests:1').hitTestable(),
+          findsOneWidget,
+          reason: 'capturing: $capturing',
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 
   testWidgets('a non-floating bottom bar leaves the page no bottom inset', (
     tester,
@@ -1095,120 +1091,220 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final (glass, direction) in [
-    (null, TextDirection.ltr),
-    (LiquidGlassQuality.ultra, TextDirection.ltr),
-    (LiquidGlassQuality.ultra, TextDirection.rtl),
-  ]) {
-    testWidgets('fade tab switches in place with $glass and $direction', (
-      tester,
-    ) async {
-      const size = Size(500, 800);
-      tester.view.physicalSize = size * 3;
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('the fade tab switch cross-fades the pages in place', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final container = ProviderContainer(
-        overrides: [
-          navigationItemsStateProvider.overrideWithValue(
-            NavigationItemsState(
-              value: [
-                NavigationItem(
-                  glyph: AppGlyphs.dashboard,
-                  label: PageLabel.dashboard,
-                  builder: (_) => const Text('page:dashboard'),
-                ),
-                NavigationItem(
-                  glyph: AppGlyphs.proxies,
-                  label: PageLabel.proxies,
-                  builder: (_) => const Text('page:proxies'),
-                ),
-                NavigationItem(
-                  glyph: AppGlyphs.tools,
-                  label: PageLabel.tools,
-                  builder: (_) => const Text('page:tools'),
-                ),
-              ],
-            ),
+    final container = ProviderContainer(
+      overrides: [
+        navigationItemsStateProvider.overrideWithValue(
+          NavigationItemsState(
+            value: [
+              NavigationItem(
+                glyph: AppGlyphs.dashboard,
+                label: PageLabel.dashboard,
+                builder: (_) => const Text('page:dashboard'),
+              ),
+              NavigationItem(
+                glyph: AppGlyphs.tools,
+                label: PageLabel.tools,
+                builder: (_) => const Text('page:tools'),
+              ),
+            ],
           ),
-        ],
-      );
-      addTearDown(container.dispose);
-      globalState.container = container;
-      container.read(viewSizeProvider.notifier).value = size;
-      container
-          .read(appSettingProvider.notifier)
-          .update((state) => state.copyWith(tabAnimation: TabAnimation.fade));
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+    container.read(viewSizeProvider.notifier).value = const Size(500, 800);
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(tabAnimation: TabAnimation.fade));
 
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(includeNavigatorKey: false, child: HomePage()),
+      ),
+    );
+    await tester.pump();
+    final start = tester.getTopLeft(find.text('page:dashboard')).dx;
+
+    container.read(currentPageLabelProvider.notifier).toPage(PageLabel.tools);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+
+    double opacityOf(String text) =>
+        (tester
+                    .widget<SnapshotWidget>(
+                      find
+                          .ancestor(
+                            of: find.text(text),
+                            matching: find.byType(SnapshotWidget),
+                          )
+                          .first,
+                    )
+                    .painter
+                as FadeSnapshotPainter)
+            .opacity;
+    expect(tester.getTopLeft(find.text('page:dashboard')).dx, start);
+    expect(tester.getTopLeft(find.text('page:tools')).dx, start);
+    expect(opacityOf('page:dashboard'), inExclusiveRange(0, 1));
+    expect(
+      opacityOf('page:dashboard') + opacityOf('page:tools'),
+      moreOrLessEquals(1),
+    );
+    expect(
+      find.ancestor(
+        of: find
+            .ancestor(
+              of: find.text('page:dashboard'),
+              matching: find.byType(SnapshotWidget),
+            )
+            .first,
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
+    );
+
+    var opacityLayers = 0;
+    void walkLayers(Layer? layer) {
+      if (layer == null) return;
+      if (layer is OpacityLayer) opacityLayers++;
+      if (layer is ContainerLayer) {
+        for (
+          var child = layer.firstChild;
+          child != null;
+          child = child.nextSibling
+        ) {
+          walkLayers(child);
+        }
+      }
+    }
+
+    final pageBoundaries = find
+        .descendant(
+          of: find.byType(PageView),
+          matching: find.byType(RepaintBoundary),
+        )
+        .evaluate();
+    expect(pageBoundaries, isNotEmpty);
+    for (final boundary in pageBoundaries) {
+      walkLayers(boundary.renderObject!.debugLayer);
+    }
+    expect(opacityLayers, 0);
+
+    await tester.pumpAndSettle();
+    expect(container.read(currentPageLabelProvider), PageLabel.tools);
+    expect(tester.getTopLeft(find.text('page:tools')).dx, start);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'FadeSnapshotPainter blends snapshots without OpacityLayer and falls back live',
+    (tester) async {
+      final controller = SnapshotController(allowSnapshotting: true);
+      final painter = FadeSnapshotPainter()..opacity = 0.5;
+      addTearDown(controller.dispose);
+      addTearDown(painter.dispose);
+
+      const boundaryKey = ValueKey('fade-snapshot-boundary');
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: TestApp(
-            includeNavigatorKey: false,
-            liquidGlass: glass,
-            child: Directionality(
-              textDirection: direction,
-              child: const HomePage(),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: RepaintBoundary(
+              key: boundaryKey,
+              child: ColoredBox(
+                color: const Color(0xFF000000),
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: SnapshotWidget(
+                    controller: controller,
+                    painter: painter,
+                    child: const ColoredBox(color: Color(0xFFFF0000)),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       );
-      await tester.pumpAndSettle();
-      final page = container.read(currentPageLabelProvider.notifier);
-      final origin = tester.getTopLeft(find.text('page:dashboard')).dx;
 
-      double opacityOf(PageLabel label) => tester
-          .widget<Opacity>(
-            find.ancestor(
-              of: find.text('page:${label.name}'),
-              matching: find.byType(Opacity),
-            ),
-          )
-          .opacity;
-
-      for (final (from, to) in [
-        (PageLabel.dashboard, PageLabel.tools),
-        (PageLabel.tools, PageLabel.dashboard),
-      ]) {
-        page.toPage(to);
-        await tester.pump();
-        for (var frame = 0; frame < 8; frame++) {
-          await tester.pump(const Duration(milliseconds: 16));
-          expect(find.text('page:proxies'), findsNothing);
-          for (final label in [from, to]) {
-            final text = find.text('page:${label.name}');
-            expect(tester.getTopLeft(text).dx, closeTo(origin, 0.01));
+      int countOpacityLayers() {
+        var count = 0;
+        void walk(Layer? layer) {
+          if (layer == null) return;
+          if (layer is OpacityLayer) count++;
+          if (layer is ContainerLayer) {
+            for (
+              var child = layer.firstChild;
+              child != null;
+              child = child.nextSibling
+            ) {
+              walk(child);
+            }
           }
-          expect(opacityOf(from), inExclusiveRange(0, 1));
-          expect(opacityOf(from) + opacityOf(to), moreOrLessEquals(1));
         }
-        await tester.pumpAndSettle();
-        expect(container.read(currentPageLabelProvider), to);
-        expect(tester.getTopLeft(find.text('page:${to.name}')).dx, origin);
-      }
-      expect(tester.takeException(), isNull);
-    });
-  }
 
-  for (final (animation, glass) in [
-    (TabAnimation.slide, null),
-    (TabAnimation.fade, null),
-    (TabAnimation.fade, LiquidGlassQuality.ultra),
-  ]) {
-    final snapshotsArrival = animation == TabAnimation.slide || glass != null;
-    testWidgets('a ${animation.name} tab switch with $glass '
-        '${snapshotsArrival ? 'snapshots' : 'keeps live'} the arriving page', (
-      tester,
-    ) async {
+        walk(tester.renderObject(find.byKey(boundaryKey)).debugLayer);
+        return count;
+      }
+
+      Future<int> centerRed() async {
+        final boundary =
+            tester.renderObject(find.byKey(boundaryKey))
+                as RenderRepaintBoundary;
+        return (await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          try {
+            final data = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final x = image.width ~/ 2;
+            final y = image.height ~/ 2;
+            return data!.getUint8((y * image.width + x) * 4);
+          } finally {
+            image.dispose();
+          }
+        }))!;
+      }
+
+      expect(countOpacityLayers(), 0);
+      expect(await centerRed(), inInclusiveRange(124, 132));
+
+      painter.opacity = 0;
+      await tester.pump();
+      expect(countOpacityLayers(), 0);
+      expect(await centerRed(), 0);
+
+      controller.allowSnapshotting = false;
+      painter.opacity = 0.5;
+      await tester.pump();
+      expect(countOpacityLayers(), 1);
+      expect(await centerRed(), inInclusiveRange(124, 132));
+
+      painter.opacity = 1;
+      await tester.pump();
+      expect(countOpacityLayers(), 0);
+      expect(await centerRed(), 255);
+    },
+  );
+
+  for (final animation in TabAnimation.values) {
+    testWidgets('a ${animation.name} tab switch draws moving pages from '
+        'snapshots and resting ones live', (tester) async {
       tester.view.physicalSize = const Size(500, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final iconReady = ValueNotifier(false);
-      addTearDown(iconReady.dispose);
-      final paints = <bool>[];
       final container = ProviderContainer(
         overrides: [
           navigationItemsStateProvider.overrideWithValue(
@@ -1222,15 +1318,7 @@ void main() {
                 NavigationItem(
                   glyph: AppGlyphs.tools,
                   label: PageLabel.tools,
-                  builder: (_) => Column(
-                    children: [
-                      const Text('page:tools'),
-                      CustomPaint(
-                        size: const Size(24, 24),
-                        painter: _IconPaintProbe(iconReady, paints),
-                      ),
-                    ],
-                  ),
+                  builder: (_) => const Text('page:tools'),
                 ),
               ],
             ),
@@ -1247,11 +1335,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: TestApp(
-            includeNavigatorKey: false,
-            liquidGlass: glass,
-            child: const HomePage(),
-          ),
+          child: const TestApp(includeNavigatorKey: false, child: HomePage()),
         ),
       );
       await tester.pump();
@@ -1272,17 +1356,15 @@ void main() {
 
       container.read(currentPageLabelProvider.notifier).toPage(PageLabel.tools);
       await tester.pump();
+      expect(tester.getTopLeft(find.text('page:dashboard')).dx, 0);
+      expect(snapshots('page:dashboard'), isTrue);
+
       await tester.pump(const Duration(milliseconds: 60));
       expect(snapshots('page:dashboard'), isTrue);
-      paints.clear();
-      iconReady.value = true;
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(paints, snapshotsArrival ? isNot(contains(true)) : contains(true));
-      expect(snapshots('page:tools'), snapshotsArrival);
+      expect(snapshots('page:tools'), isTrue);
 
       await tester.pumpAndSettle();
       expect(snapshots('page:tools'), isFalse);
-      expect(paints, contains(true));
       expect(tester.takeException(), isNull);
     });
   }
@@ -1544,6 +1626,81 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('a keyboard over a home page leaves the container around it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    var pageBuilds = 0;
+    final container = ProviderContainer(
+      overrides: [
+        navigationItemsStateProvider.overrideWithValue(
+          NavigationItemsState(
+            value: [
+              NavigationItem(
+                glyph: AppGlyphs.dashboard,
+                label: PageLabel.dashboard,
+                builder: (_) => Builder(
+                  builder: (context) {
+                    MediaQuery.viewInsetsOf(context);
+                    pageBuilds++;
+                    return EditableText(
+                      controller: controller,
+                      focusNode: focusNode,
+                      style: const TextStyle(),
+                      cursorColor: const Color(0xFF000000),
+                      backgroundCursorColor: const Color(0xFF000000),
+                    );
+                  },
+                ),
+              ),
+              NavigationItem(
+                glyph: AppGlyphs.tools,
+                label: PageLabel.tools,
+                builder: (_) => const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const _ThemeManagedTestApp(),
+      ),
+    );
+    await tester.pump();
+    focusNode.requestFocus();
+    await tester.pump();
+
+    var containerBuilds = 0;
+    pageBuilds = 0;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is AppSidebarContainer) {
+        containerBuilds++;
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    for (var frame = 1; frame <= 10; frame++) {
+      tester.view.viewInsets = FakeViewPadding(bottom: 90.0 * frame);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    debugOnRebuildDirtyWidget = null;
+
+    expect(
+      (container: containerBuilds, page: pageBuilds),
+      (container: 0, page: 10),
+    );
   });
 
   testWidgets('a page kept alive off screen stops asking for frames', (
@@ -1832,27 +1989,6 @@ void main() {
   );
 }
 
-class _IconPaintProbe extends CustomPainter {
-  _IconPaintProbe(this.ready, this.paints) : super(repaint: ready);
-
-  final ValueNotifier<bool> ready;
-  final List<bool> paints;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    paints.add(ready.value);
-    if (ready.value) {
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()..color = const Color(0xFF2196F3),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_IconPaintProbe oldDelegate) => false;
-}
-
 class _ThemeManagedTestApp extends StatelessWidget {
   const _ThemeManagedTestApp();
 
@@ -1988,4 +2124,25 @@ class _InitRecorderState extends State<_InitRecorder> {
 
   @override
   Widget build(BuildContext context) => Text('page:${widget.label.name}');
+}
+
+class _TapCounter extends StatefulWidget {
+  const _TapCounter({required this.label});
+
+  final PageLabel label;
+
+  @override
+  State<_TapCounter> createState() => _TapCounterState();
+}
+
+class _TapCounterState extends State<_TapCounter> {
+  var _taps = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => setState(() => _taps++),
+      child: Text('${widget.label.name}:$_taps'),
+    );
+  }
 }

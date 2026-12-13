@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
+import 'traffic_beat.dart';
 
 @immutable
 class MemorySnapshot {
@@ -34,6 +35,18 @@ class MemorySnapshot {
   int get total => app + coreTotal;
 
   int get coreOther => max(0, coreTotal - (core?.runtimeTotal ?? 0));
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemorySnapshot &&
+          app == other.app &&
+          coreTotal == other.coreTotal &&
+          core == other.core &&
+          coreInProcess == other.coreInProcess;
+
+  @override
+  int get hashCode => Object.hash(app, coreTotal, core, coreInProcess);
 
   /// On Android the Core shares the app process, so its runtime accounting is
   /// carved out of the process RSS instead of added on top of it.
@@ -95,7 +108,10 @@ class MemoryInfo extends ConsumerStatefulWidget {
 }
 
 class _MemoryInfoState extends ConsumerState<MemoryInfo>
-    with WidgetsBindingObserver, ActivePollingMixin<MemoryInfo> {
+    with
+        WidgetsBindingObserver,
+        ActivePollingMixin<MemoryInfo>,
+        TrafficBeatMixin<MemoryInfo> {
   final _memoryStateNotifier = ValueNotifier<MemorySnapshot>(
     const MemorySnapshot(),
   );
@@ -119,7 +135,7 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     if (memory == null || !isCurrent()) {
       return;
     }
-    _memoryStateNotifier.value = memory;
+    showOnBeat(() => _memoryStateNotifier.value = memory);
   }
 
   // The sheet outlives the card when a resize swaps the dashboard layout, so it
@@ -340,7 +356,7 @@ class _MemoryDetailSheetState extends ConsumerState<MemoryDetailSheet>
   @override
   Future<void> poll(PollGuard isCurrent) async {
     final memory = await _readMemory(ref, widget.memoryReader);
-    if (memory == null || !isCurrent()) {
+    if (memory == null || !isCurrent() || memory == _snapshot) {
       return;
     }
     setState(() => _snapshot = memory);

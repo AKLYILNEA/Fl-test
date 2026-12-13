@@ -20,6 +20,8 @@ import 'package:fl_clash/models/models.dart'
         SubscriptionInfo,
         TrackerInfo,
         Traffic;
+import 'package:freezed_annotation/freezed_annotation.dart'
+    show EqualUnmodifiableListView;
 
 import 'core_api.dart';
 import 'dto.dart';
@@ -35,6 +37,9 @@ ConfigWarning warningOf(WarningInfo warning) => ConfigWarning(
       : ConfigWarningLevel.info,
   path: warning.path,
   message: warning.message,
+  code: warning.code,
+  key: warning.key,
+  subject: warning.subject,
 );
 
 CoreCapabilities capabilitiesOf(CapabilitiesInfo info) => CoreCapabilities(
@@ -277,36 +282,44 @@ CoreOptionsArg coreOptionsArgOf(models.CoreOptions options) => CoreOptionsArg(
   mitmCapture: options.mitmCapture,
 );
 
-/// Off is sent as an empty list, since a patch that left the field out would
-/// keep a cross-origin grant in force.
-ControllerCorsArg controllerCorsOf(bool allowed) => ControllerCorsArg(
-  allowOrigins: allowed ? const ['*'] : const [],
-  allowPrivateNetwork: allowed,
-);
+models.PatchClashConfig effectiveConfigOf(
+  models.PatchClashConfig config, {
+  required bool trafficStatistics,
+  required bool tunAllowed,
+  required bool safeMode,
+}) {
+  final base = config.forTrafficStatistics(trafficStatistics);
+  return base.copyWith(
+    tun: base.tun.copyWith(enable: base.tun.enable && tunAllowed && !safeMode),
+    externalController: _effectiveControllerOf(base, safeMode: safeMode),
+  );
+}
 
-ExternalControllerStatus effectiveControllerOf(
+ExternalControllerStatus _effectiveControllerOf(
   models.PatchClashConfig config, {
   required bool safeMode,
 }) => safeMode || config.secret.isEmpty
     ? ExternalControllerStatus.close
     : config.externalController;
 
-/// What a host-driven Core takes only from its host, never from a profile.
-JsonMap hostSettingsOf(
+HostSettings hostSettingsOf(
   models.PatchClashConfig config, {
   required String credential,
   required bool safeMode,
-}) => {
-  'externalController': effectiveControllerOf(config, safeMode: safeMode).value,
-  'secret': config.secret,
-  'externalControllerCors': controllerCorsOf(
-    config.externalControllerCors,
-  ).toJson(),
-  'hostCredential': credential,
-};
+}) => HostSettings(
+  externalController: _effectiveControllerOf(config, safeMode: safeMode).value,
+  secret: config.secret,
+  // Off is an empty list: a patch without the field keeps the grant in force.
+  externalControllerCors: ControllerCorsArg(
+    allowOrigins: config.externalControllerCors ? const ['*'] : const [],
+    allowPrivateNetwork: config.externalControllerCors,
+  ),
+  hostCredential: credential,
+);
 
-/// What the general overrides leave of [config], as the live patch. A field
-/// the user did not pick for override is left null so the profile keeps its own.
+/// What the general overrides leave of [config], which [effectiveConfigOf] made,
+/// as the live patch. A field the user did not pick for override is left null so
+/// the profile keeps its own.
 ConfigPatch configPatchOf(
   models.PatchClashConfig config, {
   required List<String> authentication,
@@ -331,12 +344,9 @@ ConfigPatch configPatchOf(
       GeneralOverrideKey.tcpConcurrent,
       config.tcpConcurrent,
     ),
-    externalController: config.externalController.value,
-    secret: config.secret,
-    externalControllerCors: controllerCorsOf(config.externalControllerCors),
+    host: hostSettingsOf(config, credential: hostCredential, safeMode: false),
     unifiedDelay: picked(GeneralOverrideKey.unifiedDelay, config.unifiedDelay),
     authentication: authentication,
-    hostCredential: hostCredential,
     geoAutoUpdate: config.geoAutoUpdate,
     geoUpdateInterval: config.geoUpdateInterval,
     geoxUrl: config.geoXUrl.raw,
@@ -344,50 +354,22 @@ ConfigPatch configPatchOf(
   );
 }
 
-/// The groups of a proxy listing in display order, each with its members.
-List<Group> groupsOf(ProxyGroupsDto data) {
-  final nodes = {
-    for (final node in data.nodes)
-      node.name: Proxy(
-        name: node.name,
-        type: node.type,
-        providerName: node.provider,
-      ),
-  };
-  final infos = {for (final group in data.groups) group.name: group};
-  Proxy? member(String name) {
-    if (nodes[name] case final node?) {
-      return node;
-    }
-    return switch (infos[name]) {
-      final group? => Proxy(name: group.name, type: group.type, now: group.now),
-      null => null,
-    };
+Group? groupOf(GroupInfo info, Proxy? Function(String name) memberOf) {
+  final GroupType type;
+  try {
+    type = GroupType.parse(info.type);
+  } on UnimplementedError {
+    return null;
   }
-
-  final groups = <Group>[];
-  for (final name in data.order) {
-    final info = infos[name];
-    if (info == null) {
-      continue;
-    }
-    final GroupType type;
-    try {
-      type = GroupType.parse(info.type);
-    } on UnimplementedError {
-      continue;
-    }
-    groups.add(
-      Group(
-        type: type,
-        all: [for (final name in info.all ?? const <String>[]) ?member(name)],
-        now: info.now,
-        hidden: info.hidden,
-        testUrl: info.testUrl.isEmpty ? null : info.testUrl,
-        icon: info.icon,
-        name: info.name,
-      ),
-    );
-  }
-  return groups;
+  return Group(
+    type: type,
+    all: EqualUnmodifiableListView<Proxy>([
+      for (final name in info.all ?? const <String>[]) ?memberOf(name),
+    ]),
+    now: info.now,
+    hidden: info.hidden,
+    testUrl: info.testUrl.isEmpty ? null : info.testUrl,
+    icon: info.icon,
+    name: info.name,
+  );
 }

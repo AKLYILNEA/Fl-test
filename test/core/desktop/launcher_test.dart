@@ -36,10 +36,7 @@ void main() {
     expect(process.stdinText, '0123456789abcdef0123456789abcdef\n');
     expect(process.stdinClosed, isTrue);
     expect(process.killed, isTrue);
-    expect(
-      result,
-      const CoreProcessStopResult(stopped: true, exitConfirmed: true),
-    );
+    expect(result.exitConfirmed, isTrue);
   });
 
   test(
@@ -92,8 +89,30 @@ void main() {
 
     final result = await lease.stop(Duration.zero);
 
-    expect(result.stopped, isTrue);
     expect(result.exitConfirmed, isFalse);
+  });
+
+  test('a forced stop kills a Core that ignored termination', () async {
+    final exitCode = Completer<int>();
+    final process = _FakeProcess(pid: 42, exitCode: exitCode.future)
+      ..onKill = (signal) {
+        if (signal == ProcessSignal.sigkill) exitCode.complete(137);
+      };
+    final launcher = DirectCoreLauncher(
+      startProcess: (_, _) async => process,
+      corePath: 'FlClashCore',
+    );
+    final lease = await launcher.start(
+      sessionId: '0123456789abcdef0123456789abcdef',
+      address: 'test-address',
+    );
+
+    final first = await lease.stop(Duration.zero);
+    final forced = await lease.stop(const Duration(seconds: 1), force: true);
+
+    expect(first.exitConfirmed, isFalse);
+    expect(forced.exitConfirmed, isTrue);
+    expect(process.signals, [ProcessSignal.sigterm, ProcessSignal.sigkill]);
   });
 
   test('direct lease rechecks exit after an unconfirmed timeout', () async {
@@ -131,6 +150,8 @@ class _FakeProcess implements Process {
   final Stream<List<int>> stderr = const Stream.empty();
 
   bool killed = false;
+  final List<ProcessSignal> signals = [];
+  void Function(ProcessSignal signal)? onKill;
 
   // ignore: close_sinks
   final _stdin = _RecordingSink();
@@ -147,6 +168,8 @@ class _FakeProcess implements Process {
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
     killed = true;
+    signals.add(signal);
+    onKill?.call(signal);
     return true;
   }
 

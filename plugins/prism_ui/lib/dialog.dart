@@ -342,12 +342,14 @@ class _RenderAlertGlass extends RenderProxyBox {
       _pane.paint(
         context,
         rect,
-        shape: LiquidGlassCorners.circular(AppCorner.alert),
+        shape: LiquidGlassCorners.circular(
+          AppCorner.alert,
+          shadows: _shadows,
+          rim: _rim,
+        ),
         style: _style,
-        shadows: _shadows,
         hold: rect.inflate(_pressGrowth + _pressPull),
         steadyFrost: true,
-        rim: _rim,
       );
       _rim.paintLine(context.canvas, rect, AppCorner.alert);
     }

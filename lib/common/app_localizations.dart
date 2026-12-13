@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/network_error.dart';
@@ -151,13 +153,16 @@ String userFacingErrorMessage(Object error, AppLocalizations appLocalizations) {
         SystemDownloadException() => appLocalizations.updateDownloadFailed,
         CoreMethodException(code: 'rule_set_empty') =>
           appLocalizations.ruleSetEmptyTip,
-        CoreMethodException(code: 'rule_set_mixed') =>
-          appLocalizations.ruleSetMixedTip,
         CoreMethodException(code: 'rule_set_invalid') =>
           appLocalizations.ruleSetInvalidTip,
         CoreMethodException(isCoreUnavailable: true) =>
           appLocalizations.coreUnavailableTip,
         CoreMethodException(:final message) => message,
+        DesktopCoreFailure(
+          cause: final cause? && (CoreMethodException() || TimeoutException()),
+        ) =>
+          userFacingErrorMessage(cause, appLocalizations),
+        TimeoutException() => appLocalizations.coreUnavailableTip,
         _ => error.toString(),
       };
 }

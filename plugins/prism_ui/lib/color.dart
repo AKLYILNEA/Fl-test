@@ -133,6 +133,16 @@ ColorScheme seededColorScheme({
       _darkInsetTone,
     ),
     outlineVariant: neutral(MaterialDynamicColors.outlineVariant, 4),
+    statusFills: accent == null
+        ? StatusFills(
+            success: Color(_successPalette.get(dark ? 80 : 40)),
+            onSuccess: Color(_successPalette.get(dark ? 20 : 100)),
+            warning: Color(_warningPalette.get(dark ? 80 : 40)),
+            onWarning: Color(_warningPalette.get(dark ? 20 : 100)),
+            error: role(MaterialDynamicColors.error),
+            onError: role(MaterialDynamicColors.onError),
+          )
+        : StatusFills.vivid(brightness),
   );
 }
 
@@ -168,11 +178,9 @@ const _minDarkAccentTone = 50.0;
 
 const _maxDarkAccentTone = 75.0;
 
-({Color primary, Color onPrimary}) _accent(
-  Color seedColor,
-  Hct seed,
-  bool dark,
-) {
+typedef _Accent = ({Color primary, Color onPrimary});
+
+_Accent _accent(Color seedColor, Hct seed, bool dark) {
   final tone = dark
       ? clampDouble(
           seed.tone + _darkAccentLift,
@@ -238,6 +246,76 @@ TonalPalette _containerOf(TonalPalette palette) =>
 final _successContainerPalette = _containerOf(_successPalette);
 
 final _warningContainerPalette = _containerOf(_warningPalette);
+
+/// The solid fill of each status and the content on it, built as the scheme's
+/// [ColorStyle] builds its primary.
+@immutable
+class StatusFills {
+  const StatusFills({
+    required this.success,
+    required this.onSuccess,
+    required this.warning,
+    required this.onWarning,
+    required this.error,
+    required this.onError,
+  });
+
+  factory StatusFills.vivid(Brightness brightness) =>
+      brightness == Brightness.dark ? _vividDarkFills : _vividLightFills;
+
+  final Color success;
+  final Color onSuccess;
+  final Color warning;
+  final Color onWarning;
+  final Color error;
+  final Color onError;
+
+  static StatusFills lerp(StatusFills a, StatusFills b, double t) =>
+      identical(a, b)
+      ? a
+      : StatusFills(
+          success: Color.lerp(a.success, b.success, t)!,
+          onSuccess: Color.lerp(a.onSuccess, b.onSuccess, t)!,
+          warning: Color.lerp(a.warning, b.warning, t)!,
+          onWarning: Color.lerp(a.onWarning, b.onWarning, t)!,
+          error: Color.lerp(a.error, b.error, t)!,
+          onError: Color.lerp(a.onError, b.onError, t)!,
+        );
+
+  @override
+  bool operator ==(Object other) =>
+      other is StatusFills &&
+      other.success == success &&
+      other.onSuccess == onSuccess &&
+      other.warning == warning &&
+      other.onWarning == onWarning &&
+      other.error == error &&
+      other.onError == onError;
+
+  @override
+  int get hashCode =>
+      Object.hash(success, onSuccess, warning, onWarning, error, onError);
+}
+
+StatusFills _vividFills(bool dark) {
+  _Accent of(int seed) => _accent(Color(seed), Hct.fromInt(seed), dark);
+  // iOS 27's systemGreen, systemOrange and systemRed.
+  final success = of(0xFF34C759);
+  final warning = of(0xFFFF8D28);
+  final error = of(0xFFFF383C);
+  return StatusFills(
+    success: success.primary,
+    onSuccess: success.onPrimary,
+    warning: warning.primary,
+    onWarning: warning.onPrimary,
+    error: error.primary,
+    onError: error.onPrimary,
+  );
+}
+
+final _vividLightFills = _vividFills(false);
+
+final _vividDarkFills = _vividFills(true);
 
 extension ColorExtension on Color {
   Color get opacity80 {
@@ -337,8 +415,9 @@ extension ColorSchemeExtension on ColorScheme {
 
   Color get success => _toneOf(_successPalette, 40, 80);
 
-  /// Content on a [success] fill.
-  Color get onSuccess => _toneOf(_successPalette, 100, 20);
+  Color get successFill => statusFills.success;
+
+  Color get onSuccessFill => statusFills.onSuccess;
 
   Color get successContainer => _toneOf(_successContainerPalette, 90, 30);
 
@@ -346,10 +425,15 @@ extension ColorSchemeExtension on ColorScheme {
 
   Color get warning => _toneOf(_warningPalette, 40, 80);
 
-  /// Content on a [warning] fill.
-  Color get onWarning => _toneOf(_warningPalette, 100, 20);
+  Color get warningFill => statusFills.warning;
+
+  Color get onWarningFill => statusFills.onWarning;
 
   Color get warningContainer => _toneOf(_warningContainerPalette, 90, 30);
 
   Color get onWarningContainer => _toneOf(_warningPalette, 30, 90);
+
+  Color get errorFill => statusFills.error;
+
+  Color get onErrorFill => statusFills.onError;
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dio/dio.dart' show CancelToken, ProgressCallback;
 import 'package:fl_clash/common/boot_record.dart';
@@ -77,6 +79,20 @@ class App extends AppIconSource {
     );
   }
 
+  /// The name the user gave the device, when there is one, then its model.
+  Future<List<String>> getDeviceNames() async {
+    try {
+      return await methodChannel.invokeListMethod<String>('getDeviceNames') ??
+          const [];
+    } catch (error) {
+      commonPrint.log(
+        'Failed to read the device name: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return const [];
+    }
+  }
+
   Future<bool?> moveTaskToBack() async {
     return methodChannel.invokeMethod<bool>('moveTaskToBack');
   }
@@ -85,9 +101,10 @@ class App extends AppIconSource {
     final packagesString = await methodChannel.invokeMethod<String>(
       'getPackages',
     );
-    final List<dynamic> packagesRaw =
-        (await packagesString?.decodeJson<List<dynamic>>()) ?? [];
-    return packagesRaw.map((e) => Package.fromJson(e)).toSet().toList();
+    if (packagesString == null || packagesString.isEmpty) {
+      return const [];
+    }
+    return Isolate.run(() => _parsePackages(packagesString));
   }
 
   Future<bool> isInstalledAppsPermissionGranted() async {
@@ -117,14 +134,18 @@ class App extends AppIconSource {
     final packageNamesString = await methodChannel.invokeMethod<String>(
       'getChinaPackageNames',
     );
-    final List<dynamic> packageNamesRaw =
-        await packageNamesString?.decodeJson<List<dynamic>>() ?? [];
-    return packageNamesRaw.map((e) => e.toString()).toList();
+    if (packageNamesString == null || packageNamesString.isEmpty) {
+      return const [];
+    }
+    return Isolate.run(() => _parsePackageNames(packageNamesString));
   }
 
   @override
   Future<String?> loadIconFile(String id) =>
       methodChannel.invokeMethod<String>('getPackageIcon', {'packageName': id});
+
+  Future<String?> getPackageLabel(String packageName) => methodChannel
+      .invokeMethod<String>('getPackageLabel', {'packageName': packageName});
 
   Future<bool?> tip(String? message) async {
     return methodChannel.invokeMethod<bool>('tip', {'message': '$message'});
@@ -293,4 +314,20 @@ class App extends AppIconSource {
   }
 }
 
+List<Package> _parsePackages(String raw) {
+  final decoded = json.decode(raw) as List<dynamic>;
+  return {for (final item in decoded) Package.fromJson(item)}.toList();
+}
+
+List<String> _parsePackageNames(String raw) {
+  final decoded = json.decode(raw) as List<dynamic>;
+  return [for (final item in decoded) item.toString()];
+}
+
 final app = system.isAndroid ? App() : null;
+
+// Android's host name is "localhost".
+Future<List<String>> readDeviceNames() async =>
+    await app?.getDeviceNames() ?? hostDeviceNames(Platform.localHostname);
+
+List<String> hostDeviceNames(String hostName) => [hostName.split('.').first];

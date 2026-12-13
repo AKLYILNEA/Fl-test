@@ -177,111 +177,62 @@ final class RootAccessProvider
 
 String _$rootAccessHash() => r'59f43852dbede9ebe3301b885d63cd0a3961126d';
 
-@ProviderFor(AuthorizedTunEnable)
-final authorizedTunEnableProvider = AuthorizedTunEnableProvider._();
+/// Written by `SetupAction` alone. Never saved, so the next launch tries TUN
+/// again.
 
-final class AuthorizedTunEnableProvider
-    extends $NotifierProvider<AuthorizedTunEnable, TunAuthorizationState> {
-  AuthorizedTunEnableProvider._()
+@ProviderFor(TunAuthorizationState)
+final tunAuthorizationStateProvider = TunAuthorizationStateProvider._();
+
+/// Written by `SetupAction` alone. Never saved, so the next launch tries TUN
+/// again.
+final class TunAuthorizationStateProvider
+    extends $NotifierProvider<TunAuthorizationState, TunAuthorization> {
+  /// Written by `SetupAction` alone. Never saved, so the next launch tries TUN
+  /// again.
+  TunAuthorizationStateProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'authorizedTunEnableProvider',
+        name: r'tunAuthorizationStateProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$authorizedTunEnableHash();
+  String debugGetCreateSourceHash() => _$tunAuthorizationStateHash();
 
   @$internal
   @override
-  AuthorizedTunEnable create() => AuthorizedTunEnable();
+  TunAuthorizationState create() => TunAuthorizationState();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(TunAuthorizationState value) {
+  Override overrideWithValue(TunAuthorization value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<TunAuthorizationState>(value),
+      providerOverride: $SyncValueProvider<TunAuthorization>(value),
     );
   }
 }
 
-String _$authorizedTunEnableHash() =>
-    r'75958aeb341f93a4573209f7bae5057936d9700a';
+String _$tunAuthorizationStateHash() =>
+    r'ff3ed1bc7edf1320ab1bafa56dcc5ef0469bdf08';
 
-abstract class _$AuthorizedTunEnable extends $Notifier<TunAuthorizationState> {
-  TunAuthorizationState build();
+/// Written by `SetupAction` alone. Never saved, so the next launch tries TUN
+/// again.
+
+abstract class _$TunAuthorizationState extends $Notifier<TunAuthorization> {
+  TunAuthorization build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<TunAuthorizationState, TunAuthorizationState>;
+    final ref = this.ref as $Ref<TunAuthorization, TunAuthorization>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<TunAuthorizationState, TunAuthorizationState>,
-              TunAuthorizationState,
-              Object?,
-              Object?
-            >;
-    return element.handleCreate(ref, build);
-  }
-}
-
-/// Never saved, so the next launch tries TUN again.
-
-@ProviderFor(TunDisabledThisRun)
-final tunDisabledThisRunProvider = TunDisabledThisRunProvider._();
-
-/// Never saved, so the next launch tries TUN again.
-final class TunDisabledThisRunProvider
-    extends $NotifierProvider<TunDisabledThisRun, bool> {
-  /// Never saved, so the next launch tries TUN again.
-  TunDisabledThisRunProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'tunDisabledThisRunProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$tunDisabledThisRunHash();
-
-  @$internal
-  @override
-  TunDisabledThisRun create() => TunDisabledThisRun();
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(bool value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<bool>(value),
-    );
-  }
-}
-
-String _$tunDisabledThisRunHash() =>
-    r'01edfcc68ce3a00ec133ce8be8f7e2bafd381517';
-
-/// Never saved, so the next launch tries TUN again.
-
-abstract class _$TunDisabledThisRun extends $Notifier<bool> {
-  bool build();
-  @$mustCallSuper
-  @override
-  WhenComplete runBuild() {
-    final ref = this.ref as $Ref<bool, bool>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<bool, bool>,
-              bool,
+              AnyNotifier<TunAuthorization, TunAuthorization>,
+              TunAuthorization,
               Object?,
               Object?
             >;
@@ -500,7 +451,114 @@ final class LiveConfigWarningsProvider
 }
 
 String _$liveConfigWarningsHash() =>
-    r'8e3b1b36554096e55241117e05da8460e30ead08';
+    r'52d85dcf6ac9acfb85a7c0b6df2e1259ced88a65';
+
+@ProviderFor(liveConfigWarningGroups)
+final liveConfigWarningGroupsProvider = LiveConfigWarningGroupsProvider._();
+
+final class LiveConfigWarningGroupsProvider
+    extends
+        $FunctionalProvider<
+          List<List<ConfigWarning>>,
+          List<List<ConfigWarning>>,
+          List<List<ConfigWarning>>
+        >
+    with $Provider<List<List<ConfigWarning>>> {
+  LiveConfigWarningGroupsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'liveConfigWarningGroupsProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$liveConfigWarningGroupsHash();
+
+  @$internal
+  @override
+  $ProviderElement<List<List<ConfigWarning>>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  List<List<ConfigWarning>> create(Ref ref) {
+    return liveConfigWarningGroups(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<List<ConfigWarning>> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<List<ConfigWarning>>>(value),
+    );
+  }
+}
+
+String _$liveConfigWarningGroupsHash() =>
+    r'd894e0431159c18090bd8edd330a8cd4b51ad844';
+
+/// What the last config built to be applied left out of its subscription.
+
+@ProviderFor(IgnoredInbounds)
+final ignoredInboundsProvider = IgnoredInboundsProvider._();
+
+/// What the last config built to be applied left out of its subscription.
+final class IgnoredInboundsProvider
+    extends $NotifierProvider<IgnoredInbounds, IgnoredInboundsNotice?> {
+  /// What the last config built to be applied left out of its subscription.
+  IgnoredInboundsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ignoredInboundsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ignoredInboundsHash();
+
+  @$internal
+  @override
+  IgnoredInbounds create() => IgnoredInbounds();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(IgnoredInboundsNotice? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<IgnoredInboundsNotice?>(value),
+    );
+  }
+}
+
+String _$ignoredInboundsHash() => r'75ed0f0f08fd0516aca2c0bd2ad78e7908e9e686';
+
+/// What the last config built to be applied left out of its subscription.
+
+abstract class _$IgnoredInbounds extends $Notifier<IgnoredInboundsNotice?> {
+  IgnoredInboundsNotice? build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<IgnoredInboundsNotice?, IgnoredInboundsNotice?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<IgnoredInboundsNotice?, IgnoredInboundsNotice?>,
+              IgnoredInboundsNotice?,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
 
 @ProviderFor(CoreStopReason)
 final coreStopReasonProvider = CoreStopReasonProvider._();
@@ -689,7 +747,7 @@ final class RequestsProvider
   }
 }
 
-String _$requestsHash() => r'3fdee2b426d70b46b1c93dee2061d61c504170ce';
+String _$requestsHash() => r'19edaedf2e0dbf433cf8f0aec8bc742488ccec71';
 
 abstract class _$Requests extends $Notifier<ConnectionLog> {
   ConnectionLog build();
@@ -945,7 +1003,7 @@ final class ProvidersProvider
   }
 }
 
-String _$providersHash() => r'2bb0ac3c01a0954f89217c8dd54af35f3e0054f4';
+String _$providersHash() => r'00e690026a1334858b52e5404c10aaaa69a1591e';
 
 abstract class _$Providers extends $Notifier<List<ExternalProvider>> {
   List<ExternalProvider> build();
@@ -1428,12 +1486,63 @@ final class AppVisibleProvider extends $NotifierProvider<AppVisible, bool> {
   }
 }
 
-String _$appVisibleHash() => r'98f3d41169c74da3d8655695627c8e4a5413c73d';
+String _$appVisibleHash() => r'522938ff1950aa9c9707f6c6b67d7b94d3827c1f';
 
 /// False while the window is hidden or the Android activity is in the
 /// background; work that only feeds the UI waits for it to come back.
 
 abstract class _$AppVisible extends $Notifier<bool> {
+  bool build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<bool, bool>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<bool, bool>,
+              bool,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(ScreensSeen)
+final screensSeenProvider = ScreensSeenProvider._();
+
+final class ScreensSeenProvider extends $NotifierProvider<ScreensSeen, bool> {
+  ScreensSeenProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'screensSeenProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$screensSeenHash();
+
+  @$internal
+  @override
+  ScreensSeen create() => ScreensSeen();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$screensSeenHash() => r'7f7e3b15b35e3f4b72428c060133e873444caa17';
+
+abstract class _$ScreensSeen extends $Notifier<bool> {
   bool build();
   @$mustCallSuper
   @override
@@ -2024,7 +2133,7 @@ final class DelayDataSourceProvider
   }
 }
 
-String _$delayDataSourceHash() => r'0d0fb2faccb3ce4539ce683b1a2bc4dcb8c8f3c0';
+String _$delayDataSourceHash() => r'f086b8d6a8a624ba1b7779eac61202504155f371';
 
 abstract class _$DelayDataSource extends $Notifier<DelayMap> {
   DelayMap build();
@@ -2076,7 +2185,7 @@ final class PendingDelayTestsProvider
   }
 }
 
-String _$pendingDelayTestsHash() => r'e1e306c07e3ee017fe87ffd2f93884418b6caa03';
+String _$pendingDelayTestsHash() => r'9ff9f7f77eef1a9c0700a63f9d27839097b7441c';
 
 abstract class _$PendingDelayTests
     extends $Notifier<Map<String, DelayTestPhase>> {

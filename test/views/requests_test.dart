@@ -10,7 +10,9 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/connection/requests.dart';
+import 'package:fl_clash/views/connection/requests_connections.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -19,10 +21,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../helpers/core_mocks.dart';
+import '../helpers/route_cover.dart';
 import '../helpers/detail_tabs.dart';
+import '../helpers/fed_connection_book.dart';
 import '../helpers/glyph_finders.dart';
 import '../helpers/hidden_segments.dart';
+import '../helpers/keep_alive.dart';
+import '../helpers/page_activity.dart';
+import '../helpers/record_lines.dart';
 import '../helpers/scrollbar.dart';
+import '../helpers/status_menu.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 
@@ -73,10 +81,15 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late ProviderContainer container;
+  late FedConnectionBook book;
 
   setUp(() {
+    book = FedConnectionBook();
     container = ProviderContainer(
-      overrides: [profilesProvider.overrideWith(TestProfiles.new)],
+      overrides: [
+        profilesProvider.overrideWith(TestProfiles.new),
+        connectionBookProvider.overrideWithValue(book),
+      ],
     );
     globalState.container = container;
     container
@@ -98,11 +111,30 @@ void main() {
     container.read(requestsProvider.notifier).addRequests([request]);
   }
 
+  void rememberStatus(ConnectionStatus status) {
+    container.listen(appSettingProvider, (_, _) {});
+    container
+        .read(appSettingProvider.notifier)
+        .update(
+          (state) => state.copyWith(
+            requestsView: RequestsViewProps(
+              filters: {
+                RequestsSegment.connections: RecordFilterProps(
+                  status: status.name,
+                ),
+              },
+            ),
+          ),
+        );
+  }
+
   Future<void> pumpRequests(
     WidgetTester tester, {
     Size size = _tableSize,
-    Future<List<TrackerInfo>> Function()? connectionsReader,
+    ConnectionStatus? status,
+    List<TrackerInfo> Function()? openConnections,
     bool hotKeys = false,
+    ValueListenable<bool>? active,
   }) async {
     container.read(viewSizeProvider.notifier).update((_) => size);
     tester.view.physicalSize = size;
@@ -110,9 +142,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final app = TestApp(
-      child: RequestsView(connectionsReader: connectionsReader),
-    );
+    if (openConnections != null) {
+      book.feed = openConnections;
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+    }
+    if (status != null) {
+      rememberStatus(status);
+    }
+    const view = RequestsView();
+    final app = TestApp(child: active == null ? view : keptPage(active, view));
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -133,17 +171,6 @@ void main() {
     of: find.byType(ConditionFilterRow<TrackerInfo, ConnectionStatus>),
     matching: finder,
   );
-
-  Finder statusSegment(String label) => find.descendant(
-    of: find.byType(SegmentedControl<ConnectionStatus>),
-    matching: find.text(label),
-  );
-
-  ConnectionStatus shownStatus(WidgetTester tester) => tester
-      .widget<SegmentedControl<ConnectionStatus>>(
-        find.byType(SegmentedControl<ConnectionStatus>),
-      )
-      .value;
 
   final addCondition = inFilterRow(find.byGlyph(AppGlyphs.add));
 
@@ -167,9 +194,9 @@ void main() {
     matching: find.byGlyph(AppGlyphs.close),
   );
 
-  Finder targetOf(String host) => find.descendant(
-    of: find.byType(TrackerInfoItem),
-    matching: find.textContaining(host),
+  Finder targetOf(String host, {bool skipOffstage = true}) => find.descendant(
+    of: find.byType(TrackerInfoItem, skipOffstage: skipOffstage),
+    matching: find.textContaining(host, skipOffstage: skipOffstage),
   );
 
   List<W> topDown<W extends Widget>(WidgetTester tester) =>
@@ -261,6 +288,61 @@ void main() {
     await teardownView(tester);
   });
 
+  testWidgets('a status with no connections says so, and a search that '
+      'matches none says nothing matched', (tester) async {
+    seedRequests([_tracker(id: 1, host: 'alpha.test')]);
+
+    await pumpRequests(tester, size: _listSize);
+    await pickStatus(tester, 'Failed 0');
+    expect(find.text('No failed connections'), findsOneWidget);
+    expect(find.text('No matching results'), findsNothing);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'nowhere.test');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching results'), findsOneWidget);
+    expect(find.text('No failed connections'), findsNothing);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('opening on a remembered status filters the stored connections '
+      'from the first frame', (tester) async {
+    final active = _tracker(id: 1, host: 'alpha.test');
+    final closed = _tracker(id: 2, host: 'beta.test');
+    final failed = _failed(id: 3, host: 'gamma.test', second: 1);
+    seedRequests([active, closed, failed]);
+    container.read(requestsProvider.notifier).close([2]);
+
+    await pumpRequests(
+      tester,
+      size: _listSize,
+      status: ConnectionStatus.active,
+      openConnections: () => [active],
+    );
+
+    expect(shownStatusText(tester), 'Active 1');
+    expect(targetOf('alpha.test'), findsOneWidget);
+    expect(targetOf('beta.test'), findsNothing);
+    expect(targetOf('gamma.test'), findsNothing);
+    await teardownView(tester);
+
+    await pumpRequests(
+      tester,
+      size: _listSize,
+      status: ConnectionStatus.failed,
+      openConnections: () => [active],
+    );
+
+    expect(shownStatusText(tester), 'Failed 1');
+    expect(targetOf('gamma.test'), findsOneWidget);
+    expect(targetOf('alpha.test'), findsNothing);
+    expect(targetOf('beta.test'), findsNothing);
+    await teardownView(tester);
+  });
+
   testWidgets('renders the requests already in the store on mount', (
     tester,
   ) async {
@@ -292,6 +374,54 @@ void main() {
     await tester.pump();
 
     expect(targetOf('gamma.test'), findsWidgets);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('a page off screen leaves its rows until it shows again', (
+    tester,
+  ) async {
+    seedRequests([_tracker(id: 1, host: 'alpha.test')]);
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    await pumpRequests(tester, active: active);
+    active.value = false;
+    await tester.pump();
+
+    addRequest(_tracker(id: 3, host: 'gamma.test'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(targetOf('gamma.test', skipOffstage: false), findsNothing);
+
+    active.value = true;
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(targetOf('gamma.test'), findsWidgets);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('a paused page off screen still takes new connections', (
+    tester,
+  ) async {
+    seedRequests([_tracker(id: 1, host: 'alpha.test')]);
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    await pumpRequests(tester, active: active);
+    final rows = tester
+        .widget<ConnectionsSegmentList>(find.byType(ConnectionsSegmentList))
+        .controller
+        .rows;
+    rows.stopFollowing();
+    active.value = false;
+    await tester.pump();
+
+    addRequest(_tracker(id: 3, host: 'gamma.test'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+
+    expect(rows.countOf(ConnectionStatus.all), 2);
 
     await teardownView(tester);
   });
@@ -606,11 +736,7 @@ void main() {
       seedRequests(open, closedCapacity: 1);
       final requests = container.read(requestsProvider.notifier);
 
-      await pumpRequests(
-        tester,
-        size: size,
-        connectionsReader: () async => open,
-      );
+      await pumpRequests(tester, size: size, openConnections: () => open);
       await tester.tap(targetOf('alpha.test'));
       await tester.pumpAndSettle();
       final detail = find.byType(TrackerInfoHeader);
@@ -639,9 +765,8 @@ void main() {
       _failed(id: 102, host: 'two.test', second: 2),
       open,
     ], closedCapacity: 2);
-    await pumpRequests(tester, connectionsReader: () async => [open]);
-    await tester.tap(statusSegment('Failed 2'));
-    await tester.pumpAndSettle();
+    await pumpRequests(tester, openConnections: () => [open]);
+    await pickStatus(tester, 'Failed 2');
 
     addRequest(_failed(id: 103, host: 'three.test', second: 3));
     await tester.binding.delayed(const Duration(milliseconds: 400));
@@ -673,7 +798,7 @@ void main() {
     final open = _tracker(id: 1, host: 'alpha.test');
     seedRequests([open, _tracker(id: 2, host: 'beta.test', process: 'chrome')]);
 
-    await pumpRequests(tester, connectionsReader: () async => [open]);
+    await pumpRequests(tester, openConnections: () => [open]);
     await tester.pump(const Duration(seconds: 1));
 
     await openMenu(tester, 'beta.test');
@@ -709,7 +834,7 @@ void main() {
     var live = [open];
     const total = 3 * 1024 * 1024;
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     expect(inRow(1, _figure(total.traffic.show)), findsNothing);
 
@@ -737,7 +862,7 @@ void main() {
     seedRequests([open]);
     var live = [open];
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     Finder inRoute(String text) => inRow(1, find.textContaining(text));
     expect(inRoute('Route A'), findsOneWidget);
@@ -775,7 +900,7 @@ void main() {
         .close([for (final c in closed) c.id], start);
     var round = 0;
 
-    await pumpRequests(tester, connectionsReader: () async => open(++round));
+    await pumpRequests(tester, openConnections: () => open(++round));
     await tester.pump(const Duration(seconds: 2));
     var rows = 0;
     debugOnRebuildDirtyWidget = (element, _) {
@@ -817,7 +942,7 @@ void main() {
     var live = [a, b];
     const total = 3 * 1024 * 1024;
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     expect(dotOf(1), findsOneWidget);
     expect(inRow(1, _figureContaining('/s')), findsOneWidget);
@@ -841,7 +966,7 @@ void main() {
     seedRequests([open]);
     var live = [open];
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     expect(targetOf('1.1.1.1'), findsOneWidget);
     expect(inRow(1, find.textContaining('Timeout')), findsNothing);
@@ -884,7 +1009,7 @@ void main() {
     seedRequests(open());
     var live = open();
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     final list = find.byType(ScrollToEndBox);
     final shown = {
@@ -934,7 +1059,7 @@ void main() {
     final a = _tracker(id: 1, host: 'alpha.test');
     seedRequests([a]);
 
-    await pumpRequests(tester, connectionsReader: () async => [a]);
+    await pumpRequests(tester, openConnections: () => [a]);
     await tester.pump(const Duration(seconds: 1));
     var rows = 0;
     var ticks = 0;
@@ -1031,11 +1156,7 @@ void main() {
       seedRequests(open, closedCapacity: 5);
       final requests = container.read(requestsProvider.notifier);
 
-      await pumpRequests(
-        tester,
-        size: size,
-        connectionsReader: () async => open,
-      );
+      await pumpRequests(tester, size: size, openConnections: () => open);
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ScrollToEndBox), const Offset(0, -300));
       await tester.pumpAndSettle();
@@ -1081,21 +1202,22 @@ void main() {
         for (final info in live)
           if (!ids.contains(info.id)) info,
       ];
+      container.read(requestsProvider.notifier).close(ids);
     });
     container.dispose();
     container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
         coreHandlerProvider.overrideWithValue(core.controller),
+        connectionBookProvider.overrideWithValue(book),
       ],
     );
     globalState.container = container;
     seedRequests([alpha, beta]);
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(statusSegment('Active 2'));
-    await tester.pumpAndSettle();
+    await pickStatus(tester, 'Active 2');
     await openMenu(tester, 'alpha.test');
 
     addRequest(_tracker(id: 3, host: 'gamma.test'));
@@ -1134,17 +1256,14 @@ void main() {
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
         coreHandlerProvider.overrideWithValue(core.controller),
+        connectionBookProvider.overrideWithValue(book),
       ],
     );
     globalState.container = container;
     final open = _tracker(id: 1, host: 'alpha.test', process: 'chrome');
     seedRequests([open, _tracker(id: 2, host: 'beta.test', process: 'slack')]);
 
-    await pumpRequests(
-      tester,
-      size: _listSize,
-      connectionsReader: () async => [open],
-    );
+    await pumpRequests(tester, size: _listSize, openConnections: () => [open]);
     await tester.tap(find.text('alpha.test'));
     await tester.pumpAndSettle();
 
@@ -1195,7 +1314,7 @@ void main() {
       closeTo(_listSize.height * (1 - snapSheetDetents.first), 1),
     );
     expect(
-      tester.getBottomLeft(find.byType(SegmentedControl<int>)).dy,
+      tester.getBottomLeft(find.byType(SizedSegmentedControl<int>)).dy,
       lessThan(_listSize.height),
     );
 
@@ -1219,11 +1338,7 @@ void main() {
     seedRequests([open]);
     var live = [open];
 
-    await pumpRequests(
-      tester,
-      size: _listSize,
-      connectionsReader: () async => live,
-    );
+    await pumpRequests(tester, size: _listSize, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('alpha.test'));
     await tester.pumpAndSettle();
@@ -1234,15 +1349,15 @@ void main() {
         find.descendant(of: header, matching: finder);
     expect(inHeader(find.text('alpha.test')), findsOneWidget);
     expect(
-      inHeader(find.textContaining('curl · Proxy · Active ')),
-      findsOneWidget,
+      recordLinesIn(tester, header).single,
+      startsWith('curl [Proxy] [Active '),
     );
 
     live = [];
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(inHeader(find.textContaining('Active')), findsNothing);
-    expect(inHeader(find.text('curl · Proxy · Closed')), findsOneWidget);
+    expect(recordLinesIn(tester, header), ['curl [Proxy] [Closed]']);
 
     await teardownView(tester);
   });
@@ -1256,7 +1371,7 @@ void main() {
     var live = [open];
     final copied = mockClipboard(tester);
 
-    await pumpRequests(tester, connectionsReader: () async => live);
+    await pumpRequests(tester, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(targetOf('alpha.test'));
     await tester.pumpAndSettle();
@@ -1403,15 +1518,10 @@ void main() {
     ).copyWith(start: DateTime.now().subtract(const Duration(seconds: 10)));
     seedRequests([open]);
 
-    final unanswered = Completer<List<TrackerInfo>>();
-    await pumpRequests(
-      tester,
-      size: _listSize,
-      connectionsReader: () => unanswered.future,
-    );
-    final age = find.textContaining('curl · Proxy · ');
+    await pumpRequests(tester, size: _listSize, openConnections: () => [open]);
     final revision = container.read(requestsProvider).revision;
-    final before = tester.widget<Text>(age).data;
+    final before = recordLinesIn(tester).single;
+    expect(before, startsWith('[Proxy] [0:1'));
 
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 1100)),
@@ -1419,7 +1529,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(container.read(requestsProvider).revision, revision);
-    expect(tester.widget<Text>(age).data, isNot(before));
+    expect(recordLinesIn(tester).single, isNot(before));
 
     await teardownView(tester);
   });
@@ -1433,22 +1543,11 @@ void main() {
       ).copyWith(start: DateTime.now().subtract(const Duration(seconds: 10)));
       seedRequests([open]);
 
-      final unanswered = Completer<List<TrackerInfo>>();
-      await pumpRequests(
-        tester,
-        size: size,
-        connectionsReader: () => unanswered.future,
-      );
+      await pumpRequests(tester, size: size, openConnections: () => [open]);
       await tester.tap(targetOf('alpha.test'));
       await tester.pumpAndSettle();
-      final head = find.descendant(
-        of: find.byType(TrackerInfoHeader),
-        matching: find.descendant(
-          of: find.byType(TrackerLifetime),
-          matching: find.byType(RichText),
-        ),
-      );
-      String age() => tester.widget<RichText>(head).text.toPlainText();
+      String age() =>
+          recordLinesIn(tester, find.byType(TrackerInfoHeader)).single;
       final before = age();
 
       await tester.runAsync(
@@ -1554,11 +1653,7 @@ void main() {
       for (var i = 0; i < 6; i++) _tracker(id: 100 + i, host: 'a$i.test'),
     ];
     seedRequests(live);
-    await pumpRequests(
-      tester,
-      size: _listSize,
-      connectionsReader: () async => live,
-    );
+    await pumpRequests(tester, size: _listSize, openConnections: () => live);
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('DNS').first);
     await tester.pump();
@@ -1668,7 +1763,7 @@ void main() {
     await pumpRequests(
       tester,
       size: _listSize,
-      connectionsReader: () async => [...open],
+      openConnections: () => [...open],
     );
     await tester.tap(addCondition);
     await tester.pumpAndSettle();
@@ -1679,12 +1774,10 @@ void main() {
     expect(find.byType(ConditionBlock<TrackerInfo>), findsOneWidget);
 
     var blocks = 0;
-    var segments = 0;
+    final counted = shownStatusText(tester);
     debugOnRebuildDirtyWidget = (element, _) {
       if (element.widget is ConditionBlock<TrackerInfo>) {
         blocks++;
-      } else if (element.widget is SegmentedControl<ConnectionStatus>) {
-        segments++;
       }
     };
     addTearDown(() => debugOnRebuildDirtyWidget = null);
@@ -1694,7 +1787,7 @@ void main() {
     await tester.pump();
     debugOnRebuildDirtyWidget = null;
 
-    expect(segments, greaterThan(0));
+    expect(shownStatusText(tester), isNot(counted));
     expect(blocks, 0);
 
     await teardownView(tester);
@@ -1780,16 +1873,14 @@ void main() {
     ]);
 
     await pumpRequests(tester, size: _listSize);
-    await tester.tap(statusSegment('Failed 4'));
-    await tester.pumpAndSettle();
+    await pickStatus(tester, 'Failed 4');
 
     final rows = topDown<TrackerInfoItem>(tester);
     expect(rows.map((row) => row.trackerInfo.id), [15, 22]);
     expect(find.widgetWithText(TonalChip, '×3'), findsOneWidget);
-    expect(find.text('curl · Timeout'), findsNWidgets(2));
+    expect(recordLinesIn(tester), ['[!Timeout] [×3]', '[!Timeout]']);
 
-    await tester.tap(statusSegment('All 5'));
-    await tester.pumpAndSettle();
+    await pickStatus(tester, 'All 5');
     expect(find.byType(TrackerInfoItem), findsNWidgets(5));
     expect(find.widgetWithText(TonalChip, '×3'), findsNothing);
 
@@ -1867,6 +1958,7 @@ void main() {
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
         coreHandlerProvider.overrideWithValue(core.controller),
+        connectionBookProvider.overrideWithValue(book),
       ],
     );
     globalState.container = container;
@@ -1874,7 +1966,7 @@ void main() {
     final beta = _tracker(id: 2, host: 'beta.test');
     seedRequests([alpha, beta]);
 
-    await pumpRequests(tester, connectionsReader: () async => [alpha, beta]);
+    await pumpRequests(tester, openConnections: () => [alpha, beta]);
     await tester.tap(more);
     await tester.pumpAndSettle();
     expect(
@@ -1979,6 +2071,35 @@ void main() {
     await teardownView(tester);
   });
 
+  testWidgets('a screen reader deletes a condition chip from its remove '
+      'button', (tester) async {
+    final semantics = tester.ensureSemantics();
+    seedRequests([
+      _tracker(id: 1, host: 'alpha.test'),
+      _tracker(id: 2, host: 'beta.test'),
+    ]);
+
+    await pumpRequests(tester, size: _listSize);
+    await tester.tap(addCondition);
+    await tester.pumpAndSettle();
+    await tester.enterText(dialogField, 'alpha');
+    await tester.tap(inDialog(find.text('Excludes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(inBlock(find.text('Excludes alpha')), findsOneWidget);
+    expect(targetOf('alpha.test'), findsNothing);
+
+    tester.semantics.tap(find.semantics.byLabel('Remove'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ConditionBlock<TrackerInfo>), findsNothing);
+    expect(targetOf('alpha.test'), findsWidgets);
+
+    await teardownView(tester);
+    semantics.dispose();
+  });
+
   testWidgets('the add button asks in a dialog, whose values from the list '
       'fill the field and whose count follows the draft', (tester) async {
     seedRequests([
@@ -2081,30 +2202,35 @@ void main() {
     await teardownView(tester);
   });
 
-  testWidgets('the status segments count the connections and show one '
-      'status at a time', (tester) async {
+  testWidgets('the status menu counts the connections live, checks the one '
+      'shown and shows one status at a time', (tester) async {
     final open = _tracker(id: 1, host: 'alpha.test');
     seedRequests([
       open,
       _failed(id: 2, host: 'beta.test', chains: const ['Tokyo']),
     ]);
 
-    await pumpRequests(tester, connectionsReader: () async => [open]);
+    await pumpRequests(tester, openConnections: () => [open]);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(statusSegment('All 2'), findsOneWidget);
-    expect(statusSegment('Active 1'), findsOneWidget);
-    expect(statusSegment('Failed 1'), findsOneWidget);
-    expect(shownStatus(tester), ConnectionStatus.all);
+    expect(shownStatusText(tester), 'All 2');
+    await openStatusMenu(tester);
+    expect(statusMenuItems(tester), ['All 2 ✓', 'Active 1', 'Failed 1']);
+    addRequest(_failed(id: 3, host: 'gamma.test', second: 3));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(statusMenuItems(tester), ['All 3 ✓', 'Active 1', 'Failed 2']);
+    expect(shownStatusText(tester), 'All 3');
+    await closeStatusMenu(tester);
 
-    await tester.tap(statusSegment('Failed 1'));
-    await tester.pumpAndSettle();
-    expect(shownStatus(tester), ConnectionStatus.failed);
+    await pickStatus(tester, 'Failed 2');
+    expect(shownStatusText(tester), 'Failed 2');
+    await openStatusMenu(tester);
+    expect(statusMenuItems(tester), ['All 3', 'Active 1', 'Failed 2 ✓']);
+    await closeStatusMenu(tester);
     expect(targetOf('alpha.test'), findsNothing);
-    expect(find.text('curl · Timeout'), findsOneWidget);
+    expect(recordLinesIn(tester), ['[!Timeout]', '[!Timeout]']);
 
-    await tester.tap(statusSegment('Active 1'));
-    await tester.pumpAndSettle();
-    expect(shownStatus(tester), ConnectionStatus.active);
+    await pickStatus(tester, 'Active 1');
+    expect(shownStatusText(tester), 'Active 1');
     expect(targetOf('alpha.test'), findsWidgets);
     expect(targetOf('beta.test'), findsNothing);
 
@@ -2112,6 +2238,165 @@ void main() {
     await tester.pumpAndSettle();
     expect(inMenu(find.text('Filter')), findsNothing);
     expect(inMenu(find.text('Group by')), findsNothing);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('the order button offers total beside time, speed only among '
+      'the active and nothing among the failed; by total the most traffic '
+      'heads one group and moves up as it grows', (tester) async {
+    final alpha = _tracker(id: 1, host: 'alpha.test', download: 10);
+    var open = [
+      alpha,
+      _tracker(id: 2, host: 'beta.test', download: 300),
+      _tracker(id: 3, host: 'gamma.test', download: 50),
+    ];
+    seedRequests(open);
+
+    await pumpRequests(tester, size: _listSize, openConnections: () => open);
+    await tester.pump(const Duration(milliseconds: 400));
+    final pickers = find.ancestor(
+      of: find.byGlyph(AppGlyphs.picker),
+      matching: find.byType(Card),
+    );
+    Finder orderButton() =>
+        find.ancestor(of: find.text('Time'), matching: pickers).first;
+    List<String> orderItems() => [
+      for (final item in tester.widget<PopupMenu>(find.byType(PopupMenu)).items)
+        '${item.label}${item.checked == true ? ' ✓' : ''}',
+    ];
+    double topOf(String host) => tester.getTopLeft(find.text(host)).dy;
+
+    await tester.tap(orderButton());
+    await tester.pumpAndSettle();
+    expect(orderItems(), ['Time ✓', 'Total traffic']);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PopupMenu),
+        matching: find.text('Total traffic'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(topDown<RecordMinuteHeader>(tester), isEmpty);
+    expect(topOf('beta.test'), lessThan(topOf('gamma.test')));
+    expect(topOf('gamma.test'), lessThan(topOf('alpha.test')));
+
+    open = [alpha.copyWith(download: 1000), ...open.skip(1)];
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(topOf('alpha.test'), lessThan(topOf('beta.test')));
+
+    await pickStatus(tester, 'Active 3');
+    await tester.tap(
+      find.ancestor(of: find.text('Total traffic'), matching: pickers).first,
+    );
+    await tester.pumpAndSettle();
+    expect(orderItems(), ['Time', 'Total traffic ✓', 'Speed']);
+    await closeStatusMenu(tester);
+
+    await pickStatus(tester, 'Failed 0');
+    expect(pickers, findsOneWidget);
+
+    await teardownView(tester);
+  });
+
+  for (final (layout, size) in [
+    ('phone', _listSize),
+    ('desktop', _sheetSize),
+  ]) {
+    testWidgets('a $layout list by total traffic starts where its first '
+        'minute header starts by time', (tester) async {
+      seedRequests([_tracker(id: 1, host: 'alpha.test', download: 10)]);
+      await pumpRequests(tester, size: size);
+      await tester.pumpAndSettle();
+      final headerTop = tester
+          .getTopLeft(
+            find.descendant(
+              of: find.byType(RecordMinuteHeader),
+              matching: find.byType(RichText),
+            ),
+          )
+          .dy;
+
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Time'),
+              matching: find.ancestor(
+                of: find.byGlyph(AppGlyphs.picker),
+                matching: find.byType(Card),
+              ),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PopupMenu),
+          matching: find.text('Total traffic'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordMinuteHeader), findsNothing);
+      expect(tester.getTopLeft(rowOf(1)).dy, headerTop);
+
+      await teardownView(tester);
+    });
+  }
+
+  testWidgets('a ranked list coming back with a search typed elsewhere shows '
+      'the ranking it missed in its first frame', (tester) async {
+    var open = [
+      for (var id = 1; id <= 40; id++)
+        _tracker(id: id, host: 'h$id.test', download: id * 10),
+    ];
+    seedRequests(open);
+    await pumpRequests(tester, size: _listSize, openConnections: () => open);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.text('Time'),
+            matching: find.ancestor(
+              of: find.byGlyph(AppGlyphs.picker),
+              matching: find.byType(Card),
+            ),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PopupMenu),
+        matching: find.text('Total traffic'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DNS').first);
+    await tester.pumpAndSettle();
+
+    open = [
+      for (final tracker in open)
+        tracker.id <= 3
+            ? tracker.copyWith(download: 10000 - tracker.id)
+            : tracker,
+    ];
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '.test');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Connections').first);
+    await tester.pump();
+
+    final rows = [
+      for (final row in topDown<TrackerInfoItem>(tester)) row.trackerInfo.id,
+    ];
+    expect(rows.take(4), [1, 2, 3, 40]);
 
     await teardownView(tester);
   });
@@ -2198,6 +2483,218 @@ void main() {
 
       await teardownView(tester);
     });
+  });
+
+  testWidgets('a row asks nothing to keep it alive, and one pressed and '
+      'scrolled away comes back at rest', (tester) async {
+    seedRequests([
+      for (var i = 0; i < 80; i++) _tracker(id: i, host: 'host-$i.test'),
+    ]);
+    await pumpRequests(tester, size: _listSize);
+    await tester.pump(const Duration(seconds: 1));
+    final host = tester
+        .widget<TrackerInfoItem>(find.byType(TrackerInfoItem).at(2))
+        .trackerInfo
+        .metadata
+        .host;
+
+    await expectRowNeedsNoKeepAlive(
+      tester,
+      find.widgetWithText(TrackerInfoItem, host),
+    );
+
+    await teardownView(tester);
+  });
+
+  testWidgets('a page pushed over the requests and popped rebuilds none of '
+      'them', (tester) async {
+    await pumpRequests(tester);
+
+    expect(
+      await rebuildsWhileCovered<TrackerInfoItem>(
+        tester,
+        find.byType(RequestsView),
+      ),
+      0,
+    );
+
+    await teardownView(tester);
+  });
+
+  testWidgets('search carries to a segment when shown while each segment keeps '
+      'its own filters and wide-pane selection', (tester) async {
+    seedRequests([
+      _tracker(id: 1, host: 'alpha.test', process: 'curl'),
+      _tracker(id: 2, host: 'beta.test', process: 'chrome'),
+    ]);
+    final dns = container.read(dnsQueriesProvider.notifier);
+    dns.value = FixedList<DnsQuery>(500);
+    dns.addQueries([
+      DnsQuery(
+        domain: 'alpha.test',
+        type: 'A',
+        answers: const ['1.1.1.1'],
+        rcode: 'NOERROR',
+        delay: 10,
+        time: DateTime.utc(2026),
+      ),
+      DnsQuery(
+        domain: 'beta.test',
+        type: 'A',
+        answers: const ['1.1.1.2'],
+        rcode: 'NOERROR',
+        delay: 10,
+        time: DateTime.utc(2026),
+      ),
+    ]);
+
+    await pumpRequests(tester);
+    await tester.tap(targetOf('alpha.test'));
+    await tester.pumpAndSettle();
+    expect(selectedRows(tester), [1]);
+    expect(find.byType(TrackerInfoHeader), findsOneWidget);
+
+    await openMenu(tester, 'alpha.test');
+    await tester.tap(find.text('Only this app'));
+    await tester.pumpAndSettle();
+    expect(inBlock(find.text('Equals curl')), findsOneWidget);
+    expect(targetOf('beta.test'), findsNothing);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'alpha');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('DNS').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(ConditionBlock<TrackerInfo>), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(DnsQueryRow),
+        matching: find.text('alpha.test'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(DnsQueryRow),
+        matching: find.text('beta.test'),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DnsQueryRow),
+        matching: find.text('alpha.test'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DnsQueryDetailView), findsOneWidget);
+
+    await tester.tap(find.text('Connections').first);
+    await tester.pumpAndSettle();
+    expect(inBlock(find.text('Equals curl')), findsOneWidget);
+    expect(selectedRows(tester), [1]);
+    expect(find.byType(TrackerInfoHeader), findsOneWidget);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('live appends while active do not rebuild the page scaffold, '
+      'and provider updates after dispose throw nothing', (tester) async {
+    final open = _tracker(id: 1, host: 'alpha.test');
+    seedRequests([open]);
+    await pumpRequests(tester, size: _listSize, openConnections: () => [open]);
+    await tester.pump(const Duration(seconds: 1));
+
+    var scaffolds = 0;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is Scaffold) {
+        scaffolds++;
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    for (var i = 2; i <= 6; i++) {
+      addRequest(_tracker(id: i, host: 'live-$i.test'));
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    debugOnRebuildDirtyWidget = null;
+
+    expect(scaffolds, 0);
+    expect(targetOf('live-6.test'), findsOneWidget);
+
+    await teardownView(tester);
+    addRequest(_tracker(id: 99, host: 'after-dispose.test'));
+    container.read(dnsQueriesProvider.notifier).addQueries([
+      DnsQuery(
+        domain: 'after-dispose.test',
+        type: 'A',
+        answers: const ['1.1.1.1'],
+        rcode: 'NOERROR',
+        delay: 5,
+        time: DateTime.utc(2026),
+      ),
+    ]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('connection and DNS updates arriving while a route moves '
+      'both apply once settled', (tester) async {
+    seedRequests([_tracker(id: 1, host: 'initial.test')]);
+    container.read(dnsQueriesProvider.notifier).addQueries([
+      DnsQuery(
+        domain: 'initial.dns.test',
+        type: 'A',
+        answers: const ['1.1.1.1'],
+        rcode: 'NOERROR',
+        delay: 5,
+        time: DateTime.utc(2026, 1, 1, 0, 0, 1),
+      ),
+    ]);
+    await pumpRequests(
+      tester,
+      size: _listSize,
+      openConnections: () => const [],
+    );
+
+    final navigator = Navigator.of(tester.element(find.byType(RequestsView)));
+    navigator.didStartUserGesture();
+    await tester.pump();
+
+    addRequest(_tracker(id: 2, host: 'arrived-in-motion.test'));
+    container.read(dnsQueriesProvider.notifier).addQueries([
+      DnsQuery(
+        domain: 'arrived-dns.test',
+        type: 'A',
+        answers: const ['1.1.1.2'],
+        rcode: 'NOERROR',
+        delay: 6,
+        time: DateTime.utc(2026, 1, 1, 0, 0, 2),
+      ),
+    ]);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(targetOf('arrived-in-motion.test'), findsNothing);
+
+    navigator.didStopUserGesture();
+    await tester.pump();
+
+    expect(targetOf('arrived-in-motion.test'), findsOneWidget);
+
+    await tester.tap(find.text('DNS').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(DnsQueryRow),
+        matching: find.text('arrived-dns.test'),
+      ),
+      findsOneWidget,
+    );
+
+    await teardownView(tester);
   });
 }
 

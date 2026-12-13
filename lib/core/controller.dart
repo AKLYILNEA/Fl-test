@@ -7,6 +7,7 @@ import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
@@ -28,17 +29,7 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
   }
 
   @visibleForTesting
-  factory CoreController.test(CoreBackend backend) {
-    return _instance = CoreController._(backend);
-  }
-
-  @visibleForTesting
   CoreController.scoped(this._backend);
-
-  @visibleForTesting
-  static void resetInstance() {
-    _instance = null;
-  }
 
   static Future<void> ensureHomeDir() async {
     final homePath = await appPath.homeDirPath;
@@ -89,6 +80,28 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
       rethrow;
     }
   }
+
+  /// Only the Android service takes the run's options and restarts as one command.
+  Future<ServiceRun?> sendServiceCommand(ServiceCommand command) async {
+    switch ((_backend, command)) {
+      case (final CoreLib lib, _):
+        return lib.sendServiceCommand(command);
+      case (final ListenerBackend listener, StartService(:final options)):
+        await listener.startListener();
+        return (options: options, startedAt: DateTime.now());
+      case (final ListenerBackend listener, StopService()):
+        await listener.stopListener();
+        return null;
+      case _:
+        throw UnsupportedError('Only the Android service restarts');
+    }
+  }
+
+  /// The newest Android service command, which a stop report names; null elsewhere.
+  int? get serviceCommandRevision => switch (_backend) {
+    final CoreLib lib => lib.serviceCommandRevision,
+    _ => null,
+  };
 
   Future<void> init(int version) async {
     await ensureHomeDir();
@@ -165,10 +178,10 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
   }
 
   Future<String?> validateConfigWithData(List<int> data) async {
-    final path = await appPath.tempFilePath;
+    final path = await appPath.coreTempFilePath;
     final file = File(path);
-    await file.safeWriteAsBytes(data);
     try {
+      await file.safeWriteAsBytes(data);
       return await _firstIssue(path);
     } finally {
       await file.safeDelete();
@@ -183,6 +196,8 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
   Future<void> setupConfig({
     required SetupParams params,
     Future<void> Function()? preloadInvoke,
+    void Function()? onApplied,
+    int? generation,
   }) async {
     final base = params.base;
     final apply = api.applyConfig(
@@ -191,33 +206,34 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
       selection: params.selectedMap,
       options: coreOptionsArgOf(params.options),
       host: params.host,
+      generation: generation,
     );
     if (preloadInvoke == null) {
       await apply;
+      onApplied?.call();
       return;
     }
-    await (apply, preloadInvoke()).wait;
+    try {
+      await (apply, preloadInvoke()).wait;
+      onApplied?.call();
+    } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (error) {
+      final applyError = error.errors.$1;
+      final preloadError = error.errors.$2;
+      if (applyError == null) {
+        onApplied?.call();
+      } else if (preloadError != null) {
+        commonPrint.log(
+          'preload failed alongside config apply: ${compactError(preloadError.error)}',
+          logLevel: coreFailureLogLevel(preloadError.error),
+        );
+      }
+      final failure = applyError ?? preloadError!;
+      Error.throwWithStackTrace(failure.error, failure.stackTrace);
+    }
   }
 
-  Future<int> updateConfig(ConfigPatch patch) => api.patchConfig(patch);
-
-  Future<List<Group>> getProxiesGroups({
-    required ProxiesSortType sortType,
-    required DelayMap delayMap,
-    required Map<String, String> selectedMap,
-    required String defaultTestUrl,
-  }) async {
-    final proxyGroups = await api.proxyGroups();
-    return toGroupsTask(
-      ComputeGroupsState(
-        proxyGroups: proxyGroups,
-        sortType: sortType,
-        delayMap: delayMap,
-        selectedMap: selectedMap,
-        defaultTestUrl: defaultTestUrl,
-      ),
-    );
-  }
+  Future<int> updateConfig(ConfigPatch patch, {int? generation}) =>
+      api.patchConfig(patch, generation: generation);
 
   Future<Map<String, dynamic>> readConfig(int id) async {
     final path = await appPath.getProfilePath(id.toString());
@@ -258,6 +274,19 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     final config = Map<String, dynamic>.from(base.config)..remove('rule');
     return (base: base.copyWith(config: config), path: path);
   }
+
+  Future<({Uint8List body, Map<String, List<String>> headers})>
+  downloadProfileDirect({
+    required String url,
+    Map<String, String> headers = const {},
+    bool skipCertVerify = false,
+    Duration? timeout,
+  }) => api.downloadProfileDirect(
+    url: url,
+    headers: headers,
+    skipCertVerify: skipCertVerify,
+    timeout: timeout,
+  );
 }
 
 final coreController = CoreController();

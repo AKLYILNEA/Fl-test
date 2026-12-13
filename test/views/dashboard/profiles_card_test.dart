@@ -272,8 +272,8 @@ void main() {
 
   testWidgets('reopening on the same config skips the read', (tester) async {
     final config = await writeAppliedConfig(tester);
-    globalState.lastConfigMd5 = 'applied';
-    addTearDown(() => globalState.lastConfigMd5 = null);
+    globalState.appliedConfig = const AppliedRunning('applied');
+    addTearDown(() => globalState.appliedConfig = const AppliedUnknown());
     setUpProfiles([_profile(1)]);
     container.listen(groupsProvider, (_, _) {});
     await pumpCard(tester);
@@ -309,8 +309,33 @@ void main() {
     expect(find.byType(SkeletonText), findsNothing);
     expect(find.text('—'), findsNWidgets(3));
 
-    globalState.lastConfigCounts = (groups: 4, proxies: 2048, rules: 9);
-    addTearDown(() => globalState.lastConfigCounts = null);
+    globalState.appliedConfig = const AppliedRunning('applied', (
+      counts: (groups: 4, proxies: 2048, rules: 9),
+      inputs: (
+        SetupState(
+          profileId: null,
+          profileLastUpdateDate: null,
+          profileType: ProfileType.file,
+          rules: [],
+          proxyGroups: [],
+          addedRules: [],
+          script: null,
+          overrides: ProfileOverrides(),
+        ),
+        ConfigInputs(
+          patchConfig: PatchClashConfig(),
+          appendSystemDns: false,
+          bypassPrivateRoute: false,
+          authentication: AuthenticationProps(),
+          tailscale: Tailscale(),
+        ),
+        SetupParams(
+          selectedMap: {},
+          options: CoreOptions(testUrl: ''),
+        ),
+      ),
+    ));
+    addTearDown(() => globalState.appliedConfig = const AppliedUnknown());
     container.read(groupsProvider.notifier).value = [
       const Group(type: GroupType.Selector, name: 'G1'),
     ];
@@ -533,10 +558,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(CustomProfileView), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<Illustration>(NullStatusIllustration.profile)),
-      findsNothing,
-    );
+    expect(find.byType(ActivityIndicator), findsOneWidget);
+
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byType(CustomProfileView),
@@ -544,8 +568,6 @@ void main() {
       ),
       findsWidgets,
     );
-
-    await tester.pumpAndSettle();
     expect(find.byType(NullStatus), findsOneWidget);
     expect(find.byType(ProfileDetailSheet), findsNothing);
     final sheet = find.byType(NestedPagedSheet);

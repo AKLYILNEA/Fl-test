@@ -26,40 +26,67 @@ void main() {
 
   List<PageLabel> labelsFor(
     NavigationItemMode mode, {
-    bool decrypting = false,
+    bool capturing = false,
+    bool trafficStatistics = true,
   }) => [
     for (final item in navigation.getItems(
       openLogs: true,
       hasProxies: true,
-      decrypting: decrypting,
+      capturing: capturing,
+      trafficStatistics: trafficStatistics,
     ))
       if (item.modes.contains(mode)) item.label,
   ];
 
-  test('the desktop sidebar keeps connections right after proxies', () {
-    for (final decrypting in [false, true]) {
-      expect(labelsFor(NavigationItemMode.desktop, decrypting: decrypting), [
-        PageLabel.dashboard,
-        PageLabel.proxies,
-        PageLabel.requests,
-        PageLabel.profiles,
-        PageLabel.tools,
-      ]);
-    }
+  test('the desktop sidebar lists requests before proxies while HTTP is '
+      'captured, and after profiles otherwise', () {
+    expect(labelsFor(NavigationItemMode.desktop), [
+      PageLabel.dashboard,
+      PageLabel.proxies,
+      PageLabel.profiles,
+      PageLabel.requests,
+      PageLabel.logs,
+      PageLabel.usage,
+      PageLabel.tools,
+    ]);
+    expect(labelsFor(NavigationItemMode.desktop, capturing: true), [
+      PageLabel.dashboard,
+      PageLabel.requests,
+      PageLabel.proxies,
+      PageLabel.profiles,
+      PageLabel.logs,
+      PageLabel.usage,
+      PageLabel.tools,
+    ]);
   });
 
-  test('logs open from the tools list alone', () {
+  test('logs sit in the desktop sidebar and the mobile tools list', () {
     for (final mode in NavigationItemMode.values) {
       expect(
         labelsFor(mode).contains(PageLabel.logs),
-        mode == NavigationItemMode.more,
+        mode == NavigationItemMode.desktop || mode == NavigationItemMode.more,
         reason: '$mode',
       );
     }
   });
 
-  test('connections leaves the tools list for the mobile bar only while '
-      'HTTPS is decrypted', () {
+  test('usage leaves the desktop sidebar while traffic statistics are off', () {
+    for (final mode in NavigationItemMode.values) {
+      expect(
+        labelsFor(mode).contains(PageLabel.usage),
+        mode == NavigationItemMode.desktop || mode == NavigationItemMode.more,
+        reason: 'recording, $mode',
+      );
+      expect(
+        labelsFor(mode, trafficStatistics: false).contains(PageLabel.usage),
+        mode == NavigationItemMode.more,
+        reason: 'not recording, $mode',
+      );
+    }
+  });
+
+  test('requests leaves the tools list for the mobile bar only while HTTP '
+      'is captured', () {
     expect(labelsFor(NavigationItemMode.mobile), [
       PageLabel.dashboard,
       PageLabel.proxies,
@@ -71,15 +98,15 @@ void main() {
       contains(PageLabel.requests),
     );
 
-    expect(labelsFor(NavigationItemMode.mobile, decrypting: true), [
+    expect(labelsFor(NavigationItemMode.mobile, capturing: true), [
       PageLabel.dashboard,
-      PageLabel.proxies,
       PageLabel.requests,
+      PageLabel.proxies,
       PageLabel.profiles,
       PageLabel.tools,
     ]);
     expect(
-      labelsFor(NavigationItemMode.moreFull, decrypting: true),
+      labelsFor(NavigationItemMode.moreFull, capturing: true),
       isNot(contains(PageLabel.requests)),
     );
   });

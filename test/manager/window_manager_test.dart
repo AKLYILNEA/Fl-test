@@ -205,6 +205,19 @@ void main() {
     expect(signals.hasListener, isFalse);
   });
 
+  testWidgets('the screens going dark and lighting up are recorded', (
+    tester,
+  ) async {
+    await pumpWindowManager(tester);
+    expect(container.read(screensSeenProvider), isTrue);
+
+    fakeWindow.emit(WindowEvent.screensUnseen);
+    expect(container.read(screensSeenProvider), isFalse);
+
+    fakeWindow.emit(WindowEvent.screensSeen);
+    expect(container.read(screensSeenProvider), isTrue);
+  });
+
   testWidgets('moving the window records its new position', (tester) async {
     final listener = await pumpWindowManager(tester);
     window.bounds = const Rect.fromLTWH(120, 64, 1000, 800);
@@ -515,6 +528,31 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('body'), findsOneWidget);
     });
+  });
+
+  group('WindowHeader', () {
+    testWidgets('reports the width of its caption buttons to the window', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(
+            includeNavigatorKey: false,
+            child: Stack(children: [WindowHeader()]),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final width = tester.getSize(find.byType(WindowHeaderActions)).width;
+      expect(
+        fakeWindow.calls
+            .where((call) => call.method == 'setCaptionButtonsWidth')
+            .map((call) => call.arguments['width']),
+        [width],
+      );
+    }, skip: Platform.isMacOS);
   });
 
   group('WindowHeaderActions', () {

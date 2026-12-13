@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/database/database.dart' as db;
@@ -20,6 +19,7 @@ import 'package:yaml/yaml.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/core_mocks.dart';
+import '../helpers/database.dart';
 import '../helpers/test_profiles.dart';
 
 CustomImportApp _app({
@@ -765,14 +765,14 @@ tun:
     late Directory home;
     late db.Database testDatabase;
     late ProviderContainer container;
-    late List<String> compiledUrls;
+    late List<String> inspectedUrls;
 
     setUp(() async {
       loadAppLocalizations(const Locale('en'));
       home = Directory.systemTemp.createTempSync('flclash-custom-import-');
+      addTearDown(() => home.deleteSync(recursive: true));
       await useAppPaths(home);
-      testDatabase = db.Database(NativeDatabase.memory());
-      db.database = testDatabase;
+      testDatabase = useTestDatabase();
       await testDatabase.profiles.put(custom.toCompanion());
       await testDatabase.customProxies.put(hongKong.toCompanion('a0'));
       await testDatabase.proxyGroups.put(
@@ -795,15 +795,15 @@ tun:
           target: 'Old',
         ).toCompanion(),
       );
-      compiledUrls = [];
+      inspectedUrls = [];
       final mocks = coreMocks();
       when(
         () => mocks.api.validateConfig(any()),
       ).thenAnswer((_) async => const []);
       when(
-        () => mocks.api.compileRuleSet(any(), url: any(named: 'url')),
+        () => mocks.api.inspectRuleSet(any(), url: any(named: 'url')),
       ).thenAnswer((invocation) async {
-        compiledUrls.add(invocation.namedArguments[#url] as String? ?? '');
+        inspectedUrls.add(invocation.namedArguments[#url] as String? ?? '');
         return const RuleSetInfoDto(behavior: 'classical', format: 'text');
       });
       container = ProviderContainer(
@@ -812,6 +812,7 @@ tun:
           coreHandlerProvider.overrideWithValue(mocks.controller),
         ],
       );
+      addTearDown(container.dispose);
       globalState.container = container;
       container
         ..listen(customProxiesProvider, (_, _) {})
@@ -820,12 +821,6 @@ tun:
         ..listen(profileRulesProvider(profileId), (_, _) {})
         ..listen(proxyDialersProvider(profileId), (_, _) {});
       await pumpEventQueue();
-    });
-
-    tearDown(() async {
-      container.dispose();
-      await testDatabase.close();
-      home.deleteSync(recursive: true);
     });
 
     test('replaces the profile and adds what it brings to the app', () async {
@@ -866,7 +861,7 @@ dns:
         ],
         [('ads', 'https://example.com/ads.txt')],
       );
-      expect(compiledUrls, ['https://example.com/ads.txt']);
+      expect(inspectedUrls, ['https://example.com/ads.txt']);
       final proxies = await testDatabase.customProxiesDao.query().get();
       expect([for (final proxy in proxies) proxy.name], ['HK', 'SG']);
       final groups = await testDatabase.proxyGroupsDao.query(profileId).get();

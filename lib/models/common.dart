@@ -631,7 +631,7 @@ extension GroupExt on Group {
 
   /// A saved pick outlives a subscription update that renames or drops it.
   bool _isMember(String proxyName) =>
-      all.isEmpty || all.any((proxy) => proxy.name == proxyName);
+      all.isEmpty || isGroupMember(this, proxyName);
 }
 
 @freezed
@@ -921,15 +921,10 @@ extension ClashProviderExt on ClashProvider {
   /// An mrs set is a zstd stream, which no text editor can round-trip.
   bool get isTextContent => format != RuleProviderFormat.mrs;
 
-  /// [format] is the source's; classical rules have no mrs form.
-  bool get isCompiled =>
-      isTextContent && behavior != RuleProviderBehavior.classical;
-
   Future<String> get path => appPath.getProviderCachePath(fileName);
 
-  Future<String> get compiledPath async => '${await path}.mrs';
-
-  Future<String> get corePath => isCompiled ? compiledPath : path;
+  /// Where older builds compiled the copy they handed the Core.
+  Future<String> get legacyCompiledPath async => '${await path}.mrs';
 
   Future<FileInfo?> get fileInfo async => File(await path).getFileInfo();
 
@@ -937,13 +932,9 @@ extension ClashProviderExt on ClashProvider {
     return copyWith(behavior: info.behavior, format: info.format);
   }
 
+  /// The Core reads behavior and format from the content.
   Map<String, dynamic> definition(String path) {
-    return {
-      'type': 'file',
-      'path': path,
-      'behavior': behavior.name,
-      'format': isCompiled ? RuleProviderFormat.mrs.name : format.name,
-    };
+    return {'type': 'file', 'path': path};
   }
 }
 
@@ -1098,27 +1089,6 @@ bool _isHttpUrl(String value) {
 abstract class DelayState with _$DelayState {
   const factory DelayState({required int delay, required bool group}) =
       _DelayState;
-}
-
-extension DelayStateExt on DelayState {
-  int get priority {
-    if (delay > 0) return 0;
-    if (delay == 0) return 1;
-    if (delay == delayTimedOutValue) return 2;
-    return 3;
-  }
-
-  int compareTo(DelayState other) {
-    if (priority != other.priority) {
-      return priority.compareTo(other.priority);
-    }
-    if (delay != other.delay) {
-      return delay.compareTo(other.delay);
-    }
-    if (group && !other.group) return -1;
-    if (!group && other.group) return 1;
-    return 0;
-  }
 }
 
 @freezed

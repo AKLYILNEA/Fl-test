@@ -7,6 +7,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/views/profiles/edit.dart';
 import 'package:fl_clash/widgets/icon.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,6 +66,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         ref.read(setupActionProvider.notifier).syncSuspend();
       }
     });
+    ref.listenManual(ignoredInboundsProvider, (_, next) {
+      if (next != null) {
+        _showIgnoredInbounds(next);
+      }
+    });
     if (system.isMacOS && !safeModeBuild) {
       unawaited(restoreLegacySystemDns());
     }
@@ -76,8 +82,30 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     super.dispose();
   }
 
+  void _showIgnoredInbounds(IgnoredInboundsNotice notice) {
+    dialogs.showBanner(
+      currentAppLocalizations.ignoredInbounds(notice.count),
+      level: BannerLevel.warning,
+      onTap: () => _editProfile(notice.profileId),
+    );
+  }
+
+  void _editProfile(int profileId) {
+    final context = rootNavigatorKey.currentContext;
+    final profile = ref.read(profilesProvider).getProfile(profileId);
+    if (context == null || profile == null) {
+      return;
+    }
+    unawaited(
+      showNestedExtend<void>(
+        context,
+        builder: (_) => EditProfileView(profile: profile),
+      ),
+    );
+  }
+
   void _updateVisible(AppLifecycleState? state) {
-    ref.read(appVisibleProvider.notifier).value = switch (state) {
+    ref.read(appVisibleProvider.notifier).shown = switch (state) {
       null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
       AppLifecycleState.hidden ||
       AppLifecycleState.paused ||
@@ -201,6 +229,28 @@ class _Sidebar extends ConsumerWidget {
   }
 }
 
+class _SidePaddingRemoved extends StatelessWidget {
+  const _SidePaddingRemoved({
+    required this.left,
+    required this.right,
+    required this.child,
+  });
+
+  final bool left;
+  final bool right;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery.removePadding(
+      context: context,
+      removeLeft: left,
+      removeRight: right,
+      child: child,
+    );
+  }
+}
+
 class AppSidebarContainer extends ConsumerWidget {
   final Widget child;
 
@@ -266,10 +316,9 @@ class AppSidebarContainer extends ConsumerWidget {
                 shape: BorderDirectional(
                   end: Divider.createBorderSide(context),
                 ),
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeLeft: !isLtr,
-                  removeRight: isLtr,
+                child: _SidePaddingRemoved(
+                  left: !isLtr,
+                  right: isLtr,
                   child: _Sidebar(
                     items: navigationItems,
                     currentIndex: currentIndex,
@@ -285,10 +334,9 @@ class AppSidebarContainer extends ConsumerWidget {
                 child: LayoutBuilder(
                   builder: (_, constraints) {
                     _updateSideBarWidth(ref, constraints.maxWidth);
-                    return MediaQuery.removePadding(
-                      context: context,
-                      removeLeft: hasSidebar && isLtr,
-                      removeRight: hasSidebar && !isLtr,
+                    return _SidePaddingRemoved(
+                      left: hasSidebar && isLtr,
+                      right: hasSidebar && !isLtr,
                       child: child,
                     );
                   },

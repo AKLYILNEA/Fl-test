@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,12 @@ extension DnsStatusExt on DnsStatus {
     DnsStatus.all => currentAppLocalizations.connectionsAll,
     DnsStatus.failed => currentAppLocalizations.connectionsFailed,
     DnsStatus.cached => currentAppLocalizations.cache,
+  };
+
+  String emptyLabel(AppLocalizations appLocalizations) => switch (this) {
+    DnsStatus.all => appLocalizations.nullTip(appLocalizations.dnsQueries),
+    DnsStatus.failed => appLocalizations.noFailedDnsQueries,
+    DnsStatus.cached => appLocalizations.noCachedDnsQueries,
   };
 }
 
@@ -109,13 +116,14 @@ class DnsQueryList extends StatelessWidget {
             ObjectKey.new,
           ),
           isEmpty: dnsQueries.isEmpty,
-          isSearching: feed.isSearching || filters.isFiltering,
+          isSearching: feed.isSearching || filters.narrowsPastStatus,
           nullStatus: NullStatus(
-            label: appLocalizations.nullTip(appLocalizations.dnsQueries),
+            label: filters.status.emptyLabel(appLocalizations),
             illustration: NullStatusIllustration.dns,
           ),
           controller: scrollController,
-          timeAt: (fraction) => recordAtFraction(dnsQueries, fraction).time,
+          hintAt: (fraction) =>
+              recordAtFraction(dnsQueries, fraction).time.showFull,
           following: feed.following,
           onStopFollowing: () => feed.following = false,
           onFollow: onFollow,
@@ -158,6 +166,8 @@ class DnsQueryRow extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final secondary = colorScheme.onSurfaceVariant;
+    final failed = dnsQuery.isFailed;
+    final initiator = dnsQuery.initiator;
     final row = DecorationListItem(
       isSelected: selected,
       leading: LabelWell(label: dnsQuery.type),
@@ -167,38 +177,31 @@ class DnsQueryRow extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: AppTextStyle.subheadline.of(context),
       ),
-      subtitle: Text(
-        [
-          dnsQuery.initiator?.label ?? '',
-          dnsQuery.summary,
-        ].where((text) => text.isNotEmpty).join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      subtitle: DefaultTextStyle.merge(
         style: AppTextStyle.caption1
             .of(context)
             .toTabular
-            .copyWith(color: dnsQuery.isFailed ? colorScheme.error : secondary),
+            .copyWith(color: secondary),
+        child: RecordLabelLine(
+          underTitle: true,
+          text: failed ? '' : dnsQuery.summary,
+          labels: [
+            if (failed)
+              RecordLabel(
+                label: dnsFailureTitle(appLocalizations, dnsQuery),
+                tone: RecordTone.error,
+              ),
+            if (initiator != null) RecordLabel(label: initiator.label),
+            if (dnsQuery.cached) RecordLabel(label: appLocalizations.cache),
+          ],
+        ),
       ),
-      trailing: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: 2,
-        children: [
-          Text(
-            '${dnsQuery.delay} ms',
-            style: AppTextStyle.footnote
-                .of(context)
-                .toTabular
-                .copyWith(color: secondary),
-          ),
-          if (dnsQuery.cached)
-            Text(
-              appLocalizations.cache,
-              style: AppTextStyle.caption2
-                  .of(context)
-                  .copyWith(color: secondary),
-            ),
-        ],
+      trailing: Text(
+        '${dnsQuery.delay} ms',
+        style: AppTextStyle.footnote
+            .of(context)
+            .toTabular
+            .copyWith(color: secondary),
       ),
       onPressed: onPressed,
     );

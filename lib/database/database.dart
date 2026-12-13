@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
@@ -22,6 +23,7 @@ part 'mitm_modules.dart';
 part 'profiles.dart';
 part 'rules.dart';
 part 'scripts.dart';
+part 'table_ext.dart';
 
 @DriftDatabase(
   tables: [
@@ -53,23 +55,120 @@ part 'scripts.dart';
   ],
 )
 class Database extends _$Database {
-  Database([QueryExecutor? executor]) : super(executor ?? _openConnection());
+  Database([QueryExecutor? executor])
+    : _filePath = executor == null ? _appDatabasePath : null,
+      super(executor ?? _openConnection());
+
+  @visibleForTesting
+  Database.onFile(File file)
+    : _filePath = (() async => file.path),
+      super(_openFile(file));
+
+  final Future<String> Function()? _filePath;
+  Future<String?>? _resolvedPath;
+
+  static Future<String> _appDatabasePath() => appPath.databasePath;
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 28;
+
+  static QueryExecutor _openFile(File file) {
+    void setup(dynamic raw) {
+      raw.execute('PRAGMA journal_mode = WAL');
+      raw.execute('PRAGMA busy_timeout = 5000');
+    }
+
+    // Avoid a persistent Drift worker isolate on Android: when the Activity
+    // destroys the FlutterEngine while VpnService keeps the process alive,
+    // a surviving child isolate delays IsolateGroup cleanup until after
+    // Impeller tears down ContextVK, triggering vkDestroyFramebuffer SIGSEGV.
+    if (Platform.isAndroid) {
+      return NativeDatabase(file, setup: setup);
+    }
+    return NativeDatabase.createInBackground(file, setup: setup);
+  }
 
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
       final databaseFile = File(await appPath.databasePath);
-      // Avoid a persistent Drift worker isolate on Android: when the Activity
-      // destroys the FlutterEngine while VpnService keeps the process alive,
-      // a surviving child isolate delays IsolateGroup cleanup until after
-      // Impeller tears down ContextVK, triggering vkDestroyFramebuffer SIGSEGV.
-      if (Platform.isAndroid) {
-        return NativeDatabase(databaseFile);
-      }
-      return NativeDatabase.createInBackground(databaseFile);
+      return _openFile(databaseFile);
     });
+  }
+
+  /// Runs [read] on a short-lived read-only connection in a worker isolate
+  /// when backed by a file, keeping large row mappings off the UI isolate.
+  Future<T> readApart<T>(Future<T> Function(Database db) read) async {
+    final filePath = _filePath;
+    if (filePath == null) {
+      return read(this);
+    }
+    final path = await (_resolvedPath ??= _resolvePath(filePath));
+    if (path == null) {
+      return read(this);
+    }
+    return Isolate.run(() => _readFile(path, read));
+  }
+
+  Future<String?> _resolvePath(Future<String> Function() filePath) async {
+    await doWhenOpened((_) {});
+    return filePath();
+  }
+
+  /// Watches [tables] and reads again through [readApart] after each change,
+  /// one read at a time. A read that a change overtook is dropped for the next,
+  /// as its own connection may have read before the change landed.
+  Stream<T> watchApart<T>(
+    Iterable<ResultSetImplementation<dynamic, dynamic>> tables,
+    Future<T> Function(Database db) read,
+  ) {
+    late final StreamController<T> controller;
+    StreamSubscription<Set<TableUpdate>>? updates;
+    var running = false;
+    var pending = false;
+    var canceled = false;
+
+    Future<void> fetch() async {
+      if (running) {
+        pending = true;
+        return;
+      }
+      running = true;
+      try {
+        do {
+          pending = false;
+          try {
+            final value = await readApart(read);
+            if (!pending && !canceled && !controller.isClosed) {
+              controller.add(value);
+            }
+          } catch (error, stackTrace) {
+            if (!pending && !canceled && !controller.isClosed) {
+              controller.addError(error, stackTrace);
+            }
+          }
+        } while (pending && !canceled && !controller.isClosed);
+      } finally {
+        running = false;
+      }
+    }
+
+    controller = StreamController<T>(
+      onListen: () {
+        updates = tableUpdates(
+          TableUpdateQuery.onAllTables(tables),
+        ).listen((_) => unawaited(fetch()));
+        unawaited(fetch());
+      },
+      onCancel: () async {
+        canceled = true;
+        await updates?.cancel();
+        updates = null;
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      },
+    );
+    return controller.stream;
   }
 
   @override
@@ -151,6 +250,12 @@ class Database extends _$Database {
           await _addColumnIfMissing(m, mitmModules, mitmModules.asksConsent);
           await _addColumnIfMissing(m, mitmModules, mitmModules.accepted);
           await _recordMitmConsent();
+        }
+        if (from < 27) {
+          await _addColumnIfMissing(m, profiles, profiles.trustInbounds);
+        }
+        if (from < 28) {
+          await _addColumnIfMissing(m, profiles, profiles.directUpdate);
         }
       }),
       beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -591,110 +696,23 @@ const _v17GroupFlags = [
   ('hidden', 'hidden'),
 ];
 
-// SQLite builds before 3.32 cap a statement at 999 bound parameters.
-const _maxBoundValues = 900;
-
-extension TableInfoExt<Tbl extends Table, Row> on TableInfo<Tbl, Row> {
-  void setAll(
-    Batch batch,
-    Iterable<Insertable<Row>> items, {
-    required Expression<bool> Function(Tbl tbl) deleteFilter,
-    bool preDelete = false,
-  }) async {
-    if (preDelete) {
-      batch.deleteWhere(this, deleteFilter);
-    }
-    batch.insertAllOnConflictUpdate(this, items);
-    if (!preDelete) {
-      batch.deleteWhere(this, deleteFilter);
-    }
-  }
-
-  void deleteInChunks<V extends Object>(
-    Batch batch,
-    Iterable<V> values,
-    Expression<bool> Function(Tbl tbl, List<V> chunk) filter,
-  ) {
-    for (final chunk in values.chunks(_maxBoundValues)) {
-      batch.deleteWhere(this, (tbl) => filter(tbl, chunk));
-    }
-  }
-
-  Selectable<int?> get count {
-    final countExp = countAll();
-    final query = select().addColumns([countExp]);
-    return query.map((row) => row.read(countExp));
-  }
-
-  /// [select] that skips a row this version cannot read instead of failing the
-  /// whole query; the row itself stays in the table.
-  Selectable<R> readable<R extends Object>(
-    R Function(Row row) read, {
-    Expression<bool> Function(Tbl tbl)? where,
-    List<OrderingTerm Function(Tbl tbl)> orderBy = const [],
-  }) {
-    final query = selectOnly()..addColumns($columns);
-    if (where != null) {
-      query.where(where(asDslTable));
-    }
-    query.orderBy([for (final term in orderBy) term(asDslTable)]);
-    return _NonNullSelectable(
-      query.map((row) => _readRow(row.rawData.data, read)),
-    );
-  }
-
-  R? _readRow<R extends Object>(
-    Map<String, Object?> data,
-    R Function(Row row) read,
-  ) {
-    try {
-      return read(map(data, tablePrefix: aliasedName) as Row);
-    } catch (error) {
-      commonPrint.log(
-        'Skipped unreadable $actualTableName row: ${compactError(error)}',
-        logLevel: LogLevel.warning,
-      );
-      return null;
-    }
-  }
-
-  Future<int> remove(Expression<bool> Function(Tbl tbl) filter) async {
-    return (delete()..where(filter)).go();
-  }
-
-  Future<int> put(Insertable<Row> item) async {
-    return insertOnConflictUpdate(item);
-  }
-}
-
-class _NonNullSelectable<T extends Object> extends Selectable<T> {
-  _NonNullSelectable(this._source);
-
-  final Selectable<T?> _source;
-
-  @override
-  Future<List<T>> get() async => (await _source.get()).nonNulls.toList();
-
-  @override
-  Stream<List<T>> watch() =>
-      _source.watch().map((rows) => rows.nonNulls.toList());
-}
-
-extension SimpleSelectStatementExt<T extends HasResultSet, D>
-    on SimpleSelectStatement<T, D> {
-  Selectable<int> get count {
-    final countExp = countAll();
-    final query = addColumns([countExp]);
-    return query.map((row) => row.read(countExp)!);
-  }
-}
-
-extension JoinedSelectStatementExt<T extends HasResultSet, D>
-    on JoinedSelectStatement<T, D> {
-  Selectable<int> get count {
-    final countExp = countAll();
-    addColumns([countExp]);
-    return map((row) => row.read(countExp)!);
+Future<T> _readFile<T>(
+  String path,
+  Future<T> Function(Database db) read,
+) async {
+  final db = Database(
+    NativeDatabase(
+      File(path),
+      setup: (raw) {
+        raw.execute('PRAGMA busy_timeout = 5000');
+        raw.execute('PRAGMA query_only = ON');
+      },
+    ),
+  );
+  try {
+    return await read(db);
+  } finally {
+    await db.close();
   }
 }
 

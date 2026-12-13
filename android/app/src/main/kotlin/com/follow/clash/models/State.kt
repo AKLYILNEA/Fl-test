@@ -10,7 +10,10 @@ data class SharedState(
     val stopText: String = "Stop",
     val onlyStatisticsProxy: Boolean = false,
     val showStopAction: Boolean = true,
+    val mitm: Boolean = false,
     val vpnOptions: VpnOptions? = null,
     // The Core's own setup params, handed on as Flutter wrote them.
     val setupParams: JsonObject? = null,
 )
+
+data class RunObservation(val options: VpnOptions, val startedAt: Long)

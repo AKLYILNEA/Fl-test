@@ -14,11 +14,11 @@ class DashboardColors {
     required this.series2,
     required this.complement,
     required this.ok,
-    required this.okContainer,
-    required this.onOkContainer,
+    required this.okFill,
+    required this.onOkFill,
     required this.warn,
-    required this.warnContainer,
-    required this.onWarnContainer,
+    required this.warnFill,
+    required this.onWarnFill,
   });
 
   factory DashboardColors.of(BuildContext context) {
@@ -37,11 +37,11 @@ class DashboardColors {
       ),
       complement: _complementOf(colorScheme.primary, colorScheme.brightness),
       ok: colorScheme.success,
-      okContainer: colorScheme.successContainer,
-      onOkContainer: colorScheme.onSuccessContainer,
+      okFill: colorScheme.successFill,
+      onOkFill: colorScheme.onSuccessFill,
       warn: colorScheme.warning,
-      warnContainer: colorScheme.warningContainer,
-      onWarnContainer: colorScheme.onWarningContainer,
+      warnFill: colorScheme.warningFill,
+      onWarnFill: colorScheme.onWarningFill,
     );
   }
 
@@ -69,11 +69,11 @@ class DashboardColors {
   final Color series2;
   final Color complement;
   final Color ok;
-  final Color okContainer;
-  final Color onOkContainer;
+  final Color okFill;
+  final Color onOkFill;
   final Color warn;
-  final Color warnContainer;
-  final Color onWarnContainer;
+  final Color warnFill;
+  final Color onWarnFill;
 }
 
 /// Values are the design's CSS shadows. A CSS blur is twice its sigma while
@@ -85,6 +85,11 @@ abstract final class DashboardShadows {
 
   static List<BoxShadow> e2(BuildContext context) =>
       context.colorScheme.brightness == Brightness.dark ? _e2Dark : _e2Light;
+
+  static List<BoxShadow> mark(BuildContext context) =>
+      context.colorScheme.brightness == Brightness.dark
+      ? _markDark
+      : _markLight;
 
   static BoxShadow _shadow(
     int alpha,
@@ -116,6 +121,10 @@ abstract final class DashboardShadows {
   ];
 
   static final _e2Dark = [_shadow(0x80, 2, 6), _shadow(0xB3, 32, 64, -12)];
+
+  static final _markLight = [_shadow(0x14, 1, 2), _shadow(0x24, 4, 10)];
+
+  static final _markDark = [_shadow(0x36, 1, 2), _shadow(0x5C, 4, 10)];
 }
 
 /// Off the [AppCorner] scale: a dashboard card is taller than any other

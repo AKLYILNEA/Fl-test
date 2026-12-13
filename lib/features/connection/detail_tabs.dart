@@ -1,7 +1,8 @@
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
-const _clearance = 16.0;
+const _clearance = 20.0;
+const _phoneHeaderGap = _clearance - 4;
 
 /// Starts a tab's content [_clearance] under the tabs, for a first section
 /// that passes `atTop` to add no gap of its own.
@@ -52,7 +53,7 @@ class _DetailTabsState extends State<DetailTabs> {
     final index = _index.clamp(0, tabs.length - 1);
     final margin = context.listInsets.margin;
     final compact = ViewScope.isMobileOf(context);
-    final control = SegmentedControl<int>(
+    final control = SizedSegmentedControl<int>(
       size: TonalButtonSize.section,
       stretches: compact,
       segments: [
@@ -79,7 +80,7 @@ class _DetailTabsState extends State<DetailTabs> {
                       margin,
                       0,
                       margin,
-                      compact ? 12 : 16,
+                      compact ? _phoneHeaderGap : _clearance,
                     ),
                     child: header,
                   ),

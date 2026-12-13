@@ -33,7 +33,7 @@ class LinuxProtocolRegistrationPlan {
   String get desktopEntry => [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=$packageDisplayName',
+    'Name=$appName',
     'NoDisplay=true',
     'Exec=$exec',
     'MimeType=${mimeTypes.join(';')};',
@@ -87,6 +87,12 @@ class Protocol {
       applicationsDir:
           '${dataHome?.isNotEmpty == true ? dataHome : '$home/.local/share'}/applications',
     );
+    final lineBreak = RegExp(r'[\r\n\x00]');
+    if (lineBreak.hasMatch(plan.executable) ||
+        lineBreak.hasMatch(plan.applicationsDir)) {
+      commonPrint.log('linux protocol registration skipped: invalid path');
+      return;
+    }
     try {
       final file = File(plan.desktopPath);
       await file.parent.create(recursive: true);

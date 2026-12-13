@@ -74,6 +74,8 @@ abstract class Profile with _$Profile {
     required Duration autoUpdateDuration,
     SubscriptionInfo? subscriptionInfo,
     @Default(true) bool autoUpdate,
+    @Default(false) bool trustInbounds,
+    @Default(false) bool directUpdate,
     @Default({}) Map<String, String> selectedMap,
     @Default({}) Set<String> unfoldSet,
     int? scriptId,
@@ -183,9 +185,12 @@ extension ProfileExtension on Profile {
   }
 
   Future<Profile> update({required ValidateConfig validate}) async {
-    final response = await request.getFileResponseForUrl(url);
-    final disposition = response.headers.value('content-disposition');
-    final userinfo = response.headers.value('subscription-userinfo');
+    final response = await request.getFileResponseForUrl(
+      url,
+      direct: directUpdate,
+    );
+    final disposition = response.headers.firstValue('content-disposition');
+    final userinfo = response.headers.firstValue('subscription-userinfo');
     return copyWith(
       label: label.takeFirstValid([
         getFileNameForDisposition(disposition),
@@ -202,15 +207,18 @@ extension ProfileExtension on Profile {
     Uint8List bytes, {
     required ValidateConfig validate,
   }) async {
-    final path = await appPath.tempFilePath;
+    final path = await appPath.coreTempFilePath;
     final tempFile = File(path);
-    await tempFile.safeWriteAsBytes(bytes);
-    if (await validate(path, ageSecretKey) case final issue?) {
-      throw MessageException(issue);
+    try {
+      await tempFile.safeWriteAsBytes(bytes);
+      if (await validate(path, ageSecretKey) case final issue?) {
+        throw MessageException(issue);
+      }
+      final mFile = await file;
+      await tempFile.copy(mFile.path);
+    } finally {
+      await tempFile.safeDelete();
     }
-    final mFile = await file;
-    await tempFile.copy(mFile.path);
-    await tempFile.safeDelete();
     return copyWith(lastUpdateDate: DateTime.now());
   }
 }

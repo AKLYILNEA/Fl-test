@@ -1,4 +1,5 @@
 import 'package:fl_clash/core/api/dto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 sealed class StateWrite {
   const StateWrite();
@@ -27,6 +28,8 @@ final class GeneralWrite extends StateWrite {
   const GeneralWrite(this.change);
 }
 
+enum ApplyOutcome { applied, rejected, failed }
+
 /// Orders `stateChanged` against a `config.general` baseline and the app's
 /// own changes by `seq`, and answers what the app writes back.
 class CoreStateSync {
@@ -35,19 +38,22 @@ class CoreStateSync {
   final _held = <StateChangedEvent>[];
   final _ownSelects = <String, int>{};
   final _selecting = <String, int>{};
-  final _heldPicks = <String, ({int seq, String proxy})>{};
   int _ownPatch = -1;
   int _patchWanted = 0;
   int _patchDone = 0;
-  int _applying = 0;
+  bool _applying = false;
+  bool _rejected = false;
   int? _profileId;
 
   void Function()? onApplied;
 
-  void Function(List<StateWrite> writes)? onHeldPicks;
-
   /// Picks reported meanwhile may belong to the config being replaced.
-  bool get applying => _applying > 0;
+  bool get applying => _applying;
+
+  /// True while the Core runs an empty config (rejected or failed profile
+  /// build).
+  @visibleForTesting
+  bool get rejected => _rejected;
 
   /// The profile the Core last applied, which a pick it reports belongs to.
   int? get profileId => _profileId;
@@ -58,38 +64,49 @@ class CoreStateSync {
     _held.clear();
     _ownSelects.clear();
     _selecting.clear();
-    _heldPicks.clear();
     _ownPatch = -1;
     _patchDone = _patchWanted;
+    _rejected = false;
     _profileId = null;
   }
 
-  int resync() {
+  int? resync() {
+    if (_rejected) {
+      return null;
+    }
     _seen = null;
     _held.clear();
-    _heldPicks.clear();
     return ++_generation;
   }
 
   /// A pick the app has and the Core lacks is kept: it may name a node of a
   /// provider that has not loaded yet.
-  List<StateWrite> settle(int generation, GeneralStateDto state) {
+  List<StateWrite> settle(
+    int generation,
+    GeneralStateDto state, {
+    bool fellBack = false,
+  }) {
     if (generation != _generation) {
       return const [];
     }
     _seen = state.seq;
     final writes = <StateWrite>[];
-    if (!applying) {
-      for (final MapEntry(key: group, value: proxy)
-          in state.selections.entries) {
-        if (!_selecting.containsKey(group) &&
-            (_ownSelects[group] ?? -1) <= state.seq) {
-          writes.add(SelectionWrite(group, proxy));
+    if (state.fellBack || fellBack) {
+      _rejected = true;
+      _profileId = null;
+    } else {
+      if (!applying) {
+        for (final MapEntry(key: group, value: proxy)
+            in state.selections.entries) {
+          if (!_selecting.containsKey(group) &&
+              (_ownSelects[group] ?? -1) <= state.seq) {
+            writes.add(SelectionWrite(group, proxy));
+          }
         }
       }
-    }
-    if (_patchDone >= _patchWanted && _ownPatch <= state.seq) {
-      writes.add(GeneralWrite(state.general));
+      if (_patchDone >= _patchWanted && _ownPatch <= state.seq) {
+        writes.add(GeneralWrite(state.general));
+      }
     }
     final held = List.of(_held);
     _held.clear();
@@ -112,13 +129,6 @@ class CoreStateSync {
     if (event.origin == ChangeOrigin.host) {
       return const [];
     }
-    if (event.change case SelectedChange(
-      :final group,
-      :final proxy,
-    ) when _selecting.containsKey(group)) {
-      _heldPicks[group] = (seq: event.seq, proxy: proxy);
-      return const [];
-    }
     return switch (event.change) {
       SelectedChange(:final group, :final proxy)
           when _picks(group, event.seq) =>
@@ -135,9 +145,10 @@ class CoreStateSync {
   }
 
   bool _picks(String group, int seq) =>
-      !applying && (_ownSelects[group] ?? -1) < seq;
+      !applying &&
+      !_selecting.containsKey(group) &&
+      (_ownSelects[group] ?? -1) < seq;
 
-  /// Call after the app has put its own record of the pick back on failure.
   void selectEnded(String group, int? seq) {
     final count = (_selecting[group] ?? 1) - 1;
     if (count > 0) {
@@ -147,15 +158,6 @@ class CoreStateSync {
     }
     if (seq != null && seq > (_ownSelects[group] ?? -1)) {
       _ownSelects[group] = seq;
-    }
-    if (count > 0) {
-      return;
-    }
-    if (_heldPicks.remove(group) case (
-      seq: final heldSeq,
-      :final proxy,
-    ) when _picks(group, heldSeq)) {
-      onHeldPicks?.call([SelectionWrite(group, proxy)]);
     }
   }
 
@@ -174,14 +176,21 @@ class CoreStateSync {
     }
   }
 
-  void applyStarted() => _applying++;
+  void applyStarted() => _applying = true;
 
-  void applyEnded(int? appliedProfileId) {
-    if (appliedProfileId != null) {
-      _profileId = appliedProfileId;
+  void applyEnded(int? profileId, {required ApplyOutcome outcome}) {
+    switch (outcome) {
+      case ApplyOutcome.applied:
+        _rejected = false;
+        _profileId = profileId;
+      case ApplyOutcome.rejected:
+        _rejected = true;
+        _profileId = null;
+        _generation++;
+      case ApplyOutcome.failed:
+        break;
     }
-    if (_applying > 0 && --_applying == 0) {
-      onApplied?.call();
-    }
+    _applying = false;
+    onApplied?.call();
   }
 }

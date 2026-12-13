@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.gradle.process.ExecSpec
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.ByteArrayOutputStream
@@ -63,28 +64,51 @@ val cargoAbis =
         ?.map { cargoAbiByPlatform[it.trim()] ?: throw GradleException("No Core for Flutter target platform $it") }
         ?: cargoAbiByPlatform.values.toList()
 
+fun toolPath(
+    tool: String,
+    extraDirectories: List<String>,
+    missing: String,
+) = providers.provider {
+    val name = if (isWindows) "$tool.exe" else tool
+    val searchPath = System.getenv("PATH").orEmpty().split(File.pathSeparator) + extraDirectories
+    searchPath
+        .filter { it.isNotEmpty() }
+        .map { File(it, name) }
+        .firstOrNull { it.canExecute() }
+        ?.path
+        ?: throw GradleException(missing)
+}
+
+val home: String = System.getProperty("user.home")
+
 val cargoExecutablePath =
-    providers.provider {
-        val name = if (isWindows) "cargo.exe" else "cargo"
-        val home = System.getProperty("user.home")
-        val searchPath =
-            System.getenv("PATH").orEmpty().split(File.pathSeparator) +
-                listOf("$home/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin")
-        searchPath
-            .filter { it.isNotEmpty() }
-            .map { File(it, name) }
-            .firstOrNull { it.canExecute() }
-            ?.path
-            ?: throw GradleException("The Android Core is built with cargo, which needs Rust on PATH")
-    }
+    toolPath(
+        "cargo",
+        listOf("$home/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin"),
+        "The Android Core is built with cargo, which needs Rust on PATH",
+    )
+
+val goExecutablePath =
+    toolPath(
+        "go",
+        listOf("/opt/homebrew/bin", "/usr/local/go/bin", "/usr/local/bin"),
+        "The Tailscale library in the Android Core is built with Go, which needs Go on PATH",
+    )
+
+// An object, not a script function: a task class that calls a script function becomes an inner
+// class, which Gradle cannot instantiate.
+object Ndk {
+    fun bin(ndk: File): File =
+        ndk.resolve("toolchains/llvm/prebuilt").listFiles()?.firstOrNull { it.isDirectory }?.resolve("bin")
+            ?: throw GradleException("The NDK at $ndk has no prebuilt toolchain")
+}
 
 abstract class CargoBuild : DefaultTask() {
     @get:Inject
     abstract val execOperations: ExecOperations
 
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val sources: ConfigurableFileCollection
+    @get:Inject
+    abstract val fileSystemOperations: FileSystemOperations
 
     @get:Internal
     abstract val workspace: DirectoryProperty
@@ -96,25 +120,20 @@ abstract class CargoBuild : DefaultTask() {
     abstract val cargoExecutable: Property<String>
 
     @get:Internal
+    abstract val goExecutable: Property<String>
+
+    @get:Internal
     abstract val checkoutDirectory: DirectoryProperty
 
+    /** Each entry is a triple, its ABI directory and its NDK clang prefix. */
     @get:Input
-    abstract val triples: ListProperty<String>
-
-    @get:Input
-    abstract val abis: ListProperty<String>
-
-    @get:Input
-    abstract val clangPrefixes: ListProperty<String>
+    abstract val abis: ListProperty<List<String>>
 
     @get:Input
     abstract val androidApi: Property<Int>
 
     @get:Internal
     abstract val ndkDirectory: DirectoryProperty
-
-    @get:Input
-    abstract val ndkVersion: Property<String>
 
     @get:Input
     abstract val productName: Property<String>
@@ -126,25 +145,21 @@ abstract class CargoBuild : DefaultTask() {
     fun build() {
         applyConcordPatch()
         val ndk = ndkDirectory.get().asFile
-        val host =
-            ndk.resolve("toolchains/llvm/prebuilt").listFiles()?.firstOrNull { it.isDirectory }
-                ?: throw GradleException("The NDK at $ndk has no prebuilt toolchain")
-        val bin = host.resolve("bin")
+        val bin = Ndk.bin(ndk)
+        val host = bin.parentFile
         val api = androidApi.get()
-        val output = outputDirectory.get().asFile
-        output.deleteRecursively()
-        val prefixes = pathPrefixes()
+        val checkout = checkoutDirectory.get().asFile.absoluteFile.normalize()
+        val target = workspace.get().asFile.resolve(System.getenv("CARGO_TARGET_DIR")?.ifEmpty { null } ?: "target")
+        val prefixes = pathPrefixes(rustc("-vV"), target)
         val rustflags =
             System.getenv("CARGO_ENCODED_RUSTFLAGS")?.takeIf { it.isNotEmpty() }?.split('\u001f')
                 ?: System.getenv("RUSTFLAGS").orEmpty().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val fileMaps = prefixes.filterNot { (from, _) -> from.any(Char::isWhitespace) }.map { (from, to) -> "-ffile-prefix-map=$from=$to" }
-        triples.get().indices.forEach { index ->
-            val triple = triples.get()[index]
-            val abi = abis.get()[index]
+        val built = mutableListOf<Pair<String, List<File>>>()
+        abis.get().forEach { (triple, abi, clangPrefix) ->
             val underscored = triple.replace('-', '_')
-            val target = workspace.get().asFile.resolve(System.getenv("CARGO_TARGET_DIR")?.ifEmpty { null } ?: "target")
-            val release = target.resolve("$triple/release")
-            val clang = bin.resolve("${clangPrefixes.get()[index]}$api-clang").path
+            val dist = temporaryDir.resolve("dist/$abi")
+            val clang = bin.resolve("$clangPrefix$api-clang").path
             // boring-sys assembles its own Android CMake arguments, which recent CMake rejects at link time,
             // and it honours a toolchain file instead.
             val toolchain = temporaryDir.resolve("$abi.toolchain.cmake")
@@ -168,11 +183,24 @@ abstract class CargoBuild : DefaultTask() {
                 // bindgen runs the host's libclang, which does not know the NDK sysroot.
                 environment(
                     "BINDGEN_EXTRA_CLANG_ARGS_$underscored",
-                    "--sysroot=${host.resolve("sysroot").path} --target=${clangPrefixes.get()[index]}$api",
+                    "--sysroot=${host.resolve("sysroot").path} --target=$clangPrefix$api",
                 )
                 // The APK ships no libc++_shared.so for boring-sys to load.
                 environment("BORING_BSSL_RUST_CPPLIB", "c++_static")
                 environment("CONCORD_PRODUCT_NAME", productName.get())
+            }
+            execOperations.exec {
+                ndkEnvironment()
+                environment("GO", goExecutable.get())
+                workingDir(workspace)
+                commandLine(
+                    cargoExecutable.get(), "run", "--locked", "--target", "host-tuple", "-p", "xtask", "--",
+                    "dist", "--target", triple, "--out", dist.path, "--remap", "${checkout.path}=.",
+                )
+            }
+            execOperations.exec {
+                ndkEnvironment()
+                environment("CONCORD_LIB_DIR", dist.path)
                 environment(
                     "CARGO_ENCODED_RUSTFLAGS",
                     (rustflags + prefixes.map { (from, to) -> "--remap-path-prefix=$from=$to" }).joinToString("\u001f"),
@@ -180,22 +208,18 @@ abstract class CargoBuild : DefaultTask() {
                 listOf("CFLAGS", "CXXFLAGS").map { "${it}_$underscored" }.forEach { name ->
                     environment(name, (listOfNotNull(System.getenv(name)) + fileMaps + "-DNDEBUG").joinToString(" "))
                 }
-            }
-            execOperations.exec {
-                ndkEnvironment()
-                workingDir(workspace)
-                commandLine(cargoExecutable.get(), "build", "--release", "--locked", "--target", triple, "-p", "concord-android")
-            }
-            execOperations.exec {
-                ndkEnvironment()
                 workingDir(glue)
-                environment("CONCORD_LIB_DIR", release.path)
                 commandLine(cargoExecutable.get(), "build", "--release", "--locked", "--target", triple)
             }
-            listOf("libconcord.so", "libcore_jni.so").forEach { library ->
-                release.resolve(library).copyTo(output.resolve("$abi/$library"), overwrite = true)
-            }
+            val manifest = JsonSlurper().parse(dist.resolve("dist.json")) as Map<*, *>
+            val published = listOf("core", "tsnet").map { dist.resolve((manifest[it] as Map<*, *>)["file"] as String) }
+            built += abi to published + target.resolve("$triple/release/libcore_jni.so")
         }
+        // Only this run's ABIs, and only their named files, so nothing from an earlier selection stays;
+        // copyTo fails on a missing source where a copy spec would skip it.
+        val out = outputDirectory.get().asFile
+        fileSystemOperations.delete { delete(out) }
+        built.forEach { (abi, files) -> files.forEach { it.copyTo(out.resolve("$abi/${it.name}"), overwrite = true) } }
     }
 
     private fun applyConcordPatch() {
@@ -215,26 +239,26 @@ abstract class CargoBuild : DefaultTask() {
         }
     }
 
-    // Mirrors plugins/setup/setup_hooks/lib/src/path_remap.dart, which the desktop Core and Helper builds use.
-    private fun pathPrefixes(): List<Pair<String, String>> {
+    private fun rustc(vararg args: String): String {
         val cargo = File(cargoExecutable.get())
-        val rustcPath = cargo.resolveSibling(cargo.name.replace("cargo", "rustc")).path
-
-        fun rustc(vararg args: String): String {
-            val out = ByteArrayOutputStream()
-            execOperations.exec {
-                workingDir(workspace)
-                commandLine(rustcPath, *args)
-                standardOutput = out
-            }
-            return out.toString().trim()
+        val out = ByteArrayOutputStream()
+        execOperations.exec {
+            workingDir(workspace)
+            commandLine(cargo.resolveSibling(cargo.name.replace("cargo", "rustc")).path, *args)
+            standardOutput = out
         }
-        val commit = Regex("^commit-hash: (\\S+)$", RegexOption.MULTILINE).find(rustc("-vV"))?.groupValues?.get(1) ?: "unknown"
+        return out.toString().trim()
+    }
+
+    // Mirrors plugins/setup/setup_hooks/lib/src/path_remap.dart, which the Helper and rust_api builds use.
+    private fun pathPrefixes(verbose: String, target: File): List<Pair<String, String>> {
+        val commit = Regex("^commit-hash: (\\S+)$", RegexOption.MULTILINE).find(verbose)?.groupValues?.get(1) ?: "unknown"
         val home = System.getenv("HOME") ?: System.getenv("USERPROFILE")
         val cargoHome = System.getenv("CARGO_HOME") ?: home?.let { "$it/.cargo" }
         return listOfNotNull(
             home?.let { File(it) to "~" },
             checkoutDirectory.get().asFile to ".",
+            target to "/target",
             cargoHome?.let { File(it) to "/cargo" },
             File(rustc("--print", "sysroot")).resolve("lib/rustlib/src/rust") to "/rustc/$commit",
         ).flatMap { (directory, placeholder) ->
@@ -243,25 +267,22 @@ abstract class CargoBuild : DefaultTask() {
     }
 }
 
+val concordWorkspace =
+    buildConfig.map { config ->
+        rootProject.layout.projectDirectory.dir("..").asFile.resolve(config["concord_dir"] ?: "concord")
+    }
+
 val cargoCore =
     tasks.register<CargoBuild>("cargoCore") {
-        val concordWorkspace =
-            buildConfig.map { config ->
-                rootProject.layout.projectDirectory.dir("..").asFile.resolve(config["concord_dir"] ?: "concord")
-            }
-        sources.from(concordWorkspace.map { fileTree(it) { exclude("target/**") } })
-        sources.from(fileTree("jni") { exclude("target/**") })
-        sources.from(rootProject.layout.projectDirectory.file("../patches/concord-customizations.patch"))
+        outputs.upToDateWhen { false }
         workspace.set(layout.dir(concordWorkspace))
         glue.set(layout.projectDirectory.dir("jni"))
         checkoutDirectory.set(rootProject.layout.projectDirectory.dir(".."))
         cargoExecutable.set(cargoExecutablePath)
-        triples.set(cargoAbis.map { it.triple })
-        abis.set(cargoAbis.map { it.abi })
-        clangPrefixes.set(cargoAbis.map { it.clangPrefix })
+        goExecutable.set(goExecutablePath)
+        abis.set(cargoAbis.map { listOf(it.triple, it.abi, it.clangPrefix) })
         androidApi.set(libs.versions.minSdk.get().toInt())
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
-        ndkVersion.set(libs.versions.ndkVersion)
         productName.set(buildConfig.map { it["product_name"] ?: "FlClash" })
         outputDirectory.set(layout.buildDirectory.dir("cargo/jniLibs"))
     }

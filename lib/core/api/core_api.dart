@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -57,6 +58,28 @@ final class ControllerCorsArg {
   };
 }
 
+/// What a host-driven Core takes only from its host, never from a profile.
+final class HostSettings {
+  final String externalController;
+  final String secret;
+  final ControllerCorsArg externalControllerCors;
+  final String hostCredential;
+
+  const HostSettings({
+    required this.externalController,
+    required this.secret,
+    required this.externalControllerCors,
+    required this.hostCredential,
+  });
+
+  JsonMap toJson() => {
+    'externalController': externalController,
+    'secret': secret,
+    'externalControllerCors': externalControllerCors.toJson(),
+    'hostCredential': hostCredential,
+  };
+}
+
 /// A field left null keeps the value in force.
 final class ConfigPatch {
   final TunPatchArg? tun;
@@ -67,12 +90,9 @@ final class ConfigPatch {
   final LogLevel? logLevel;
   final bool? ipv6;
   final bool? tcpConcurrent;
-  final String? externalController;
-  final String? secret;
-  final ControllerCorsArg? externalControllerCors;
+  final HostSettings? host;
   final bool? unifiedDelay;
   final List<String>? authentication;
-  final String? hostCredential;
   final bool? geoAutoUpdate;
   final int? geoUpdateInterval;
   final Map<String, String>? geoxUrl;
@@ -87,12 +107,9 @@ final class ConfigPatch {
     this.logLevel,
     this.ipv6,
     this.tcpConcurrent,
-    this.externalController,
-    this.secret,
-    this.externalControllerCors,
+    this.host,
     this.unifiedDelay,
     this.authentication,
-    this.hostCredential,
     this.geoAutoUpdate,
     this.geoUpdateInterval,
     this.geoxUrl,
@@ -108,12 +125,9 @@ final class ConfigPatch {
     'logLevel': ?logLevel?.name,
     'ipv6': ?ipv6,
     'tcpConcurrent': ?tcpConcurrent,
-    'externalController': ?externalController,
-    'secret': ?secret,
-    'externalControllerCors': ?externalControllerCors?.toJson(),
+    ...?host?.toJson(),
     'unifiedDelay': ?unifiedDelay,
     'authentication': ?authentication,
-    'hostCredential': ?hostCredential,
     'geoAutoUpdate': ?geoAutoUpdate,
     'geoUpdateInterval': ?geoUpdateInterval,
     if (geoxUrl != null && geoxUrl!.isNotEmpty) 'geoxUrl': geoxUrl,
@@ -150,10 +164,21 @@ sealed class ProxyUpdate {
   const ProxyUpdate();
 }
 
-final class ProxiesReset extends ProxyUpdate {
+/// The whole listing, on subscribing and after a resync. One from the Core
+/// decodes when [groups] is first read, which is left to the proxy worker.
+abstract base class ProxiesReset extends ProxyUpdate {
+  const factory ProxiesReset(ProxyGroupsDto groups) = _DecodedProxiesReset;
+
+  const ProxiesReset.base();
+
+  ProxyGroupsDto get groups;
+}
+
+final class _DecodedProxiesReset extends ProxiesReset {
+  @override
   final ProxyGroupsDto groups;
 
-  const ProxiesReset(this.groups);
+  const _DecodedProxiesReset(this.groups) : super.base();
 }
 
 final class ProxiesChanged extends ProxyUpdate {
@@ -223,23 +248,41 @@ abstract interface class CoreApi {
 
   Stream<EngineStatus> watchEngineStatus();
 
+  /// The tailnet as it stands, with traffic counters, which change without a
+  /// [watchTailnet] event.
+  Future<MeshStatus> tailnetStatus();
+
+  Stream<MeshStatus> watchTailnet();
+
+  /// A peer's address or name, or empty for none.
+  Future<void> setExitNode(String exitNode);
+
+  Future<void> logoutTailnet();
+
+  /// Asks for a new login link, which arrives through [watchTailnet].
+  Future<void> loginTailnet();
+
+  Future<MeshPingResult> pingPeer(String addr, {required Duration timeout});
+
   Future<void> startEngine();
 
   Future<void> stopEngine();
 
   /// A null [profilePath] applies the config.yaml already in the home directory.
   /// A null [host] keeps the host settings in force; [hostSettingsOf] makes one.
+  /// With [generation], the apply is for that connection only.
   Future<List<WarningInfo>> applyConfig({
     String? profilePath,
     JsonMap? overlay,
     Map<String, String> selection = const {},
     required CoreOptionsArg options,
     JsonMap? host,
+    int? generation,
   });
 
   /// Answers the `seq` of the change it made, or of the last change when it
-  /// made none.
-  Future<int> patchConfig(ConfigPatch patch);
+  /// made none. With [generation], the patch is for that connection only.
+  Future<int> patchConfig(ConfigPatch patch, {int? generation});
 
   Future<GeneralStateDto> general();
 
@@ -265,21 +308,17 @@ abstract interface class CoreApi {
 
   Future<void> clearEffect(int profileId);
 
-  Future<ProxyGroupsDto> proxyGroups();
-
   Stream<ProxyUpdate> watchProxies();
 
   Future<SelectResult> selectProxy(String group, String proxy);
 
   Future<JsonMap?> proxyDefinition(String name);
 
-  Future<DelayResult> testDelay(String proxy, {String? url, int? timeout});
-
-  Stream<DelayRunEvent> runDelays(
-    List<String> proxies, {
+  Future<DelayResult> testDelay(
+    String proxy, {
     String? url,
     int? timeout,
-    int? concurrency,
+    Future<void>? abort,
   });
 
   Future<Map<int, String>> validateProxies(List<JsonMap> proxies);
@@ -304,13 +343,31 @@ abstract interface class CoreApi {
 
   Future<Object?> ruleList();
 
-  Future<RuleSetInfoDto> compileRuleSet(String name, {String? url});
+  Future<RuleSetInfoDto> inspectRuleSet(String name, {String? url});
 
   Future<void> updateGeo(String kind);
 
-  Stream<TrafficSample> watchTraffic({int? intervalMs, bool onlyProxy = false});
+  Stream<TrafficSample> watchTraffic({
+    int? intervalMs,
+    bool onlyProxy = false,
+    bool changesOnly = false,
+  });
 
   Future<void> resetTraffic();
+
+  /// The traffic counted and not yet acked, the empty batch when there is none.
+  /// A batch comes again until acked, and the first call starts the recording.
+  /// It asks the session that is ready as it is called, and fails when there is
+  /// none, rather than waiting for the next: what that session counts is for the
+  /// settings of its time.
+  Future<UsageBatch> takeUsage();
+
+  /// The session [takeUsage] would ask, null while none is ready.
+  int? get readySession;
+
+  Future<void> ackUsage(int id);
+
+  Future<void> stopUsage();
 
   Stream<ConnectionUpdate> watchConnections({
     int? maxBatchMs,
@@ -330,7 +387,9 @@ abstract interface class CoreApi {
 
   Stream<List<LogEntry>> watchLogs({LogLevel level = LogLevel.debug});
 
-  Stream<List<DnsEntry>> watchDns();
+  /// Each batch with how many queries the Core dropped before it, which a
+  /// paused or slow reader loses past the Core's queue.
+  Stream<({List<DnsEntry> entries, int dropped})> watchDns();
 
   Stream<RouteStampDto> watchRoute();
 
@@ -383,14 +442,25 @@ abstract interface class CoreApi {
 
   Future<Object?> mitmBody(int id, {required bool response});
 
-  Future<JsonMap> readMitmModule(
+  /// [read] runs where the answer is decoded, which for a large module is
+  /// another isolate, so it may only hold what an isolate can receive.
+  Future<T> readMitmModule<T>(
     String text, {
     Map<String, String> arguments = const {},
     Map<String, String> attachments = const {},
     String language = '',
+    required T Function(JsonMap answer) read,
   });
 
   Future<JsonMap> mitmModuleStatus();
 
   Future<void> fetchMitmModule({String? name});
+
+  Future<({Uint8List body, Map<String, List<String>> headers})>
+  downloadProfileDirect({
+    required String url,
+    Map<String, String> headers = const {},
+    bool skipCertVerify = false,
+    Duration? timeout,
+  });
 }

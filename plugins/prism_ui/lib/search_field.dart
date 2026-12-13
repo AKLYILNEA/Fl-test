@@ -34,6 +34,8 @@ class SearchField extends StatefulWidget {
   final String? hintText;
   final VoidCallback? onSubmitted;
   final Widget? trailing;
+  final bool autocorrect;
+  final bool enableIMEPersonalizedLearning;
 
   const SearchField({
     super.key,
@@ -47,6 +49,8 @@ class SearchField extends StatefulWidget {
     this.hintText,
     this.onSubmitted,
     this.trailing,
+    this.autocorrect = true,
+    this.enableIMEPersonalizedLearning = true,
   });
 
   @override
@@ -86,6 +90,8 @@ class _SearchFieldState extends State<SearchField> {
           controller: _controller,
           focusNode: widget.focusNode,
           autofocus: widget.autofocus,
+          autocorrect: widget.autocorrect,
+          enableIMEPersonalizedLearning: widget.enableIMEPersonalizedLearning,
           maxLines: 1,
           textAlignVertical: TextAlignVertical.center,
           textInputAction: TextInputAction.search,

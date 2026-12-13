@@ -89,9 +89,15 @@ class TextSelectionMenu extends StatefulWidget {
 }
 
 class _TextSelectionMenuState extends State<TextSelectionMenu> {
+  // Kept by owner, as SelectableRegion answers a pick with a new menu widget.
+  static final _reselected = Expando<bool>();
+
   PopupRoute<void>? _route;
-  final _selection = ValueNotifier<Rect>(Rect.zero);
-  final _items = ValueNotifier<List<PopupMenuItem>>(const []);
+
+  // Those of the edit menu now up. One closing keeps its own, so that it goes
+  // as it was.
+  ValueNotifier<Rect>? _selection;
+  ValueNotifier<List<PopupMenuItem>>? _items;
 
   @override
   void initState() {
@@ -129,10 +135,6 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
   @override
   void dispose() {
     _close();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _selection.dispose();
-      _items.dispose();
-    });
     super.dispose();
   }
 
@@ -155,6 +157,8 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
       return;
     }
     _route = null;
+    _selection = null;
+    _items = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (route.isCurrent) {
         route.navigator!.pop();
@@ -169,8 +173,22 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     if (items.isEmpty) {
       _close();
     } else {
-      _items.value = items;
+      _items?.value = items;
     }
+  }
+
+  // iOS puts the menu away after a pick that selects more, and brings up
+  // another for the new selection.
+  VoidCallback _reselecting(VoidCallback select) {
+    if (isDesktopPlatform) {
+      return select;
+    }
+    return () {
+      _reselected[widget.owner] = true;
+      _close();
+      select();
+      _scheduleOpen();
+    };
   }
 
   List<PopupMenuItem> _menuItems() {
@@ -202,11 +220,11 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
             ContextMenuButtonType.selectAll => item(
               Glyphs.selectAll,
               localizations.selectAll,
-              onPressed,
+              _reselecting(onPressed),
             ),
             ContextMenuButtonType.custom
                 when button.label == localizations.select =>
-              item(Glyphs.selectAll, button.label!, onPressed),
+              item(Glyphs.selectAll, button.label!, _reselecting(onPressed)),
             _ => null,
           },
     ];
@@ -217,6 +235,9 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     if (!owner.mounted) {
       return;
     }
+    // Taken even if no menu comes up, or it would hold back a later one.
+    final follows = _reselected[owner] ?? false;
+    _reselected[owner] = null;
     final items = _menuItems();
     final navigator = Navigator.maybeOf(owner);
     final navigatorBox = navigator?.context.findRenderObject();
@@ -225,34 +246,50 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     }
     final route = _route = isDesktopPlatform
         ? _popupRoute(navigatorBox, items)
-        : _editMenuRoute(navigatorBox, items);
+        : _editMenuRoute(navigatorBox, items, follows: follows);
     unawaited(navigator.push(route).whenComplete(() => _handlePopped(route)));
   }
 
   PopupRoute<void> _editMenuRoute(
     RenderBox navigatorBox,
-    List<PopupMenuItem> items,
-  ) {
-    _updateSelection();
-    _items.value = items;
-    return EditMenuRoute(
+    List<PopupMenuItem> items, {
+    required bool follows,
+  }) {
+    final selection = _selection = ValueNotifier(_anchorRect() ?? Rect.zero);
+    final shown = _items = ValueNotifier(items);
+    final route = EditMenuRoute(
       barrierLabel: UiLocalizations.of(widget.owner).close,
       elevated: ElevatedSurfaceTheme.isIn(widget.owner),
-      items: _items,
-      selection: _selection,
+      follows: follows,
+      items: shown,
+      selection: selection,
+    );
+    unawaited(
+      route.completed.whenComplete(() {
+        selection.dispose();
+        shown.dispose();
+      }),
+    );
+    return route;
+  }
+
+  Rect? _anchorRect() {
+    final box = Navigator.maybeOf(widget.owner)?.context.findRenderObject();
+    if (box is! RenderBox || !box.attached) {
+      return null;
+    }
+    final anchors = widget.anchors;
+    return Rect.fromPoints(
+      box.globalToLocal(anchors.primaryAnchor),
+      box.globalToLocal(anchors.secondaryAnchor ?? anchors.primaryAnchor),
     );
   }
 
   void _updateSelection() {
-    final box = Navigator.maybeOf(widget.owner)?.context.findRenderObject();
-    if (box is! RenderBox || !box.attached) {
-      return;
+    final rect = _anchorRect();
+    if (rect != null) {
+      _selection?.value = rect;
     }
-    final anchors = widget.anchors;
-    _selection.value = Rect.fromPoints(
-      box.globalToLocal(anchors.primaryAnchor),
-      box.globalToLocal(anchors.secondaryAnchor ?? anchors.primaryAnchor),
-    );
   }
 
   PopupRoute<void> _popupRoute(

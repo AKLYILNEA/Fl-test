@@ -18,6 +18,7 @@ import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/widget_registry.dart';
 import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/service_status.dart';
+import 'package:fl_clash/views/dashboard/widgets/service_status_sheet.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -505,8 +506,16 @@ void main() {
 
   const quality = IpQuality(
     ip: '203.0.113.7',
-    source: IpQualitySource.ipApiIs,
     type: IpType.residential,
+    reports: [
+      IpSourceReport(
+        source: IpQualitySource.ipApiIs,
+        vpn: false,
+        proxy: false,
+        tor: false,
+        abuser: false,
+      ),
+    ],
     organization: 'Example Broadband',
     asn: 64500,
   );

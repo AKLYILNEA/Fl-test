@@ -58,9 +58,9 @@ dialogs, and interaction behavior.
 - A page loads what it shows as it mounts, never once its route has settled; what waits out a transition is work
   that repeats, such as a live feed's refreshes (`RouteMotionHoldMixin`), and the rows past the viewport
   (`ArrivalCacheExtentMixin`). Page Arrival in `.agents/architecture.md` has the rule.
-- A page that waits on its data shows nothing until all of it is ready (`NullStatusSwitcher.isLoading`), and a load
-  that can run long adds its illustration or a page spinner as `loadingStatus`, never a skeleton screen; Page Arrival in
-  `.agents/architecture.md` has the rule.
+- A page that waits on its data slides in at once with a page spinner, or the illustration it passes as
+  `loadingStatus`, and shows its content once all of it is ready (`NullStatusSwitcher.isLoading`), never a skeleton
+  screen; Page Arrival in `.agents/architecture.md` has the rule.
 - App bar buttons reach `Scaffold` as data (`primaryAction`, `iconActions`, `menuItems`) so it can fold them into
   its overflow menu; App Bar Actions in `.agents/architecture.md` has the rule.
 - A row's secondary actions open from a context menu, never a trailing more button; a list whose rows have one
@@ -73,8 +73,9 @@ dialogs, and interaction behavior.
 - User-facing text goes through ARB; use `localization` when text changes are non-trivial.
 - An asynchronous control keeps four things apart: authoritative provider/domain state; display-only state such as a
   minimum progress duration; tap policy while work or a display hold is active; and failure/disposal cleanup, in
-  `finally` for animations and timers. `LiveStatusButton` and the proxies delay test action are the reference implementations,
-  described under User-Facing Core And Delay Feedback in `.agents/architecture.md`.
+  `finally` or dispose for animations and timers. `HeldCoreStatus` (`lib/providers/state/system.dart`) and the proxies
+  delay test action are the reference implementations, described under User-Facing Core And Delay Feedback in
+  `.agents/architecture.md`.
 
 ## Corner Radii
 
@@ -132,8 +133,7 @@ chip-sized `sm` and the near-pill `md` on a 40 tall row. Reach for this only onc
 ## Verification
 
 - A behavior change gets a focused widget test covering rendering states, taps, scrolling, and empty/error states,
-  including the exception path of any async action. Run `flutter analyze` and `flutter test test/widgets/` plus the
-  tests of the touched view.
+  including the exception path of any async action. The `test-scope` skill says which tests and checks to run.
 - The scans in `test/lint/` fail on the common UI mistakes and run as part of `flutter test`: an `IconButton`
   whose icon is an icon needs a `tooltip`; a field that constructs its own controller, notifier, or focus node is released in
   the same file; a public declaration nothing references is dead. `.agents/rules.md` explains each rule and its

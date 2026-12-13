@@ -12,6 +12,30 @@ import 'common/common.dart';
 import 'enum/enum.dart';
 import 'models/models.dart';
 
+typedef AppliedInputs = (SetupState, ConfigInputs, SetupParams);
+
+sealed class AppliedConfig {
+  const AppliedConfig();
+}
+
+final class AppliedUnknown extends AppliedConfig {
+  const AppliedUnknown();
+}
+
+/// The Core refused the config, or runs the empty one a failed build left.
+final class AppliedFallback extends AppliedConfig {
+  const AppliedFallback();
+}
+
+final class AppliedRunning extends AppliedConfig {
+  const AppliedRunning(this.md5, [this.built]);
+
+  final String md5;
+
+  /// Absent for a run taken over by its saved md5.
+  final ({ConfigCounts counts, AppliedInputs inputs})? built;
+}
+
 class GlobalState {
   static GlobalState? _instance;
   GlobalKey<NavigatorState> get navigatorKey => rootNavigatorKey;
@@ -29,12 +53,15 @@ class GlobalState {
     return isDebug || appEnv == 'dev';
   }
 
-  String? lastConfigMd5;
-  final configCountsNotifier = ValueNotifier<ConfigCounts?>(null);
-  ConfigCounts? get lastConfigCounts => configCountsNotifier.value;
-  set lastConfigCounts(ConfigCounts? value) {
-    configCountsNotifier.value = value;
+  AppliedConfig _appliedConfig = const AppliedUnknown();
+  AppliedConfig get appliedConfig => _appliedConfig;
+  set appliedConfig(AppliedConfig value) {
+    _appliedConfig = value;
+    configCountsNotifier.value = lastConfigCounts;
   }
+
+  final configCountsNotifier = ValueNotifier<ConfigCounts?>(null);
+  ConfigCounts? _fallbackConfigCounts;
   bool isAttach = false;
 
   GlobalState._internal();
@@ -42,6 +69,22 @@ class GlobalState {
   factory GlobalState() {
     _instance ??= GlobalState._internal();
     return _instance!;
+  }
+
+  String? get lastConfigMd5 => switch (_appliedConfig) {
+    AppliedRunning(:final md5) => md5,
+    _ => null,
+  };
+
+  ConfigCounts? get lastConfigCounts => switch (_appliedConfig) {
+    AppliedRunning(:final built) => built?.counts ?? _fallbackConfigCounts,
+    AppliedFallback() => configCountsOf(const {}),
+    AppliedUnknown() => _fallbackConfigCounts,
+  };
+
+  set lastConfigCounts(ConfigCounts? value) {
+    _fallbackConfigCounts = value;
+    configCountsNotifier.value = lastConfigCounts;
   }
 
   String get ua => container

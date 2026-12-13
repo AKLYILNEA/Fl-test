@@ -1,8 +1,6 @@
 import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
@@ -16,6 +14,7 @@ import 'package:riverpod/riverpod.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/core_mocks.dart';
+import '../helpers/database.dart';
 import '../helpers/preferences.dart';
 
 class _RecordingSystemAction extends SystemAction {
@@ -24,6 +23,16 @@ class _RecordingSystemAction extends SystemAction {
   @override
   Future<void> handleExit([bool needSave = true]) async {
     exits.add(needSave);
+  }
+}
+
+class _RecordingUsageAction extends UsageAction {
+  static final events = <String>[];
+
+  @override
+  Future<void> close() {
+    events.add('close');
+    return super.close();
   }
 }
 
@@ -41,7 +50,6 @@ void main() {
 
   late Directory home;
   late CoreMocks mocks;
-  late db.Database testDatabase;
 
   setUpAll(() async {
     registerFallbackValue(0);
@@ -58,17 +66,13 @@ void main() {
     await preferences.setVersion(7);
     mocks = coreMocks();
     when(() => mocks.api.clearEffect(any())).thenAnswer((_) async {});
-    testDatabase = db.Database(NativeDatabase.memory());
-    db.database = testDatabase;
+    useTestDatabase();
     _RecordingSystemAction.exits.clear();
+    _RecordingUsageAction.events.clear();
     debouncer.cancel(FunctionTag.savePreferences);
 
     final profilesDir = Directory(await appPath.profilesPath);
     if (profilesDir.existsSync()) profilesDir.deleteSync(recursive: true);
-  });
-
-  tearDown(() async {
-    await testDatabase.close();
   });
 
   ProviderContainer buildContainer({List<Profile> profiles = const []}) {
@@ -76,6 +80,7 @@ void main() {
       overrides: [
         coreHandlerProvider.overrideWithValue(mocks.controller),
         systemActionProvider.overrideWith(_RecordingSystemAction.new),
+        usageActionProvider.overrideWith(_RecordingUsageAction.new),
         profilesProvider.overrideWith(() => _TestProfiles(profiles)),
       ],
     );
@@ -143,6 +148,14 @@ void main() {
       await container.read(storeActionProvider.notifier).handleClear();
 
       expect(await preferences.getVersion(), 0);
+    });
+
+    test('stops the traffic statistics collection before clearing', () async {
+      final container = buildContainer();
+
+      await container.read(storeActionProvider.notifier).handleClear();
+
+      expect(_RecordingUsageAction.events, ['close']);
     });
 
     test('removes the profiles directory', () async {

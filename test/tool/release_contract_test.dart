@@ -33,7 +33,6 @@ Future<void> _writeRelease(String directory) async {
       arch: os == ReleaseOs.android
           ? ReleaseArch.universal
           : ReleaseArch.values.byName(row['arch'] as String),
-      line: ReleaseLine.dev,
       version: _version,
       channel: 'stable',
       commit: 'c' * 40,
@@ -117,6 +116,8 @@ void main() {
         'FlClash-0.9.5-android-amd64.apk',
         'FlClash-0.9.5-windows-amd64-setup.exe',
         'FlClash-0.9.5-windows-arm64-setup.exe',
+        'FlClash-0.9.5-macos-arm64.dmg',
+        'FlClash-0.9.5-macos-amd64.dmg',
       ]),
     );
   });

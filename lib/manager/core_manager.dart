@@ -5,6 +5,7 @@ import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/traffic_stats/store.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -19,22 +20,13 @@ import 'package:prism_ui/banner.dart';
 class CoreManager extends ConsumerStatefulWidget {
   final Widget child;
 
-  /// Whether the connection feed stops being read while the app is out of
-  /// sight. The platform decides when this is null.
-  final bool? pausesInBackground;
-
-  const CoreManager({
-    super.key,
-    required this.child,
-    @visibleForTesting this.pausesInBackground,
-  });
+  const CoreManager({super.key, required this.child});
 
   @override
   ConsumerState<CoreManager> createState() => _CoreContainerState();
 }
 
-class _CoreContainerState extends ConsumerState<CoreManager>
-    with WidgetsBindingObserver {
+class _CoreContainerState extends ConsumerState<CoreManager> {
   CoreController get _core => ref.read(coreHandlerProvider);
 
   late final CounterDemand _demand = ref.read(connectionBookProvider).demand;
@@ -42,13 +34,17 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   final _feeds = <String, StreamSubscription<Object?>>{};
   StreamSubscription<String>? _crashes;
   bool _away = false;
+  var _shownSince = 0;
+  bool _usageOn = false;
+  Timer? _usageTimer;
 
-  bool get _pausesInBackground => widget.pausesInBackground ?? system.isAndroid;
+  static const _usageInterval = Duration(minutes: 1);
+
+  static const _pausedAway = ['connections', 'counters', 'dns', 'logs'];
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _demand.addListener(_syncConnectionCounters);
     _crashes = _core.crashes.listen(_onCrash);
     ref.read(updatingActionProvider.notifier);
@@ -105,16 +101,37 @@ class _CoreContainerState extends ConsumerState<CoreManager>
         _syncLogFeed();
       }
     });
+    ref.listenManual(appVisibleProvider, (_, visible) {
+      _setAway(!visible);
+      if (visible && _usageOn) {
+        _collectUsage();
+      }
+      _syncUsage();
+    }, fireImmediately: true);
+    ref.listenManual(
+      appSettingProvider.select((state) => state.trafficStatistics),
+      (_, enabled) {
+        _syncUsage();
+        if (!enabled) {
+          unawaited(ref.read(usageActionProvider.notifier).end());
+        }
+      },
+    );
     ref.listenManual(coreStatusProvider, (prev, next) {
       if (next == CoreStatus.connected && prev != CoreStatus.connected) {
         _openFeeds();
+        if (!ref.read(appSettingProvider).trafficStatistics) {
+          unawaited(ref.read(usageActionProvider.notifier).stop());
+        }
         unawaited(_syncTrafficStats());
       } else if (next != CoreStatus.connected) {
         _closeFeeds();
+        ref.read(proxiesActionProvider.notifier).closeGroupsFeed();
       }
       if (prev == CoreStatus.connected && next != CoreStatus.connected) {
         ref.read(requestsProvider.notifier).closeAll();
       }
+      _syncUsage();
     }, fireImmediately: true);
     ref.listenManual(trafficStatsStoreProvider, (prev, next) {
       if (next.hasValue && prev?.value != next.value) {
@@ -167,6 +184,31 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     }
   }
 
+  /// The Android service takes by its own clock, so the app runs no timer
+  /// there.
+  void _syncUsage() {
+    final android = service != null;
+    final on =
+        ref.read(coreStatusProvider) == CoreStatus.connected &&
+        ref.read(appSettingProvider).trafficStatistics &&
+        (!android || ref.read(appVisibleProvider));
+    if (on == _usageOn) {
+      return;
+    }
+    _usageOn = on;
+    _usageTimer?.cancel();
+    _usageTimer = on && !android
+        ? Timer.periodic(_usageInterval, (_) => _collectUsage())
+        : null;
+    if (on) {
+      _collectUsage();
+    }
+  }
+
+  void _collectUsage() {
+    unawaited(ref.read(usageActionProvider.notifier).collect());
+  }
+
   void _feed<T>(String name, Stream<T> stream, void Function(T value) onData) {
     unawaited(_feeds.remove(name)?.cancel());
     _feeds[name] = stream.listen(
@@ -180,6 +222,9 @@ class _CoreContainerState extends ConsumerState<CoreManager>
         logLevel: coreFailureLogLevel(error),
       ),
     );
+    if (_away && _pausedAway.contains(name)) {
+      _feeds[name]!.pause();
+    }
   }
 
   void _openFeeds() {
@@ -188,27 +233,24 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     ref.read(connectionBookProvider).clear();
     ref.read(requestsProvider.notifier).startOver();
     ref.read(dnsQueriesProvider.notifier).startOver();
-    _feed('dns', api.watchDns(), (entries) {
+    _feed('dns', api.watchDns(), (batch) {
       ref
           .read(dnsQueriesProvider.notifier)
-          .addQueries(entries.map(dnsQueryOf).toList());
+          .addQueries(batch.entries.map(dnsQueryOf).toList());
       ref
           .read(dnsQueryCountProvider.notifier)
-          .update((count) => count + entries.length);
+          .update((count) => count + batch.entries.length + batch.dropped);
     });
     _sync
       ..reset()
-      ..onApplied = _resyncState
-      ..onHeldPicks = _writeState;
+      ..onApplied = _resyncState;
     _feed('events', api.watchEvents(delays: true, state: true), (events) {
       events.forEach(_onEvent);
     });
     unawaited(_resyncState());
     _feed('engine', api.watchEngineStatus(), _onEngineStatus);
     _openConnections();
-    _feed('proxies', api.watchProxies(), (_) {
-      ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
-    });
+    ref.read(proxiesActionProvider.notifier).openGroupsFeed();
     _syncLogFeed();
   }
 
@@ -219,9 +261,6 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       _core.api.watchConnections(maxBatchMs: 250, counters: false),
       _onConnections,
     );
-    if (_away) {
-      _feeds['connections']?.pause();
-    }
     _syncConnectionCounters();
   }
 
@@ -239,22 +278,17 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       _core.api.watchConnections(maxBatchMs: 250, counters: true),
       _onCounters,
     );
-    if (_away) {
-      _feeds['counters']?.pause();
-    }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final away =
-        _pausesInBackground &&
-        (state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden);
+  void _setAway(bool away) {
     if (away == _away) {
       return;
     }
     _away = away;
-    for (final name in const ['connections', 'counters']) {
+    if (!away) {
+      _shownSince = DateTime.now().millisecondsSinceEpoch;
+    }
+    for (final name in _pausedAway) {
       if (away) {
         _feeds[name]?.pause();
       } else {
@@ -276,7 +310,9 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     }
     if (ref.read(appSettingProvider).openLogs) {
       _feed('logs', _core.api.watchLogs(), (entries) {
-        entries.map(logOf).forEach(_onLog);
+        for (final entry in entries) {
+          _onLog(logOf(entry), announce: entry.time >= _shownSince);
+        }
       });
     } else {
       unawaited(_feeds.remove('logs')?.cancel());
@@ -285,10 +321,11 @@ class _CoreContainerState extends ConsumerState<CoreManager>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _demand.removeListener(_syncConnectionCounters);
     unawaited(_crashes?.cancel());
     _closeFeeds();
+    _usageTimer?.cancel();
+    debouncer.cancel(FunctionTag.configWarnings);
     super.dispose();
   }
 
@@ -305,8 +342,24 @@ class _CoreContainerState extends ConsumerState<CoreManager>
         ref
             .read(geoResourceActionProvider.notifier)
             .handleCoreUpdate(name, phase, error);
+      case ResourceUpdateEvent(
+        kind: ResourceKind.mitmModule,
+        :final name,
+        phase: ResourcePhase.updated,
+      ):
+        ref.invalidate(mitmModuleStatusProvider);
+        if (int.tryParse(name) case final id?) {
+          ref.invalidate(mitmModuleContentProvider(id));
+        }
       case ResourceUpdateEvent(kind: ResourceKind.mitmModule):
         ref.invalidate(mitmModuleStatusProvider);
+      case ResourceUpdateEvent(
+        kind: ResourceKind.proxyProvider,
+        :final name,
+        phase: ResourcePhase.updated,
+      ):
+        _reloadConfigWarnings();
+        unawaited(_onLoaded(name));
       case ResourceUpdateEvent(
         :final name,
         phase: ResourcePhase.updated || ResourcePhase.unchanged,
@@ -330,8 +383,17 @@ class _CoreContainerState extends ConsumerState<CoreManager>
 
   Future<void> _onResynced() async {
     ref.read(geoResourceActionProvider.notifier).forgetUpdates();
-    ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
+    _reloadConfigWarnings();
     await ref.read(providersProvider.notifier).syncProviders();
+  }
+
+  // Providers load one by one after an apply, and the Core answers with the
+  // whole list.
+  void _reloadConfigWarnings() {
+    debouncer.call(
+      FunctionTag.configWarnings,
+      ref.read(setupActionProvider.notifier).loadConfigWarnings,
+    );
   }
 
   CoreStateSync get _sync => ref.read(coreStateSyncProvider);
@@ -341,10 +403,19 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       return;
     }
     final generation = _sync.resync();
+    if (generation == null) {
+      return;
+    }
+    final mark = await preferences.getAppliedConfigMark();
+    if (!mounted) {
+      return;
+    }
     try {
       final state = await _core.api.general();
       if (mounted) {
-        _writeState(_sync.settle(generation, state));
+        _writeState(
+          _sync.settle(generation, state, fellBack: mark.isEmptyFallback),
+        );
       }
     } catch (error) {
       if (error is CoreMethodException && error.code == 'conflict') {
@@ -407,9 +478,9 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     ref.read(providersProvider.notifier).setProvider(provider);
   }
 
-  void _onLog(Log log) {
+  void _onLog(Log log, {required bool announce}) {
     ref.read(logsProvider.notifier).add(log);
-    if (log.logLevel == LogLevel.error) {
+    if (announce && log.logLevel == LogLevel.error) {
       throttler.call(
         FunctionTag.coreErrorNotifier,
         () => dialogs.showBanner(log.payload, level: BannerLevel.error),
@@ -424,18 +495,16 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     final tunFault = status.faults
         .where((fault) => fault.service == FaultService.tun)
         .firstOrNull;
-    final tunDisabled = ref.read(tunDisabledThisRunProvider.notifier);
     if (tunFault == null ||
         system.isAndroid ||
-        tunDisabled.value ||
         !ref.read(patchClashConfigProvider).tun.enable) {
       return;
     }
-    tunDisabled.value = true;
-    dialogs.showBanner(
-      '${currentAppLocalizations.tunStartFailed}\n${tunFault.reasonLabel}',
-      level: BannerLevel.error,
-    );
+    ref
+        .read(setupActionProvider.notifier)
+        .disableTunThisRun(
+          '${currentAppLocalizations.tunStartFailed}\n${tunFault.reasonLabel}',
+        );
   }
 
   void _onDialerLoop(String proxyName) {

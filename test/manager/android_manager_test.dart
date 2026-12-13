@@ -6,6 +6,7 @@ import 'package:fl_clash/manager/android_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
@@ -21,7 +22,8 @@ import '../helpers/test_profiles.dart';
 
 class _RecordingSetupAction extends SetupAction {
   static final requests = <bool>[];
-  static var nativeStops = 0;
+  static final adopts = <int>[];
+  static var adopting = true;
 
   @override
   Future<bool> setRunning(bool running, {bool initialize = false}) async {
@@ -30,10 +32,30 @@ class _RecordingSetupAction extends SetupAction {
   }
 
   @override
-  void applyAndroidServiceStopped() {
-    nativeStops++;
-    super.applyAndroidServiceStopped();
+  Future<bool> adoptServiceStop(int revision) async {
+    adopts.add(revision);
+    return adopting;
   }
+}
+
+class _KeepingService implements Service {
+  var lists = 0;
+  var collects = 0;
+
+  @override
+  Future<List<String>> listUsage() async {
+    lists++;
+    return const [];
+  }
+
+  @override
+  Future<void> collectUsage() async => collects++;
+
+  @override
+  void removeListener(ServiceListener listener) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -46,7 +68,8 @@ void main() {
     await mockPreferences();
     store = await SharedPreferences.getInstance();
     _RecordingSetupAction.requests.clear();
-    _RecordingSetupAction.nativeStops = 0;
+    _RecordingSetupAction.adopts.clear();
+    _RecordingSetupAction.adopting = true;
     container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
@@ -85,18 +108,41 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('a stop the service reports turns the running state off', (
+  testWidgets('a batch the service kept is stored while the app is on screen, '
+      'without another take', (tester) async {
+    await pumpAndroidManager(tester);
+    final listener =
+        tester.state(find.byType(AndroidManager)) as ServiceListener;
+    final service = _KeepingService();
+    debugService = service;
+    addTearDown(() => debugService = null);
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+    listener.onUsageKept();
+    await tester.pump();
+    expect(service.lists, 1);
+
+    container.read(appVisibleProvider.notifier).shown = false;
+    listener.onUsageKept();
+    await tester.pump();
+    expect(service.lists, 1);
+    expect(service.collects, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a stop the service reports is adopted without a command', (
     tester,
   ) async {
     await pumpAndroidManager(tester);
     final listener =
         tester.state(find.byType(AndroidManager)) as ServiceListener;
 
-    listener.onServiceStopped();
+    listener.onServiceStopped(7);
     await tester.pump();
 
+    expect(_RecordingSetupAction.adopts, [7]);
     expect(_RecordingSetupAction.requests, isEmpty);
-    expect(_RecordingSetupAction.nativeStops, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -109,15 +155,36 @@ void main() {
     final listener =
         tester.state(find.byType(AndroidManager)) as ServiceListener;
 
-    listener.onServiceStopped(ServiceStartFailure.vpnPermission);
+    listener.onServiceStopped(7, ServiceStartFailure.vpnPermission);
     await tester.pump();
     await tester.pump();
 
-    expect(_RecordingSetupAction.requests, isEmpty);
-    expect(_RecordingSetupAction.nativeStops, 1);
+    expect(_RecordingSetupAction.adopts, [7]);
     expect(
       find.text(currentAppLocalizations.vpnPermissionNotGranted),
       findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a failure for a start Flutter has since replaced stays quiet', (
+    tester,
+  ) async {
+    loadAppLocalizations(const Locale('en'));
+    _RecordingSetupAction.adopting = false;
+    await pumpAndroidManager(tester);
+    final listener =
+        tester.state(find.byType(AndroidManager)) as ServiceListener;
+
+    listener.onServiceStopped(7, ServiceStartFailure.vpnPermission);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      find.text(currentAppLocalizations.vpnPermissionNotGranted),
+      findsNothing,
     );
 
     await tester.pumpWidget(const SizedBox.shrink());

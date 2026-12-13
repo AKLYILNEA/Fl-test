@@ -160,6 +160,14 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.detail),
   ]);
 
+  static const computer = Glyph([
+    GlyphBox(3, 4, 21, 16.5, 2.5),
+    GlyphPolyline([
+      GlyphVertex(8.5, 20),
+      GlyphVertex(15.5, 20),
+    ], role: GlyphRole.line),
+  ]);
+
   static const connections = Glyph([
     GlyphCircle(12, 5.2, 2.4),
     GlyphCircle(5.2, 17.6, 2.4),
@@ -377,6 +385,24 @@ abstract final class AppGlyphs {
       GlyphVertex(13.7, 10.5),
       GlyphVertex(9.9, 6.7, 0.4),
       GlyphVertex(13.7, 2.9),
+    ], role: GlyphRole.line),
+  ]);
+
+  static const autoCheckUpdate = Glyph([
+    GlyphArc(12, 12, 8.2, 0, math.pi * 1.75, role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(17.8, 6.2),
+      GlyphVertex(20.2, 8.4),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(20.2, 3.8),
+      GlyphVertex(20.2, 8.4, 0.4),
+      GlyphVertex(15.6, 8.4),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(12, 8),
+      GlyphVertex(12, 12, 0.6),
+      GlyphVertex(14.6, 13.6),
     ], role: GlyphRole.line),
   ]);
 
@@ -1103,12 +1129,13 @@ abstract final class AppGlyphs {
 
   static const bolt = Glyph([
     GlyphPolyline([
-      GlyphVertex(14.5, 2.8, 1),
-      GlyphVertex(5, 13.7, 1),
-      GlyphVertex(11.2, 13.7, 0.6),
-      GlyphVertex(9.5, 21.2, 1),
-      GlyphVertex(19, 10.3, 1),
-      GlyphVertex(12.8, 10.3, 0.6),
+      GlyphVertex(8.4, 2.8, 2),
+      GlyphVertex(16.8, 2.8, 2),
+      GlyphVertex(13.8, 9.4, 1.2),
+      GlyphVertex(19.2, 9.4, 2.2),
+      GlyphVertex(9.4, 21.2, 4.2),
+      GlyphVertex(11, 13.6, 1.2),
+      GlyphVertex(5.2, 13.6, 2.2),
     ], closed: true),
   ]);
 
@@ -1726,6 +1753,17 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.line),
   ]);
 
+  static const updateChannel = Glyph([
+    GlyphCircle(7, 5.6, 2.2),
+    GlyphCircle(7, 18.4, 2.2),
+    GlyphCircle(17, 7.4, 2.2),
+    GlyphPolyline([
+      GlyphVertex(7, 7.8),
+      GlyphVertex(7, 16.2),
+    ], role: GlyphRole.line),
+    GlyphPath('M17 9.6C17 13.4 7 12 7 16.2', role: GlyphRole.line),
+  ]);
+
   static const speed = Glyph([
     GlyphPath(
       'M6.759 19.057 Q5.259 19.057 4.396 17.83 A8.8 8.8 0 1 1 19.604 17.83 '
@@ -1869,6 +1907,21 @@ abstract final class AppGlyphs {
     GlyphPath('M3.32 9.56 A13.5 13.5 0 0 1 20.68 9.56', role: GlyphRole.line),
     GlyphPath('M6.54 13.39 A8.5 8.5 0 0 1 17.46 13.39', role: GlyphRole.line),
     GlyphCircle(12, 18.6, 1.7, role: GlyphRole.line, solid: true),
+  ]);
+
+  static const power = Glyph([
+    GlyphArc(
+      12,
+      12.8,
+      7.7,
+      -math.pi * 0.3,
+      math.pi * 1.6,
+      role: GlyphRole.line,
+    ),
+    GlyphPolyline([
+      GlyphVertex(12, 3.5),
+      GlyphVertex(12, 11.5),
+    ], role: GlyphRole.line),
   ]);
 
   static const wifiOff = Glyph([

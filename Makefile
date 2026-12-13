@@ -4,19 +4,19 @@ SHELL := /bin/bash
 ##> TEST=paths     test: files or directories to run instead of all of test/
 ##> ARGS=...       test: flutter test arguments; package, run: extra tool arguments
 ##> FILES=paths    comment-density: files to measure instead of the uncommitted changes
-##> ARCH=a,b       package: arm64, armv7, amd64 or universal; another desktop arch only with DRY=1
+##> ARCH=a,b       package: arm64, armv7, amd64 or universal; on Linux and Windows another arch needs DRY=1
 ##> FORM=a,b       package: exe, zip, dmg, deb, rpm, appimage or apk
 ##> DRY=1          package: print artifact names and steps, build nothing
 ##> APP_ENV=name   package: dev, pre (default) or stable
 ##> TAG=vX.Y.Z     package: release tag to name the build after
 ##> DEVICE=id      run: flutter device to run on
-##> KIND=name      release-plan: pre, rs (default) or stable
+##> KIND=name      release-plan: pre (default) or stable
 
 CARGO := env -u all_proxy -u ALL_PROXY CARGO_INCREMENTAL=0 cargo
 CORE_MAX_BYTES ?= 30000000
 # concord/.agents/commands.md lists the same crates: the members that declare default features.
 CORE_FEATURE_CRATES := concord-common concord-engine concord-mitm
-KIND ?= rs
+KIND ?= pre
 
 PACKAGE := dart tool/package.dart
 PACKAGE_FLAGS = $(if $(ARCH),--arch $(ARCH)) $(if $(FORM),--targets $(FORM)) \
@@ -25,7 +25,7 @@ COMMENT_FILES = $(or $(FILES),$(shell git diff HEAD --name-only --diff-filter=d;
 
 .PHONY: help setup submodules pub-get doctor hooks worktrees \
 	gen gen-watch l10n icons status-icons frb site \
-	fmt fmt-check analyze test coverage lint strip-check hooks-test comment-density plugins-check setup-hooks-test \
+	fmt fmt-check analyze test coverage lint hooks-test comment-density plugins-check setup-hooks-test \
 	rust-check changelog-verify check \
 	core-customizations core-build core-fmt core-check core-test core-sent-config core-gate core-schema \
 	package package-android package-windows package-macos package-linux package-dry manifest \
@@ -101,9 +101,6 @@ coverage: ## Run every test with coverage and hold it to CI's 75% floor
 lint: ## Run the repository lint suite in test/lint
 	flutter test test/lint
 
-strip-check: ## Strip the rsFeature checks in a scratch copy and analyze what the rs line builds on
-	bash tool/strip_check.sh
-
 hooks-test: ## Test the git hook scripts in tool/hooks
 	bash tool/hooks/test.sh
 
@@ -118,12 +115,13 @@ plugins-check: ## Analyze and test every plugin package, as CI does
 setup-hooks-test: ## Test the setup_hooks package with dart test
 	cd plugins/setup/setup_hooks && dart test
 
-rust-check: ## Format check and test the Helper and rust_api crates, as CI does
+rust-check: ## Format check and test the Helper, rust_api and Android JNI glue crates, as CI does
 	$(CARGO) fmt --manifest-path services/helper/Cargo.toml -- --check
 	$(CARGO) fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
 	$(CARGO) fmt --manifest-path android/core/jni/Cargo.toml -- --check
 	$(CARGO) test --manifest-path services/helper/Cargo.toml
 	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
+	$(CARGO) test --manifest-path android/core/jni/Cargo.toml --lib
 
 changelog-verify: ## Check changelog.json and CHANGELOG.md against the commits
 	dart run tool/changelog.dart verify
@@ -198,7 +196,7 @@ run: ## Run a safe mode debug build, the only kind allowed on a shared host; DEV
 
 ##@ Release
 
-release-plan: ## Print the next release tag and its notes without changing anything; KIND=pre|rs|stable
+release-plan: ## Print the next release tag and its notes without changing anything; KIND=pre|stable
 	bash tool/release.sh $(KIND) --dry-run
 
 ##@ Clean

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/core/api/frame_channel.dart';
 
-class FakeFrameChannel implements FrameChannel {
+class FakeFrameChannel implements TargetedFrameChannel {
   final _frames = StreamController<Uint8List>.broadcast(sync: true);
   final _events = StreamController<ChannelEvent>.broadcast(sync: true);
   final List<Map<String, Object?>> sent = [];
@@ -29,6 +29,12 @@ class FakeFrameChannel implements FrameChannel {
     _events.add(ChannelConnected(generation));
     _waiting?.complete(generation);
     _waiting = null;
+  }
+
+  /// Takes the next connection without its events, as a transport does
+  /// before they are delivered.
+  void replaceSilently() {
+    _generation = ++_next;
   }
 
   void disconnect({Object? error}) {
@@ -62,6 +68,15 @@ class FakeFrameChannel implements FrameChannel {
     if (listener != null) {
       scheduleMicrotask(() => listener(message));
     }
+  }
+
+  @override
+  bool sendTo(List<int> frame, int generation) {
+    if (generation != _generation) {
+      return false;
+    }
+    send(frame);
+    return true;
   }
 
   @override

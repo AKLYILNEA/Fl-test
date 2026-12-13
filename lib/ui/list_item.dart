@@ -28,18 +28,22 @@ final class _CheckboxAction extends _ListItemAction {
 }
 
 final class _OpenAction extends _ListItemAction {
-  final Widget widget;
+  final Widget? widget;
+  final WidgetBuilder? builder;
   final ValueChanged<dynamic>? onChanged;
 
   final bool forceFull;
   final bool enabled;
 
   const _OpenAction({
-    required this.widget,
+    this.widget,
+    this.builder,
     this.onChanged,
     required this.forceFull,
     required this.enabled,
-  });
+  }) : assert((widget == null) != (builder == null));
+
+  Widget buildPage(BuildContext context) => widget ?? builder!(context);
 }
 
 final class _OptionsAction<T> extends _ListItemAction {
@@ -62,6 +66,7 @@ final class _InputAction extends _ListItemAction {
   final String title;
   final String value;
   final String? suffixText;
+  final String? hintText;
   final ValueChanged<String?> onChanged;
   final FormFieldValidator<String>? validator;
   final int? maxLength;
@@ -72,6 +77,7 @@ final class _InputAction extends _ListItemAction {
     required this.title,
     required this.value,
     this.suffixText,
+    this.hintText,
     required this.onChanged,
     this.resetValue,
     this.validator,
@@ -114,7 +120,8 @@ class ListItem<T> extends StatelessWidget {
     this.leading,
     this.padding,
     this.trailing,
-    required Widget widget,
+    Widget? widget,
+    WidgetBuilder? builder,
     ValueChanged<dynamic>? onChanged,
     bool forceFull = true,
     bool enabled = true,
@@ -122,8 +129,10 @@ class ListItem<T> extends StatelessWidget {
     this.minTileHeight,
     this.minVerticalPadding,
     this.alignment = ListRowAlignment.center,
-  }) : _action = _OpenAction(
+  }) : assert((widget == null) != (builder == null)),
+       _action = _OpenAction(
          widget: widget,
+         builder: builder,
          onChanged: onChanged,
          forceFull: forceFull,
          enabled: enabled,
@@ -165,6 +174,7 @@ class ListItem<T> extends StatelessWidget {
     required String dialogTitle,
     required String value,
     String? suffixText,
+    String? hintText,
     required ValueChanged<String?> onChanged,
     FormFieldValidator<String>? validator,
     int? maxLength,
@@ -178,6 +188,7 @@ class ListItem<T> extends StatelessWidget {
          title: dialogTitle,
          value: value,
          suffixText: suffixText,
+         hintText: hintText,
          onChanged: onChanged,
          validator: validator,
          maxLength: maxLength,
@@ -248,7 +259,7 @@ class ListItem<T> extends StatelessWidget {
           horizontalTitleGap: horizontalTitleGap,
           minVerticalPadding: minVerticalPadding,
           alignment: alignment,
-          minHeight: minTileHeight ?? listRowMinHeight,
+          minHeight: minTileHeight,
           onPressed: onTap,
         ),
       );
@@ -261,7 +272,7 @@ class ListItem<T> extends StatelessWidget {
       padding: padding,
       horizontalTitleGap: horizontalTitleGap,
       minVerticalPadding: minVerticalPadding,
-      minHeight: minTileHeight ?? listRowMinHeight,
+      minHeight: minTileHeight,
       alignment: alignment,
     );
     if (onTap == null) {
@@ -273,6 +284,25 @@ class ListItem<T> extends StatelessWidget {
       onPressed: onTap,
       child: row,
     );
+  }
+
+  Future<void> _editInput(BuildContext context, _InputAction input) async {
+    final value = await showFloatingDialog<String>(
+      context: Navigator.of(context, rootNavigator: true).context,
+      child: InputDialog(
+        title: input.title,
+        value: input.value,
+        suffixText: input.suffixText,
+        hintText: input.hintText,
+        resetValue: input.resetValue,
+        inputFormatters: input.maxLength == null
+            ? null
+            : [LengthLimitingTextInputFormatter(input.maxLength)],
+        keyboardType: input.keyboardType,
+        validator: input.validator,
+      ),
+    );
+    input.onChanged(value);
   }
 
   Widget get _pageTrailing =>
@@ -297,7 +327,6 @@ class ListItem<T> extends StatelessWidget {
     final position = ItemPositionProvider.of(context)?.position;
     switch (_action) {
       case final _OpenAction openDelegate:
-        final child = openDelegate.widget;
         final onChanged = openDelegate.onChanged;
         if (!openDelegate.enabled) {
           // Dimmed as a disabled Switch draws its thumb; the row's text stays as it is.
@@ -323,7 +352,7 @@ class ListItem<T> extends StatelessWidget {
               final result = await showNestedExtend<dynamic>(
                 context,
                 props: ExtendProps(forceFull: openDelegate.forceFull),
-                builder: (_) => child,
+                builder: openDelegate.buildPage,
               );
               onChanged?.call(result);
             },
@@ -344,8 +373,8 @@ class ListItem<T> extends StatelessWidget {
             );
           },
           onClosed: onChanged,
-          openBuilder: (_, action) {
-            return child;
+          openBuilder: (context, action) {
+            return openDelegate.buildPage(context);
           },
         );
       case final _OptionsAction options:
@@ -385,27 +414,7 @@ class ListItem<T> extends StatelessWidget {
         return _buildRow(
           context,
           position: position,
-          onTap: () async {
-            final value = await showFloatingDialog<String>(
-              context: Navigator.of(context, rootNavigator: true).context,
-              child: InputDialog(
-                title: inputDelegate.title,
-                value: inputDelegate.value,
-                suffixText: inputDelegate.suffixText,
-                resetValue: inputDelegate.resetValue,
-                inputFormatters: inputDelegate.maxLength == null
-                    ? null
-                    : [
-                        LengthLimitingTextInputFormatter(
-                          inputDelegate.maxLength,
-                        ),
-                      ],
-                keyboardType: inputDelegate.keyboardType,
-                validator: inputDelegate.validator,
-              ),
-            );
-            inputDelegate.onChanged(value);
-          },
+          onTap: () => _editInput(context, inputDelegate),
         );
       case final _CheckboxAction checkboxDelegate:
         return _buildRow(

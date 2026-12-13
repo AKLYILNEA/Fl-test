@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/route_scope.dart';
 
 /// A sheet's own navigator, which holds only the pages of that sheet.
 class SheetPagesNavigator extends Navigator {
@@ -18,14 +20,36 @@ NavigatorState sheetNavigatorOf(BuildContext context) {
   return navigator;
 }
 
-final _covers = Expando<ProxyAnimation>();
+/// Whether the sheet over the route is dragged or settling between its
+/// detents, which its presentation animation does not show.
+class _Cover extends ProxyAnimation {
+  _Cover() : super(kAlwaysDismissedAnimation);
 
-ProxyAnimation _coverOf(Route<dynamic> route) =>
-    _covers[route] ??= ProxyAnimation(kAlwaysDismissedAnimation);
+  final moves = ValueNotifier(false);
+}
+
+final _covers = Expando<_Cover>();
+
+_Cover _coverOf(Route<dynamic> route) => _covers[route] ??= _Cover();
+
+/// Runs to 1 as a sheet covers [route].
+Animation<double> sheetCoverOfRoute(Route<dynamic> route) => _coverOf(route);
+
+ValueListenable<bool> sheetCoverMovesOfRoute(Route<dynamic> route) =>
+    _coverOf(route).moves;
+
+/// The scrim lets a touch reach the page only while the sheet leaves, and the
+/// page then has to show what the touch does. Glass would sample the snapshot.
+bool snapshotsUnderSheet(
+  Animation<double>? cover, {
+  required bool moving,
+  required bool glass,
+  required bool touched,
+}) => !glass && !touched && (moving || (cover?.status.isAnimating ?? false));
 
 /// Hands the route below the sheet's entrance, for it to step back behind.
 mixin SheetCoverRouteMixin<T> on TransitionRoute<T> {
-  ProxyAnimation? _covered;
+  _Cover? _covered;
 
   @override
   void didChangePrevious(Route<dynamic>? previousRoute) {
@@ -36,11 +60,14 @@ mixin SheetCoverRouteMixin<T> on TransitionRoute<T> {
     }
   }
 
+  set coverMoves(bool value) => _covered?.moves.value = value;
+
   void _uncover() {
     final covered = _covered;
     if (covered != null && covered.parent == animation) {
       covered.parent = kAlwaysDismissedAnimation;
     }
+    covered?.moves.value = false;
     _covered = null;
   }
 
@@ -53,13 +80,13 @@ mixin SheetCoverRouteMixin<T> on TransitionRoute<T> {
 
 /// Runs to 1 as a sheet covers the page or sheet that [context] is on.
 Animation<double> sheetCoverOf(BuildContext context) {
-  var route = ModalRoute.of(context);
+  var route = routeOf(context);
   while (route != null) {
     final navigator = route.navigator;
     if (navigator == null || navigator.widget is! SheetPagesNavigator) {
       return _coverOf(route);
     }
-    route = ModalRoute.of(navigator.context);
+    route = routeOf(navigator.context);
   }
   return kAlwaysDismissedAnimation;
 }

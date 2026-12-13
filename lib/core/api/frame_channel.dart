@@ -32,6 +32,11 @@ abstract interface class FrameChannel {
   Future<void> close();
 }
 
+abstract interface class TargetedFrameChannel implements FrameChannel {
+  /// False, unsent, when [generation] is not the connection written to.
+  bool sendTo(List<int> frame, int generation);
+}
+
 /// A new generation is a new session with the Core.
 abstract interface class SessionFrameChannel implements FrameChannel {
   void connect();

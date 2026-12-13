@@ -10,8 +10,13 @@ import 'dto.dart';
 import 'errors.dart';
 import 'frame_channel.dart';
 
+part 'core_watch.dart';
+
 /// A response above this size is decoded off the UI isolate.
 const coreOffloadBytes = 51200;
+
+/// Above a full batch of the Core's, which decodes faster than an isolate starts.
+const coreEventOffloadBytes = 1 << 20;
 
 const _defaultTimeout = Duration(minutes: 3);
 const _connectTimeout = Duration(seconds: 10);
@@ -23,6 +28,36 @@ final _decoder = utf8.decoder.fuse(json.decoder);
 final _responsePrefix = utf8.encode('{"jsonrpc":"2.0","id":');
 
 typedef Decoder<T> = T Function(Object? result);
+
+/// A string counts its UTF-16 length, which its UTF-8 never undercuts.
+bool _encodesToAtLeast(Object? value, int bytes) {
+  var left = bytes;
+  bool reached(Object? node) {
+    switch (node) {
+      case String():
+        left -= node.length + 2;
+      case Map():
+        left -= 2;
+        for (final entry in node.entries) {
+          if (reached(entry.key) || reached(entry.value)) {
+            return true;
+          }
+        }
+      case List():
+        left -= 2;
+        for (final item in node) {
+          if (reached(item)) {
+            return true;
+          }
+        }
+      default:
+        left -= 1;
+    }
+    return left <= 0;
+  }
+
+  return reached(value);
+}
 
 /// What one batch of a stream carried. [snapshot] is set on the first frame of
 /// a subscription and again after a resync, which means the consumer must drop
@@ -41,13 +76,32 @@ final class WatchFrame<S, E> {
   });
 }
 
+/// A watch's opening answer, still encoded. [decode] works only once.
+final class EncodedSnapshot {
+  final TransferableTypedData _answer;
+
+  EncodedSnapshot._(Uint8List answer)
+    : _answer = TransferableTypedData.fromList([answer]);
+
+  Object? decode() {
+    final answer = _decoder.convert(_answer.materialize().asUint8List()) as Map;
+    return (answer['result'] as Map)['snapshot'];
+  }
+}
+
+/// Reads a result off the frame as it came, or null to have it decoded.
+typedef _FrameReader = Object? Function(Uint8List frame);
+
 class _Pending {
   final Completer<Object?> completer = Completer<Object?>();
   final Decoder<Object?> decode;
+  final _FrameReader? read;
   Timer? timer;
 
-  _Pending(this.decode);
+  _Pending(this.decode, this.read);
 }
+
+typedef _FrameWriter = void Function(List<int>);
 
 typedef _Opened<S> = ({int sub, S? snapshot});
 
@@ -68,6 +122,7 @@ final class CoreClient {
   Future<HelloResult>? _hello;
   HelloResult? _session;
   bool _closed = false;
+  Future<void>? _sendTail;
 
   CoreClient(
     this._channel, {
@@ -111,6 +166,9 @@ final class CoreClient {
       );
     }
     if (_helloGeneration != generation || _hello == null) {
+      if (_helloGeneration != null && _helloGeneration != generation) {
+        _retire(_unavailable('Core connection $_helloGeneration was replaced'));
+      }
       _helloGeneration = generation;
       _hello = _sayHello(generation);
     }
@@ -142,15 +200,92 @@ final class CoreClient {
     }
   }
 
+  /// With [generation], a call the connection has moved past fails unsent.
+  /// Once [abort] completes, the call fails and the Core drops its work.
   Future<T> call<T>(
     String method, {
     Object? params,
     required Decoder<T> decode,
     Duration? timeout,
+    int? generation,
+    Future<void>? abort,
   }) async {
+    var aborted = false;
+    int? sent;
+    unawaited(
+      abort?.then((_) {
+        aborted = true;
+        if (sent case final id?) {
+          _abandon(id, _cancelled(method));
+        }
+      }),
+    );
+    final write = generation == null ? null : _targetedWriter(generation);
     final wait = timeout ?? _defaultTimeout;
     await ready(wait < connectTimeout ? wait : connectTimeout);
-    return _begin<T>(method, params, decode, wait).result;
+    if (aborted) {
+      throw _cancelled(method);
+    }
+    final call = _begin<T>(method, params, decode, wait, write: write);
+    sent = call.id;
+    return call.result;
+  }
+
+  static CoreMethodException _cancelled(String method) =>
+      CoreMethodException(code: 'cancelled', message: '$method was cancelled');
+
+  void _abandon(int id, Object error) {
+    final pending = _pending.remove(id);
+    if (pending == null) {
+      return;
+    }
+    pending.timer?.cancel();
+    _notify('\$/cancel', {'id': id});
+    pending.completer.completeError(error);
+  }
+
+  int? get readyGeneration {
+    final generation = _channel.generation;
+    return !_closed &&
+            generation != null &&
+            _helloGeneration == generation &&
+            _session != null
+        ? generation
+        : null;
+  }
+
+  Future<T> callReady<T>(String method, {required Decoder<T> decode}) {
+    final generation = readyGeneration;
+    if (generation == null) {
+      return Future.error(
+        _unavailable('Core is not ready', 'core_unavailable'),
+      );
+    }
+    return _begin<T>(
+      method,
+      null,
+      decode,
+      _defaultTimeout,
+      write: _targetedWriter(generation),
+    ).result;
+  }
+
+  _FrameWriter _targetedWriter(int generation) {
+    final channel = _channel;
+    return (frame) {
+      if (channel is TargetedFrameChannel) {
+        if (channel.sendTo(frame, generation)) {
+          return;
+        }
+      } else if (channel.generation == generation) {
+        channel.send(frame);
+        return;
+      }
+      throw _unavailable(
+        'Core connection $generation was replaced',
+        'session_superseded',
+      );
+    };
   }
 
   /// Reads a stream's snapshot and unsubscribes at once.
@@ -195,19 +330,34 @@ final class CoreClient {
         'maxBatchMs': ?maxBatchMs,
         'maxBatchBytes': ?maxBatchBytes,
       },
-      decodeSnapshot,
+      _Watch._openedDecoder(decodeSnapshot),
       decodeEvent,
       isLast,
     );
     return watch.stream;
   }
 
+  Stream<WatchFrame<EncodedSnapshot, E>> watchEncoded<E>(
+    String method, {
+    required E Function(JsonMap event) decodeEvent,
+  }) => _Watch<EncodedSnapshot, E>(
+    this,
+    method,
+    {'credit': 0},
+    _refuseUnreadOpen,
+    decodeEvent,
+    null,
+    readOpened: _readEncodedOpen,
+  ).stream;
+
   ({int id, Future<T> result}) _begin<T>(
     String method,
     Object? params,
     Decoder<T> decode,
-    Duration timeout,
-  ) {
+    Duration timeout, {
+    _FrameWriter? write,
+    _FrameReader? read,
+  }) {
     if (_closed) {
       return (
         id: 0,
@@ -217,39 +367,36 @@ final class CoreClient {
       );
     }
     final id = ++_nextId;
-    final pending = _Pending(decode);
+    final pending = _Pending(decode, read);
     _pending[id] = pending;
     pending.timer = Timer(timeout, () {
+      _abandon(id, TimeoutException('Core method $method timed out', timeout));
+    });
+    void failed(Object error) {
       if (_pending.remove(id) == null) {
         return;
       }
-      _notify('\$/cancel', {'id': id});
+      pending.timer?.cancel();
       pending.completer.completeError(
-        TimeoutException('Core method $method timed out', timeout),
+        error is CoreMethodException
+            ? error
+            : CoreMethodException(
+                code: 'transport_error',
+                message: 'Unable to send $method to Core',
+                details: error.toString(),
+              ),
       );
-    });
+    }
+
     try {
-      _channel.send(
-        _encoder.convert({
-          'jsonrpc': '2.0',
-          'id': id,
-          'method': method,
-          'params': ?params,
-        }),
+      _send(
+        {'jsonrpc': '2.0', 'id': id, 'method': method, 'params': ?params},
+        isWanted: () => _pending.containsKey(id),
+        failed: failed,
+        write: write,
       );
     } catch (error) {
-      _pending.remove(id);
-      pending.timer?.cancel();
-      return (
-        id: id,
-        result: Future<T>.error(
-          CoreMethodException(
-            code: 'transport_error',
-            message: 'Unable to send $method to Core',
-            details: error.toString(),
-          ),
-        ),
-      );
+      failed(error);
     }
     return (
       id: id,
@@ -257,18 +404,64 @@ final class CoreClient {
     );
   }
 
+  /// Messages go out in the order sent: one after a large message waits for it.
+  /// One above the session's limit fails unsent: the Core would skip it and
+  /// answer with no id to settle.
+  void _send(
+    Map<String, Object?> message, {
+    bool Function()? isWanted,
+    void Function(Object error)? failed,
+    _FrameWriter? write,
+  }) {
+    void deliver(List<int> frame) {
+      final limit = _session?.maxMessage;
+      if (limit != null && frame.length > limit) {
+        throw CoreMethodException(
+          code: 'payload_too_large',
+          message:
+              '${message['method']} is ${frame.length} bytes, more than the '
+              '$limit the Core takes',
+        );
+      }
+      (write ?? _channel.send)(frame);
+    }
+
+    final queued = _sendTail;
+    final large = _encodesToAtLeast(message, coreOffloadBytes);
+    if (queued == null && !large) {
+      deliver(_encoder.convert(message));
+      return;
+    }
+    late final Future<void> sent;
+    sent = (queued ?? Future<void>.value())
+        .then((_) async {
+          final frame = large
+              ? await _encodeOffIsolate(message)
+              : _encoder.convert(message);
+          if (_closed || !(isWanted?.call() ?? true)) {
+            return;
+          }
+          deliver(frame);
+        })
+        .catchError((Object error) => failed?.call(error))
+        .whenComplete(() {
+          if (identical(_sendTail, sent)) {
+            _sendTail = null;
+          }
+        });
+    _sendTail = sent;
+  }
+
+  /// Static, so the closure carries only [message] to the isolate.
+  static Future<List<int>> _encodeOffIsolate(Map<String, Object?> message) =>
+      Isolate.run(() => _encoder.convert(message));
+
   void _notify(String method, Map<String, Object?> params) {
     if (_closed) {
       return;
     }
     try {
-      _channel.send(
-        _encoder.convert({
-          'jsonrpc': '2.0',
-          'method': method,
-          'params': params,
-        }),
-      );
+      _send({'jsonrpc': '2.0', 'method': method, 'params': params});
     } catch (_) {}
   }
 
@@ -295,23 +488,50 @@ final class CoreClient {
 
   void _onFrame(Uint8List frame) {
     final id = _responseId(frame);
-    if (id != null && frame.length >= coreOffloadBytes) {
-      final pending = _pending[id];
-      if (pending != null) {
-        unawaited(_decodeAway(id, frame, pending));
-        return;
+    if (id == null && frame.length >= coreEventOffloadBytes) {
+      final sub = _eventSub(frame);
+      final watch = sub == null ? null : _watchesBySub[sub];
+      // Paused, the subscription keeps what follows in the order received.
+      _frameSubscription.pause(
+        watch != null
+            ? _decodeEventAway(frame, sub!, watch)
+            : _decodeOffIsolate(frame).then(_dispatch, onError: _unreadable),
+      );
+      return;
+    }
+    if (id != null) {
+      if (_pending[id] case final pending?) {
+        if (pending.read?.call(frame) case final result?) {
+          _pending.remove(id);
+          pending.timer?.cancel();
+          pending.completer.complete(result);
+          return;
+        }
+        if (frame.length >= coreOffloadBytes) {
+          unawaited(_decodeAway(id, frame, pending));
+          return;
+        }
       }
     }
     final Object? decoded;
     try {
       decoded = _decoder.convert(frame);
     } catch (error) {
-      commonPrint.log(
-        'Unable to parse a Core frame: $error',
-        logLevel: LogLevel.error,
-      );
+      _unreadable(error);
       return;
     }
+    _dispatch(decoded);
+  }
+
+  static Future<Object?> _decodeOffIsolate(Uint8List frame) =>
+      Isolate.run(() => _decoder.convert(frame));
+
+  static void _unreadable(Object error) => commonPrint.log(
+    'Unable to parse a Core frame: $error',
+    logLevel: LogLevel.error,
+  );
+
+  void _dispatch(Object? decoded) {
     if (decoded is! Map) {
       return;
     }
@@ -326,17 +546,54 @@ final class CoreClient {
     _onResponse(message);
   }
 
+  Future<void> _decodeEventAway(
+    Uint8List frame,
+    int sub,
+    _Watch<Object?, Object?> watch,
+  ) async {
+    final transferable = TransferableTypedData.fromList([frame]);
+    final Object? outcome;
+    try {
+      outcome = await watch._decodeEventOffIsolate(transferable, sub);
+    } catch (_) {
+      try {
+        final decoded = await _decodeOffIsolate(frame);
+        if (!_closed && identical(_watchesBySub[sub], watch)) {
+          _dispatch(decoded);
+        }
+      } catch (error) {
+        _unreadable(error);
+      }
+      return;
+    }
+    if (_closed) {
+      return;
+    }
+    if (outcome is _Failed) {
+      _unreadable(outcome.error);
+      return;
+    }
+    if (outcome is _RawDecoded) {
+      _dispatch(outcome.value);
+      return;
+    }
+    if (!identical(_watchesBySub[sub], watch)) {
+      return;
+    }
+    watch.receiveDecoded(outcome as _DecodedEvent);
+  }
+
   Future<void> _decodeAway(int id, Uint8List frame, _Pending pending) async {
     final decode = pending.decode;
     Object? outcome;
     try {
-      outcome = await Isolate.run(() => _decodeResponse(frame, decode));
-    } catch (_) {
-      try {
-        outcome = _decodeResponse(frame, decode);
-      } catch (error) {
-        outcome = _Failed(error);
-      }
+      outcome = await Isolate.run(() => _settleResponse(frame, decode));
+    } catch (error) {
+      commonPrint.log(
+        'Core response $id decoded on the UI isolate: $error',
+        logLevel: LogLevel.warning,
+      );
+      outcome = _settleResponse(frame, decode);
     }
     final current = _pending.remove(id);
     if (current == null) {
@@ -352,7 +609,15 @@ final class CoreClient {
 
   void _onResponse(Map<String, Object?> message) {
     final id = message['id'];
+    final error = message['error'];
     if (id is! int) {
+      if (error is Map) {
+        commonPrint.log(
+          'The Core refused a message it could not tie to a call: '
+          '${error['message']}',
+          logLevel: LogLevel.warning,
+        );
+      }
       return;
     }
     final pending = _pending.remove(id);
@@ -360,7 +625,6 @@ final class CoreClient {
       return;
     }
     pending.timer?.cancel();
-    final error = message['error'];
     if (error is Map) {
       pending.completer.completeError(
         CoreMethodException.fromError(Map<String, Object?>.from(error)),
@@ -391,10 +655,7 @@ final class CoreClient {
         if (generation != _helloGeneration) {
           return;
         }
-        _helloGeneration = null;
-        _hello = null;
-        _session = null;
-        _failAll(
+        _retire(
           error == null
               ? _unavailable('Core transport disconnected')
               : CoreMethodException(
@@ -406,7 +667,12 @@ final class CoreClient {
     }
   }
 
-  void _failAll(CoreMethodException error) {
+  /// What belongs to the connection that ended ends with it; a listener still
+  /// waiting for its first hello belongs to none and waits on.
+  void _retire(CoreMethodException error) {
+    _helloGeneration = null;
+    _hello = null;
+    _session = null;
     final pending = List.of(_pending.values);
     _pending.clear();
     for (final entry in pending) {
@@ -416,7 +682,9 @@ final class CoreClient {
       }
     }
     for (final watch in List.of(_watches)) {
-      watch.fail(error);
+      if (watch._bound) {
+        watch.fail(error);
+      }
     }
   }
 
@@ -425,7 +693,11 @@ final class CoreClient {
       return;
     }
     _closed = true;
-    _failAll(_unavailable('Core client is closed'));
+    final error = _unavailable('Core client is closed');
+    _retire(error);
+    for (final watch in List.of(_watches)) {
+      watch.fail(error);
+    }
     await _frameSubscription.cancel();
     await _eventSubscription.cancel();
   }
@@ -448,6 +720,16 @@ final class _Failed {
   const _Failed(this.error);
 }
 
+/// A failure comes back as a value, so only a response or error that cannot
+/// cross the isolate falls back to decoding again.
+Object? _settleResponse(Uint8List frame, Decoder<Object?> decode) {
+  try {
+    return _decodeResponse(frame, decode);
+  } catch (error) {
+    return _Failed(error);
+  }
+}
+
 Object? _decodeResponse(Uint8List frame, Decoder<Object?> decode) {
   final message = _decoder.convert(frame) as Map;
   final error = message['error'];
@@ -458,191 +740,5 @@ Object? _decodeResponse(Uint8List frame, Decoder<Object?> decode) {
     return decode(message['result']);
   } catch (error) {
     throw _invalidResponse(error);
-  }
-}
-
-final class _Watch<S, E> {
-  final CoreClient _client;
-  final String _method;
-  final Map<String, Object?> _params;
-  final Decoder<S>? _decodeSnapshot;
-  final E Function(JsonMap event) _decodeEvent;
-  final bool Function(E event)? _isLast;
-  late final StreamController<WatchFrame<S, E>> _controller;
-  int? _requestId;
-  int? _sub;
-  bool _active = false;
-  bool _paused = false;
-  bool _resyncing = false;
-  int _owed = 0;
-  Timer? _reopen;
-
-  _Watch(
-    this._client,
-    this._method,
-    this._params,
-    this._decodeSnapshot,
-    this._decodeEvent,
-    this._isLast,
-  ) {
-    _controller = StreamController<WatchFrame<S, E>>(
-      sync: true,
-      onListen: _start,
-      onPause: () => _paused = true,
-      onResume: _resume,
-      onCancel: _stop,
-    );
-  }
-
-  Stream<WatchFrame<S, E>> get stream => _controller.stream;
-
-  void _start() {
-    _active = true;
-    _client._watches.add(this as _Watch<Object?, Object?>);
-    unawaited(_open());
-  }
-
-  Future<void> _open() async {
-    try {
-      await _client.ready();
-      if (!_active) {
-        return;
-      }
-      final call = _client._begin<_Opened<S>>(
-        _method,
-        _params,
-        _openedDecoder(_decodeSnapshot),
-        _defaultTimeout,
-      );
-      _requestId = call.id;
-      final opened = await call.result;
-      _opened(call.id, opened);
-    } catch (error) {
-      _requestId = null;
-      fail(error);
-    }
-  }
-
-  static Decoder<_Opened<T>> _openedDecoder<T>(Decoder<T>? decode) {
-    return (result) {
-      final body = result as JsonMap;
-      final snapshot = decode == null || body['snapshot'] == null
-          ? null
-          : decode(body['snapshot']);
-      return (sub: body['sub'] as int, snapshot: snapshot);
-    };
-  }
-
-  void _opened(int requestId, _Opened<S> opened) {
-    if (!_active || _requestId != requestId) {
-      _client._notify(r'$/cancel', {'id': requestId});
-      return;
-    }
-    _sub = opened.sub;
-    _client._watchesBySub[opened.sub] = this as _Watch<Object?, Object?>;
-    _client._notify(r'$/credit', {'sub': opened.sub, 'n': _initialCredit});
-    final resynced = _resyncing;
-    _resyncing = false;
-    _controller.add(WatchFrame(snapshot: opened.snapshot, resynced: resynced));
-  }
-
-  void receive(JsonMap params) {
-    if (!_active) {
-      return;
-    }
-    if (params['resync'] == true) {
-      _detach();
-      _resyncing = true;
-      _reopen = Timer(_resyncPause, () {
-        if (_active) {
-          unawaited(_open());
-        }
-      });
-      return;
-    }
-    final events = <E>[];
-    var last = false;
-    for (final item in params['data'] as List? ?? const []) {
-      final E event;
-      try {
-        event = _decodeEvent(item as JsonMap);
-      } catch (error) {
-        commonPrint.log(
-          'Unable to read a $_method event: $error',
-          logLevel: LogLevel.error,
-        );
-        continue;
-      }
-      events.add(event);
-      last = last || (_isLast?.call(event) ?? false);
-    }
-    _controller.add(
-      WatchFrame(events: events, dropped: params['dropped'] as int? ?? 0),
-    );
-    if (last) {
-      unawaited(_finish());
-      return;
-    }
-    _refill();
-  }
-
-  void _refill() {
-    final sub = _sub;
-    if (sub == null) {
-      return;
-    }
-    _owed++;
-    if (_paused || _owed < _initialCredit ~/ 2) {
-      return;
-    }
-    _client._notify(r'$/credit', {'sub': sub, 'n': _owed});
-    _owed = 0;
-  }
-
-  void _resume() {
-    _paused = false;
-    final sub = _sub;
-    if (sub != null && _owed > 0) {
-      _client._notify(r'$/credit', {'sub': sub, 'n': _owed});
-      _owed = 0;
-    }
-  }
-
-  void _detach() {
-    final sub = _sub;
-    if (sub != null) {
-      _client._watchesBySub.remove(sub);
-    }
-    _sub = null;
-    _requestId = null;
-    _owed = 0;
-  }
-
-  Future<void> _finish() async {
-    await _stop();
-    await _controller.close();
-  }
-
-  Future<void> _stop() async {
-    _active = false;
-    _client._watches.remove(this);
-    _reopen?.cancel();
-    final id = _requestId;
-    if (id != null) {
-      _client._notify(r'$/cancel', {'id': id});
-    }
-    _detach();
-  }
-
-  void fail(Object error) {
-    final wasActive = _active;
-    _active = false;
-    _client._watches.remove(this);
-    _reopen?.cancel();
-    _detach();
-    if (wasActive && !_controller.isClosed) {
-      _controller.addError(error);
-      unawaited(_controller.close());
-    }
   }
 }

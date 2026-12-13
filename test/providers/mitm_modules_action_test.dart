@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_module_file.dart';
 import 'package:fl_clash/core/core.dart';
@@ -22,6 +21,7 @@ import 'package:riverpod/riverpod.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/core_mocks.dart';
+import '../helpers/database.dart';
 import '../helpers/module_reads.dart';
 
 /// Real downloads over loopback: the test binding answers every request with a
@@ -69,8 +69,7 @@ void main() {
     home = await Directory.systemTemp.createTemp('mitm_modules_action');
     addTearDown(() => home.delete(recursive: true));
     await useAppPaths(home);
-    testDatabase = db.Database(NativeDatabase.memory());
-    db.database = testDatabase;
+    testDatabase = useTestDatabase();
     reads = {};
     mocks = coreMocks();
     when(
@@ -86,14 +85,10 @@ void main() {
     container = ProviderContainer(
       overrides: [coreHandlerProvider.overrideWithValue(mocks.controller)],
     );
+    addTearDown(container.dispose);
     globalState.container = container;
     container.listen(mitmModulesProvider, (_, _) {});
     container.listen(patchClashConfigProvider, (_, _) {});
-  });
-
-  tearDown(() async {
-    container.dispose();
-    await testDatabase.close();
   });
 
   String urlOf(String path) => 'http://127.0.0.1:${server.port}$path';
@@ -178,7 +173,7 @@ hostname = %APPEND% example.com
   });
 
   test(
-    'a file FlClash stored stays for the Core while a line reads it',
+    'an update forgets the files FlClash stored before the Core fetched them',
     () async {
       serve(['Sample']);
       final added = await action().addFromUrl(urlOf('/sample.sgmodule'));
@@ -195,7 +190,7 @@ hostname = %APPEND% example.com
       await action().updateModule((await stored()).single);
 
       final saved = (await stored()).single;
-      expect(saved.resources, {urlOf('/blank.json'): 'ab12.json'});
+      expect(saved.resources, isEmpty);
     },
   );
 
@@ -692,7 +687,11 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
     }
 
     // The sweep a save leaves running must end before the test's directory goes.
-    tearDown(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    setUp(
+      () => addTearDown(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      ),
+    );
 
     test('stays on through an update that changes its scripts', () async {
       final ads = await accepted();

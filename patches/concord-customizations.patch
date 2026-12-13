@@ -1,16 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 8bbb4ba..8e58db5 100644
+index 3ab20e53..ff8818f3 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1010,6 +1010,7 @@ dependencies = [
-  "tempfile",
-  "time",
-  "tokio",
-+ "tokio-util",
-  "tracing",
-  "tracing-subscriber",
- ]
-@@ -1146,17 +1147,21 @@ dependencies = [
+@@ -1120,6 +1120,7 @@ dependencies = [
   "concord-net",
   "concord-platform",
   "concord-proxy",
@@ -18,89 +10,81 @@ index 8bbb4ba..8e58db5 100644
   "concord-rules",
   "concord-test-support",
   "concord-tls",
-  "concord-tun",
+@@ -1127,6 +1128,8 @@ dependencies = [
   "concord-tunnel",
+  "flate2",
   "futures-util",
 + "h3",
 + "h3-quinn",
   "http",
   "http-body-util",
   "hyper",
-  "hyper-util",
-  "md-5 0.10.6",
-+ "quinn",
-  "rand 0.9.5",
-  "rcgen",
-  "regex",
-@@ -1584,8 +1589,12 @@ dependencies = [
-  "concord-test-support",
+@@ -1638,9 +1641,12 @@ dependencies = [
+  "concord-tls",
   "dashmap",
   "hex",
 + "psl",
-  "rand 0.9.5",
+  "rand 0.10.3",
 + "serde",
-+ "serde_json",
+  "serde_json",
   "thiserror 2.0.21",
 + "time",
   "tokio",
   "tokio-util",
   "tracing",
-diff --git a/crates/api/Cargo.toml b/crates/api/Cargo.toml
-index d143629..4a191e9 100644
---- a/crates/api/Cargo.toml
-+++ b/crates/api/Cargo.toml
-@@ -20,6 +20,7 @@ concord-common = { workspace = true, features = ["io"] }
- concord-engine = { workspace = true, features = ["mitm"] }
- concord-proto = { workspace = true }
- tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
-+tokio-util = { workspace = true }
- futures-util = { workspace = true }
- base64 = { workspace = true }
- serde_json = { workspace = true }
 diff --git a/crates/api/src/control.rs b/crates/api/src/control.rs
-index 6bf951b..75c97a5 100644
+index 690d8774..f2704cba 100644
 --- a/crates/api/src/control.rs
 +++ b/crates/api/src/control.rs
+@@ -7,7 +7,7 @@ use concord_common::sync::lock;
+ use concord_engine::{ControllerCors, Engine, Failure, LifeTicket};
+ use concord_proto::ApiError;
+ use concord_proto::types::*;
+-use tokio::sync::watch;
++use tokio::sync::{Mutex as AsyncMutex, watch};
+ 
+ use crate::bus::EventBus;
+ use crate::convert::{self, Blame, api_error};
 @@ -18,6 +18,7 @@ use crate::stream::Subscription;
  use crate::fds::AdoptedFds;
  
  mod config;
 +mod customization;
  mod lifecycle;
+ pub(crate) mod mesh;
  mod mitm;
- mod network;
-@@ -56,6 +57,8 @@ pub struct Control {
+@@ -60,6 +61,8 @@ pub struct Control {
      status: watch::Sender<EngineStatus>,
-     configured: AtomicBool,
-     failed: Mutex<Option<String>>,
+     /// The last failure and the lifetime it happened in; it shows only while that lifetime lasts.
+     failed: Mutex<Option<(Option<LifeTicket>, String)>>,
 +    ip_cache_lock: AsyncMutex<()>,
 +    speed_tests: Mutex<customization::SpeedTests>,
      controller: watch::Sender<ControllerSettings>,
      profile_source: Mutex<Option<PathBuf>>,
-     /// One reload at a time, as they share the staged file.
-@@ -89,6 +92,8 @@ impl Control {
-             status,
-             configured: AtomicBool::new(false),
-             failed: Mutex::new(None),
-+            ip_cache_lock: AsyncMutex::new(()),
-+            speed_tests: Mutex::new(customization::SpeedTests::default()),
-             controller: watch::Sender::new(ControllerSettings::default()),
-             profile_source: Mutex::new(None),
-             reloading: AsyncMutex::new(()),
-@@ -145,6 +150,7 @@ impl Control {
+     #[cfg(unix)]
+@@ -110,6 +113,8 @@ impl Control {
+                 options,
+                 status,
+                 failed: Mutex::new(None),
++                ip_cache_lock: AsyncMutex::new(()),
++                speed_tests: Mutex::new(customization::SpeedTests::default()),
+                 controller: watch::Sender::new(ControllerSettings::default()),
+                 profile_source: Mutex::new(None),
+                 #[cfg(unix)]
+@@ -161,6 +166,7 @@ impl Control {
      }
  
      pub async fn shutdown(&self) {
 +        lock(&self.speed_tests).cancel_all();
          self.engine.shutdown().await;
-         self.configured.store(false, Ordering::SeqCst);
-         self.refresh();
+     }
+     fn state(&self) -> EngineStatus {
 diff --git a/crates/api/src/control/customization.rs b/crates/api/src/control/customization.rs
 new file mode 100644
-index 0000000..831096e
+index 00000000..e1052e9f
 --- /dev/null
 +++ b/crates/api/src/control/customization.rs
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,319 @@
 +use std::collections::BTreeMap;
 +use std::net::IpAddr;
 +
@@ -248,6 +232,45 @@ index 0000000..831096e
 +            .map_err(|err| ApiError::internal(err.to_string()))?;
 +        Ok(Empty {})
 +    }
++
++    pub(super) async fn profile_download_direct(
++        &self,
++        params: ProfileDownloadDirectParams,
++    ) -> Result<ProfileDownloadDirectResult, ApiError> {
++        use base64::Engine as _;
++        self.require_configured()?;
++        let trimmed = params.url.trim();
++        if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
++            return Err(ApiError::invalid_field("url", "expected http or https url"));
++        }
++        let timeout_ms = if params.timeout_ms == 0 {
++            30_000
++        } else {
++            params.timeout_ms.clamp(1_000, 120_000)
++        };
++        let req_headers: Vec<(String, String)> = params.headers.into_iter().collect();
++        let (resp_headers, body) = self
++            .engine
++            .download_profile_direct(
++                trimmed.to_string(),
++                req_headers,
++                params.skip_cert_verify,
++                std::time::Duration::from_millis(timeout_ms),
++            )
++            .await
++            .map_err(|err| ApiError::internal(err.to_string()))?;
++        let mut grouped: BTreeMap<String, Vec<String>> = BTreeMap::new();
++        for (name, value) in resp_headers {
++            grouped
++                .entry(name.to_ascii_lowercase())
++                .or_default()
++                .push(value);
++        }
++        Ok(ProfileDownloadDirectResult {
++            headers: grouped,
++            body: base64::engine::general_purpose::STANDARD.encode(body),
++        })
++    }
 +}
 +
 +use concord_common::sync::lock;
@@ -382,10 +405,10 @@ index 0000000..831096e
 +    }
 +}
 diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
-index 0b18a38..3b4beb0 100644
+index 122c738d..cbe4d2cd 100644
 --- a/crates/engine/Cargo.toml
 +++ b/crates/engine/Cargo.toml
-@@ -29,6 +29,10 @@ concord-rules = { workspace = true }
+@@ -32,6 +32,10 @@ concord-rules = { workspace = true }
  concord-tls = { workspace = true }
  concord-tun = { workspace = true }
  concord-tunnel = { workspace = true }
@@ -397,21 +420,21 @@ index 0b18a38..3b4beb0 100644
  rustls-pki-types = { workspace = true }
  socket2 = { workspace = true }
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index 19a67eb..6000316 100644
+index af78dd92..b236baaa 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
-@@ -128,7 +128,7 @@ pub struct Engine {
-     mitm: MitmService,
+@@ -189,7 +189,7 @@ pub struct Engine {
+     >,
      /// The engine's own tasks on its tracker, which only the end of the work they do stops.
-     own: Tasks,
+     pub(crate) own: Tasks,
 -    prober: Prober,
 +    prober: Arc<Prober>,
      /// Every background task the engine starts; shutdown ends them and waits, so nothing
      /// outlives the engine.
      tasks: TaskTracker,
-@@ -175,12 +175,12 @@ impl Engine {
+@@ -277,12 +277,12 @@ impl Engine {
          });
-         let geo_store = Arc::new(GeoStore::new(".").with_opener(mmap::open_read_only));
+         let geo_store = Arc::new(GeoStore::new(".").with_opener(BoundedGeoOpener::direct()));
          let proxy_tasks = Arc::new(ProxyTasks::new(own.clone()));
 -        let prober = Prober::new(Arc::new(TunnelProbes {
 +        let prober = Arc::new(Prober::new(Arc::new(TunnelProbes {
@@ -422,20 +445,13 @@ index 19a67eb..6000316 100644
 -        }));
 +        })));
          let clock = Arc::new(ClockOffset::default());
-         let mitm = MitmService::new(table.clone(), fetcher.clone(), events.clone());
-         let shared = Shared {
-@@ -259,6 +259,7 @@ impl Engine {
-         self.shared.geo.store.set_dir(home.root());
-         home.reclaim();
-         self.start_mitm(&home);
-+        self.table.load_stats(home.clone());
-         self.home.store(Some(home));
-         self.initialized.store(true, Ordering::SeqCst);
-         Ok(())
-@@ -290,8 +291,45 @@ impl Engine {
+         let ordered_events = events::OrderedEvents::new(events.clone(), own.clone());
+         let mitm = Arc::new(MitmService::new(
+@@ -464,6 +464,73 @@ impl Engine {
+     pub fn mitm(&self) -> &MitmService {
          &self.mitm
      }
- 
++
 +    pub fn speed_prober(&self) -> &Arc<crate::probe::Prober> {
 +        &self.prober
 +    }
@@ -472,24 +488,75 @@ index 19a67eb..6000316 100644
 +            .unwrap_or_default()
 +    }
 +
-     fn set_running(&self, running: bool) {
++    pub async fn download_profile_direct(
++        &self,
++        url: String,
++        headers: Vec<(String, String)>,
++        skip_cert_verify: bool,
++        timeout: Duration,
++    ) -> Result<(Vec<(String, String)>, Vec<u8>), Failure> {
++        use concord_group::{FetchRequest, Fetcher};
++        let identity = self.shared.fetcher.identity.load_full();
++        let mut body = Vec::new();
++        let request = FetchRequest {
++            url,
++            headers,
++            via_proxy: Some("DIRECT".to_string()),
++            timeout,
++            limit: 32 * 1024 * 1024,
++        };
++        let head = self
++            .shared
++            .fetcher
++            .fetch_as_with_skip(&identity, skip_cert_verify)
++            .get_into(request, &mut body)
++            .await
++            .map_err(|err| Failure::core(err.to_string()))?;
++        if !head.is_success() {
++            return Err(Failure::core(format!("http status {}", head.status)));
++        }
++        Ok((head.headers, body))
++    }
++
+     #[cfg(test)]
+     pub(crate) fn task_count(&self) -> usize {
+         self.tasks.len()
+diff --git a/crates/engine/src/engine/lifecycle.rs b/crates/engine/src/engine/lifecycle.rs
+index f548b6a4..ce6efbd0 100644
+--- a/crates/engine/src/engine/lifecycle.rs
++++ b/crates/engine/src/engine/lifecycle.rs
+@@ -51,6 +51,7 @@ impl Engine {
+ 
+     pub(super) fn set_running(&self, running: bool) {
          self.running.store(running, Ordering::SeqCst);
 +        self.table.stats_running(running);
          self.mitm.set_running(running);
      }
  
+diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
+index 0e0a8ef2..50c98a70 100644
+--- a/crates/engine/src/engine/update.rs
++++ b/crates/engine/src/engine/update.rs
+@@ -52,6 +52,7 @@ impl Engine {
+         self.shared.geo.reopen();
+         self.shared.geo.store.set_dir(home.root());
+         home.reclaim();
++        self.table.load_stats(home.clone());
+         self.initialized.store(true, Ordering::SeqCst);
+     }
+ 
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index 72363c7..1853db9 100644
+index 4886374c..573d4115 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
-@@ -40,3 +40,5 @@ pub use tun::{InheritedTun, InheritedTunError};
+@@ -52,3 +52,5 @@ pub use usage::{UsageBatch, UsageEntry, UsageMeasure};
  pub use views::*;
  
  pub use concord_tunnel::ExplainFlow;
 +
 +pub use concord_tunnel::traffic_stats::StatsOptions;
 diff --git a/crates/engine/src/probe/mod.rs b/crates/engine/src/probe/mod.rs
-index b29d1de..b18a029 100644
+index 6545546d..3467b246 100644
 --- a/crates/engine/src/probe/mod.rs
 +++ b/crates/engine/src/probe/mod.rs
 @@ -5,6 +5,7 @@ mod outbound_ip;
@@ -525,7 +592,7 @@ index b29d1de..b18a029 100644
      /// `"name" Type addr` of where `target` would leave now, without waking a lazy group.
 diff --git a/crates/engine/src/probe/speed_test.rs b/crates/engine/src/probe/speed_test.rs
 new file mode 100644
-index 0000000..e7b0748
+index 00000000..8254e43d
 --- /dev/null
 +++ b/crates/engine/src/probe/speed_test.rs
 @@ -0,0 +1,618 @@
@@ -1139,7 +1206,7 @@ index 0000000..e7b0748
 +
 +fn upload_payload() -> Bytes {
 +    let mut block = vec![0u8; BLOCK];
-+    rand::RngCore::fill_bytes(&mut rand::rng(), &mut block);
++    rand::Rng::fill_bytes(&mut rand::rng(), &mut block);
 +    let mut data = Vec::with_capacity(TRANSFER);
 +    while data.len() < TRANSFER {
 +        let size = (TRANSFER - data.len()).min(BLOCK);
@@ -1148,7 +1215,7 @@ index 0000000..e7b0748
 +    Bytes::from(data)
 +}
 diff --git a/crates/engine/src/probe_env.rs b/crates/engine/src/probe_env.rs
-index 98cef93..2e5539c 100644
+index b3d142be..d6a66f81 100644
 --- a/crates/engine/src/probe_env.rs
 +++ b/crates/engine/src/probe_env.rs
 @@ -2,7 +2,7 @@ use std::io;
@@ -1220,12 +1287,12 @@ index 98cef93..2e5539c 100644
          self.tunnel
              .runtime()
 diff --git a/crates/proto/src/registry.rs b/crates/proto/src/registry.rs
-index 3fd4db3..294eb4c 100644
+index cb3d0afc..fec6bcd3 100644
 --- a/crates/proto/src/registry.rs
 +++ b/crates/proto/src/registry.rs
-@@ -184,6 +184,17 @@ macro_rules! with_methods {
-             { kind: unary, fun: tun_start, name: "tun.start", exec: Serial, params: $crate::types::TunStartParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
-             { kind: unary, fun: tun_stop, name: "tun.stop", exec: Serial, params: $crate::types::Empty, result: $crate::types::Empty, event: (), policy: None, cap: None }
+@@ -200,6 +200,18 @@ macro_rules! with_methods {
+             { kind: unary, fun: mesh_login, name: "mesh.login", exec: Serial, params: $crate::types::MeshParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
+             { kind: unary, fun: mesh_ping, name: "mesh.ping", exec: Concurrent, params: $crate::types::MeshPingParams, result: $crate::types::MeshPingResult, event: (), policy: None, cap: None }
  
 +            { kind: unary, fun: speed_test_start, name: "speedTest.start", exec: Concurrent, params: $crate::types::SpeedTestParams, result: $crate::types::Json, event: (), policy: None, cap: None }
 +            { kind: unary, fun: speed_test_probe, name: "speedTest.probe", exec: Concurrent, params: $crate::types::SpeedTestParams, result: $crate::types::Json, event: (), policy: None, cap: None }
@@ -1238,15 +1305,16 @@ index 3fd4db3..294eb4c 100644
 +            { kind: unary, fun: ip_cache_get, name: "ip.cacheGet", exec: Concurrent, params: $crate::types::IpCacheGet, result: $crate::types::Json, event: (), policy: None, cap: None }
 +            { kind: unary, fun: ip_cache_set, name: "ip.cacheSet", exec: Concurrent, params: $crate::types::IpCacheSet, result: $crate::types::Empty, event: (), policy: None, cap: None }
 +            { kind: unary, fun: ip_country, name: "ip.country", exec: Concurrent, params: $crate::types::IpAddress, result: String, event: (), policy: None, cap: None }
++            { kind: unary, fun: profile_download_direct, name: "profile.downloadDirect", exec: Concurrent, params: $crate::types::ProfileDownloadDirectParams, result: $crate::types::ProfileDownloadDirectResult, event: (), policy: None, cap: None }
              { kind: unary, fun: route_check, name: "route.check", exec: Concurrent, params: $crate::types::RouteCheckParams, result: $crate::types::RouteCheckResult, event: (), policy: None, cap: None }
              { kind: unary, fun: probe_outbound_ip, name: "probe.outboundIp", exec: Concurrent, params: $crate::types::OutboundIpParams, result: $crate::types::OutboundIp, event: (), policy: None, cap: None }
              { kind: unary, fun: probe_services, name: "probe.services", exec: Concurrent, params: $crate::types::ServicesParams, result: $crate::types::ServiceList, event: (), policy: None, cap: None }
 diff --git a/crates/proto/src/types/customization.rs b/crates/proto/src/types/customization.rs
 new file mode 100644
-index 0000000..13c24e7
+index 00000000..ef24c040
 --- /dev/null
 +++ b/crates/proto/src/types/customization.rs
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,75 @@
 +use super::Json;
 +
 +dto! {
@@ -1306,9 +1374,24 @@ index 0000000..13c24e7
 +        pub source: Option<String>,
 +        pub data: Json,
 +    }
++
++    pub struct ProfileDownloadDirectParams {
++        pub url: String,
++        #[serde(default)]
++        pub headers: std::collections::BTreeMap<String, String>,
++        #[serde(default)]
++        pub skip_cert_verify: bool,
++        #[serde(default)]
++        pub timeout_ms: u64,
++    }
++
++    pub struct ProfileDownloadDirectResult {
++        pub headers: std::collections::BTreeMap<String, Vec<String>>,
++        pub body: String,
++    }
 +}
 diff --git a/crates/proto/src/types/mod.rs b/crates/proto/src/types/mod.rs
-index abdef52..b824d7d 100644
+index 8d40e235..7b63b76d 100644
 --- a/crates/proto/src/types/mod.rs
 +++ b/crates/proto/src/types/mod.rs
 @@ -12,6 +12,8 @@ macro_rules! dto {
@@ -1319,12 +1402,12 @@ index abdef52..b824d7d 100644
 +pub use customization::*;
  mod config;
  mod live;
- mod mitm;
+ mod mesh;
 diff --git a/crates/tunnel/Cargo.toml b/crates/tunnel/Cargo.toml
-index 43089b9..0e9bd0a 100644
+index e2096574..b00d0cad 100644
 --- a/crates/tunnel/Cargo.toml
 +++ b/crates/tunnel/Cargo.toml
-@@ -27,6 +27,10 @@ aws-lc-rs = { workspace = true }
+@@ -31,6 +31,10 @@ aws-lc-rs = { workspace = true }
  thiserror = { workspace = true }
  rand = { workspace = true }
  tracing = { workspace = true }
@@ -1334,44 +1417,33 @@ index 43089b9..0e9bd0a 100644
 +psl = { workspace = true }
  
  [dev-dependencies]
- concord-test-support = { workspace = true }
+ concord-common = { workspace = true, features = ["io", "fuzzing"] }
 diff --git a/crates/tunnel/src/lib.rs b/crates/tunnel/src/lib.rs
-index 652ae16..503ca14 100644
+index 64b163ac..94fdbb24 100644
 --- a/crates/tunnel/src/lib.rs
 +++ b/crates/tunnel/src/lib.rs
-@@ -8,6 +8,7 @@ mod smart;
- pub mod sniff;
+@@ -10,6 +10,7 @@ pub mod sniff;
  pub mod table;
+ mod target;
  mod tcp;
 +pub mod traffic_stats;
  mod udp;
  mod upstream;
- 
+ mod usage;
 diff --git a/crates/tunnel/src/table.rs b/crates/tunnel/src/table.rs
-index 6dcf460..c71829b 100644
+index 1c311045..50aa60e1 100644
 --- a/crates/tunnel/src/table.rs
 +++ b/crates/tunnel/src/table.rs
-@@ -11,6 +11,8 @@ use dashmap::DashMap;
+@@ -12,6 +12,7 @@ use dashmap::DashMap;
  use tokio::time::Instant;
  use tokio_util::sync::CancellationToken;
  
 +use crate::traffic_stats::{StatsOptions, TrafficRecorder};
-+
+ use crate::usage::{UsageBytes, UsageKey, UsageLedger};
+ 
  const REPORT_INTERVAL: Duration = Duration::from_secs(1);
- const RATE_WINDOW: Duration = Duration::from_secs(1);
- /// Closed connections' ids by number, for reading their MITM exchanges. Each captured exchange
-@@ -153,6 +155,9 @@ impl Drop for Registration {
-         self.tracked.record.close();
-         self.tracked.table.open.remove(&self.tracked.record.id);
-         self.tracked.table.remember_closed(&self.tracked.record);
-+        if self.tracked.table.stats_enabled.load(Ordering::Acquire) {
-+            lock(&self.tracked.table.stats).closed(&self.tracked.record);
-+        }
-         if self.tracked.listed.load(Ordering::Acquire) && self.tracked.table.events.enabled() {
-             let _announcing = lock(&self.tracked.table.announcing);
-             self.tracked.table.events.closed(&self.tracked.record);
-@@ -177,6 +182,9 @@ pub struct ConnTable {
-     closing: ArcSwap<CancellationToken>,
+@@ -202,6 +203,9 @@ pub struct ConnTable {
+     usage: UsageLedger,
      events: Arc<dyn EventSink>,
      tasks: Tasks,
 +    stats: Mutex<TrafficRecorder>,
@@ -1380,8 +1452,8 @@ index 6dcf460..c71829b 100644
  }
  
  impl ConnTable {
-@@ -195,9 +203,87 @@ impl ConnTable {
-             closing: ArcSwap::from_pointee(CancellationToken::new()),
+@@ -222,9 +226,87 @@ impl ConnTable {
+             usage: UsageLedger::default(),
              events,
              tasks,
 +            stats: Mutex::new(TrafficRecorder::default()),
@@ -1468,19 +1540,29 @@ index 6dcf460..c71829b 100644
      /// Cancelled by the next `close_all`. A flow routes and dials under it, so a close that lands
      /// before the flow registers ends the setup too; it reads this before [`closes`](Self::closes).
      pub fn closing(&self) -> CancellationToken {
-@@ -262,6 +348,9 @@ impl ConnTable {
-     pub fn list(&self, tracked: &Arc<Tracked>) {
-         let record = &tracked.record;
-         self.open.insert(record.id.clone(), record.clone());
-+        if self.stats_enabled.load(Ordering::Acquire) {
-+            lock(&self.stats).opened(record);
-+        }
-         tracked.listed.store(true, Ordering::Release);
-         if self.events.enabled() {
-             self.events.publish(CoreEvent::Request(record.clone()));
+@@ -325,6 +407,9 @@ impl ConnTable {
+         self.remove_open(&tracked.record);
+         if first {
+             self.remember_closed(&tracked.record);
++            if self.stats_enabled.load(Ordering::Acquire) {
++                lock(&self.stats).closed(&tracked.record);
++            }
+         }
+     }
+ 
+@@ -337,6 +422,9 @@ impl ConnTable {
+         }
+         if !*retired {
+             self.insert_open(tracked);
++            if self.stats_enabled.load(Ordering::Acquire) {
++                lock(&self.stats).opened(&tracked.record);
++            }
+         }
+         self.delivery.push(Note::Request(tracked.record.clone()));
+         if *retired {
 diff --git a/crates/tunnel/src/traffic_stats.rs b/crates/tunnel/src/traffic_stats.rs
 new file mode 100644
-index 0000000..9015aa7
+index 00000000..9015aa77
 --- /dev/null
 +++ b/crates/tunnel/src/traffic_stats.rs
 @@ -0,0 +1,536 @@
@@ -2021,11 +2103,11 @@ index 0000000..9015aa7
 +    }
 +}
 diff --git a/schema/api.json b/schema/api.json
-index b2ddd03..dbd5a99 100644
+index f77d6135..696f8223 100644
 --- a/schema/api.json
 +++ b/schema/api.json
-@@ -689,6 +689,115 @@
-         "$ref": "#/$defs/Empty"
+@@ -806,6 +806,126 @@
+         "$ref": "#/$defs/MeshPingResult"
        }
      },
 +    {
@@ -2137,12 +2219,23 @@ index b2ddd03..dbd5a99 100644
 +        "type": "string"
 +      }
 +    },
++    {
++      "name": "profile.downloadDirect",
++      "kind": "unary",
++      "exec": "concurrent",
++      "params": {
++        "$ref": "#/$defs/ProfileDownloadDirectParams"
++      },
++      "result": {
++        "$ref": "#/$defs/ProfileDownloadDirectResult"
++      }
++    },
      {
        "name": "route.check",
        "kind": "unary",
-@@ -4612,6 +4721,184 @@
+@@ -5220,6 +5340,233 @@
        ],
-       "description": "A device the core creates itself, or a descriptor the host opened and\nregistered beforehand."
+       "description": "How a ping reached its peer."
      },
 +    "SpeedTestParams": {
 +      "type": "object",
@@ -2322,18 +2415,67 @@ index b2ddd03..dbd5a99 100644
 +        "ip"
 +      ]
 +    },
++    "ProfileDownloadDirectParams": {
++      "type": "object",
++      "properties": {
++        "url": {
++          "type": "string"
++        },
++        "headers": {
++          "type": "object",
++          "additionalProperties": {
++            "type": "string"
++          },
++          "default": {}
++        },
++        "skipCertVerify": {
++          "type": "boolean",
++          "default": false
++        },
++        "timeoutMs": {
++          "type": "integer",
++          "format": "uint64",
++          "minimum": 0,
++          "default": 0
++        }
++      },
++      "required": [
++        "url"
++      ]
++    },
++    "ProfileDownloadDirectResult": {
++      "type": "object",
++      "properties": {
++        "headers": {
++          "type": "object",
++          "additionalProperties": {
++            "type": "array",
++            "items": {
++              "type": "string"
++            }
++          }
++        },
++        "body": {
++          "type": "string"
++        }
++      },
++      "required": [
++        "headers",
++        "body"
++      ]
++    },
      "RouteCheckParams": {
        "type": "object",
        "properties": {
 diff --git a/xtask/src/layers.rs b/xtask/src/layers.rs
-index 9b36034..70dbe43 100644
+index 64054a82..bfd7c94e 100644
 --- a/xtask/src/layers.rs
 +++ b/xtask/src/layers.rs
-@@ -129,6 +129,7 @@ const LAYERS: &[(&str, Opt, &[&str])] = &[
+@@ -146,6 +146,7 @@ const LAYERS: &[(&str, Opt, &[&str])] = &[
              "concord-dns",
              "concord-group",
              "concord-tunnel",
 +            "concord-quic",
              "concord-inbound",
+             "concord-mesh",
              "concord-tun",
-             "concord-mitm",

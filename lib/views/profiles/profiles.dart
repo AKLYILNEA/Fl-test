@@ -1145,7 +1145,10 @@ class ProfileItem extends ConsumerWidget {
 
     final expired = profileIsExpired(profile);
     if (expired) {
-      return TitleChip(label: l.expired, color: colorScheme.error);
+      return Tooltip(
+        message: l.expired,
+        child: const ProfileExpiredBadgeCircle(size: 28),
+      );
     }
 
     final primaryStyle = AppTextStyle.footnote
@@ -1224,10 +1227,10 @@ class ProfileItem extends ConsumerWidget {
     final isSelected = profile.id == groupValue;
     final expired = profileIsExpired(profile);
     final colorScheme = context.colorScheme;
-    final menuItems = buildProfileMenuItems(context, ref, profile);
-
     return ContextMenuRegion(
-      menuItems: isUpdating ? null : menuItems,
+      menuBuilder: isUpdating
+          ? null
+          : (context) => buildProfileMenuItems(context, ref, profile),
       child: Card(
         enterActionsOnRight: true,
         radius: AppCorner.xl,

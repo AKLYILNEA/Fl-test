@@ -15,7 +15,7 @@ import 'desktop/lifecycle.dart';
 import 'desktop/model.dart';
 import 'desktop/transport.dart';
 
-class CoreService extends CoreBackend {
+class CoreService extends CoreBackend implements ListenerBackend {
   static CoreService? _instance;
 
   final DesktopCoreLifecycleController _lifecycle;
@@ -28,15 +28,12 @@ class CoreService extends CoreBackend {
     return _instance ??= CoreService._create();
   }
 
-  @visibleForTesting
-  static void resetInstance() {
-    _instance = null;
-  }
-
   factory CoreService._create() {
     final address = system.isWindows ? windowsPipeName : unixSocketPath;
     final directLauncher = DirectCoreLauncher();
 
+    late final CoreClient client;
+    late final CoreService service;
     final lifecycle = DesktopCoreLifecycle(
       transport: IpcCoreTransport(address: address),
       launcherResolver: HelperLauncherResolver(
@@ -44,14 +41,17 @@ class CoreService extends CoreBackend {
         directLauncher: directLauncher,
         helperLauncher: HelperLauncher(helperClient),
         helperReady: () => helperClient.readiness(),
+        awaitHelper: waitForHelperService,
       ),
+      greet: () => client.ready(),
+      helperDemand: () => service.helperDemand(),
       verifyPeerPid: system.isWindows,
     );
-    final client = CoreClient(
+    client = CoreClient(
       SocketFrameChannel(lifecycle.transport),
       debug: kDebugMode,
     );
-    return CoreService._(
+    return service = CoreService._(
       lifecycle: lifecycle,
       client: client,
       api: RpcCoreApi(client),
@@ -81,10 +81,16 @@ class CoreService extends CoreBackend {
   Future<CoreLifecycleResult> start() => _lifecycle.start();
 
   @override
-  Future<CoreLifecycleResult> restart() => _lifecycle.restart();
+  int get lifecycleRevision => _lifecycle.revision;
 
   @override
-  Future<CoreLifecycleResult> stop() => _lifecycle.stop();
+  DesktopCoreSession? get session => _lifecycle.session;
+
+  @override
+  bool get bindsSessions => true;
+
+  @override
+  Future<CoreLifecycleResult> restart() => _lifecycle.restart();
 
   @override
   Future<CoreLifecycleResult> close() {

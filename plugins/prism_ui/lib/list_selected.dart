@@ -46,7 +46,7 @@ class DecorationListItem extends StatefulWidget {
 
   /// Never under the card's tap target, which would space the row apart from
   /// the rows it groups with.
-  final double minHeight;
+  final double? minHeight;
   final bool invalid;
 
   /// Off for rows something else runs through, such as a rail, which a line
@@ -66,7 +66,7 @@ class DecorationListItem extends StatefulWidget {
     this.horizontalTitleGap,
     this.minVerticalPadding,
     this.alignment = ListRowAlignment.center,
-    this.minHeight = listRowMinHeight,
+    this.minHeight,
     this.invalid = false,
     this.separated = true,
   });
@@ -94,9 +94,16 @@ class _DecorationListItemState extends State<DecorationListItem> {
     final isEnd = _isEnd(position);
     final insets = context.listInsets;
     final minHeight = math.max(
-      widget.minHeight,
+      widget.minHeight ?? context.listRowHeight,
       Card.tapTargetOf(context).height,
     );
+    final unscaledRowHeight = listRowExtent(
+      titleHeight: ListTextScope.of(context).title.leading,
+    );
+    final shortRow =
+        widget.minHeight != null &&
+        widget.subtitle == null &&
+        minHeight < unscaledRowHeight;
     final row = _ListRowSeparator(
       separated: widget.separated && !proxyDecorator && !isEnd,
       emphasized: widget.invalid,
@@ -112,43 +119,37 @@ class _DecorationListItemState extends State<DecorationListItem> {
         inert: sorting,
         onPressed: proxyDecorator ? null : widget.onPressed,
         onLongPress: proxyDecorator ? null : widget.onLongPress,
-        child: LayoutBuilder(
-          builder: (_, constraints) {
-            final tile = ListRow(
-              leading: widget.leading == null
-                  ? null
-                  : IgnorePointer(ignoring: sorting, child: widget.leading),
-              padding:
-                  widget.contentPadding ??
-                  EdgeInsetsDirectional.only(
-                    start: insets.leading,
-                    end: widget.trailing == null
-                        ? insets.leading
-                        : insets.trailing,
-                  ),
-              title: _ListRowSeparatorStart(child: widget.title),
-              subtitle: widget.subtitle,
-              minVerticalPadding:
-                  widget.minVerticalPadding ??
-                  (widget.subtitle == null && minHeight < listRowMinHeight
-                      ? math.max(
-                          0.0,
-                          listRowVerticalPadding -
-                              (listRowMinHeight - minHeight) / 2,
-                        )
-                      : null),
-              minHeight: minHeight,
-              alignment: widget.alignment,
-              horizontalTitleGap: widget.horizontalTitleGap,
-              trailing: sortable == null
-                  ? widget.trailing
-                  : SortableTrailing(item: sortable, child: widget.trailing),
-            );
-            if (constraints.maxHeight >= double.infinity) {
-              return tile;
-            }
-            return SizedBox(height: constraints.maxHeight, child: tile);
-          },
+        child: _FillsBoundedHeight(
+          child: ListRow(
+            leading: widget.leading == null
+                ? null
+                : IgnorePointer(ignoring: sorting, child: widget.leading),
+            padding:
+                widget.contentPadding ??
+                EdgeInsetsDirectional.only(
+                  start: insets.leading,
+                  end: widget.trailing == null
+                      ? insets.leading
+                      : insets.trailing,
+                ),
+            title: _ListRowSeparatorStart(child: widget.title),
+            subtitle: widget.subtitle,
+            minVerticalPadding:
+                widget.minVerticalPadding ??
+                (shortRow
+                    ? math.max(
+                        0.0,
+                        listRowVerticalPadding -
+                            (unscaledRowHeight - minHeight) / 2,
+                      )
+                    : null),
+            minHeight: minHeight,
+            alignment: widget.alignment,
+            horizontalTitleGap: widget.horizontalTitleGap,
+            trailing: sortable == null
+                ? widget.trailing
+                : SortableTrailing(item: sortable, child: widget.trailing),
+          ),
         ),
       ),
     );
@@ -161,6 +162,43 @@ class _DecorationListItemState extends State<DecorationListItem> {
       borderRadius: AppRadius.all(AppCorner.listGroup * proxy!.lift),
       child: row,
     );
+  }
+}
+
+class _FillsBoundedHeight extends SingleChildRenderObjectWidget {
+  const _FillsBoundedHeight({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFillsBoundedHeight();
+}
+
+class _RenderFillsBoundedHeight extends RenderProxyBox {
+  BoxConstraints _childConstraints(BoxConstraints constraints) =>
+      constraints.hasBoundedHeight
+      ? constraints.tighten(height: constraints.maxHeight)
+      : constraints;
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      child?.getDryLayout(_childConstraints(constraints)) ??
+      constraints.smallest;
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => child?.getDryBaseline(_childConstraints(constraints), baseline);
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(_childConstraints(constraints), parentUsesSize: true);
+    size = child.size;
   }
 }
 

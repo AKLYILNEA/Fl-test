@@ -65,6 +65,7 @@ class ColorScheme {
     Color? onInverseSurface,
     Color? inversePrimary,
     Color? surfaceTint,
+    StatusFills? statusFills,
   }) : _primaryContainer = primaryContainer,
        _onPrimaryContainer = onPrimaryContainer,
        _primaryFixed = primaryFixed,
@@ -102,7 +103,8 @@ class ColorScheme {
        _inverseSurface = inverseSurface,
        _onInverseSurface = onInverseSurface,
        _inversePrimary = inversePrimary,
-       _surfaceTint = surfaceTint;
+       _surfaceTint = surfaceTint,
+       _statusFills = statusFills;
 
   const ColorScheme.light({
     this.brightness = Brightness.light,
@@ -152,6 +154,7 @@ class ColorScheme {
     Color? onInverseSurface,
     Color? inversePrimary,
     Color? surfaceTint,
+    StatusFills? statusFills,
   }) : _primaryContainer = primaryContainer,
        _onPrimaryContainer = onPrimaryContainer,
        _primaryFixed = primaryFixed,
@@ -189,7 +192,8 @@ class ColorScheme {
        _inverseSurface = inverseSurface,
        _onInverseSurface = onInverseSurface,
        _inversePrimary = inversePrimary,
-       _surfaceTint = surfaceTint;
+       _surfaceTint = surfaceTint,
+       _statusFills = statusFills;
 
   const ColorScheme.dark({
     this.brightness = Brightness.dark,
@@ -239,6 +243,7 @@ class ColorScheme {
     Color? onInverseSurface,
     Color? inversePrimary,
     Color? surfaceTint,
+    StatusFills? statusFills,
   }) : _primaryContainer = primaryContainer,
        _onPrimaryContainer = onPrimaryContainer,
        _primaryFixed = primaryFixed,
@@ -276,7 +281,8 @@ class ColorScheme {
        _inverseSurface = inverseSurface,
        _onInverseSurface = onInverseSurface,
        _inversePrimary = inversePrimary,
-       _surfaceTint = surfaceTint;
+       _surfaceTint = surfaceTint,
+       _statusFills = statusFills;
 
   final Brightness brightness;
   final Color primary;
@@ -402,6 +408,9 @@ class ColorScheme {
   final Color? _surfaceTint;
   Color get surfaceTint => _surfaceTint ?? primary;
 
+  final StatusFills? _statusFills;
+  StatusFills get statusFills => _statusFills ?? StatusFills.vivid(brightness);
+
   ColorScheme copyWith({
     Brightness? brightness,
     Color? primary,
@@ -450,6 +459,7 @@ class ColorScheme {
     Color? onInverseSurface,
     Color? inversePrimary,
     Color? surfaceTint,
+    StatusFills? statusFills,
   }) {
     return ColorScheme(
       brightness: brightness ?? this.brightness,
@@ -504,6 +514,7 @@ class ColorScheme {
       onInverseSurface: onInverseSurface ?? this.onInverseSurface,
       inversePrimary: inversePrimary ?? this.inversePrimary,
       surfaceTint: surfaceTint ?? this.surfaceTint,
+      statusFills: statusFills ?? this.statusFills,
     );
   }
 
@@ -611,6 +622,7 @@ class ColorScheme {
       onInverseSurface: Color.lerp(a.onInverseSurface, b.onInverseSurface, t),
       inversePrimary: Color.lerp(a.inversePrimary, b.inversePrimary, t),
       surfaceTint: Color.lerp(a.surfaceTint, b.surfaceTint, t),
+      statusFills: StatusFills.lerp(a.statusFills, b.statusFills, t),
     );
   }
 
@@ -669,7 +681,8 @@ class ColorScheme {
         other.inverseSurface == inverseSurface &&
         other.onInverseSurface == onInverseSurface &&
         other.inversePrimary == inversePrimary &&
-        other.surfaceTint == surfaceTint;
+        other.surfaceTint == surfaceTint &&
+        other.statusFills == statusFills;
   }
 
   @override
@@ -723,6 +736,7 @@ class ColorScheme {
         tertiaryFixedDim,
         onTertiaryFixed,
         onTertiaryFixedVariant,
+        statusFills,
       ),
     ),
   );

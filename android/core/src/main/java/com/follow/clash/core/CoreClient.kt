@@ -13,13 +13,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** An error answer of the Core; [kind] is the stable `error.data.kind`, [message] is for people only. */
 class CoreCallException(
     val kind: String?,
     message: String,
     cause: Throwable? = null,
-) : Exception(message, cause)
+) : Exception(message, cause) {
+    companion object {
+        const val NOT_RUNNING = "not_running"
+    }
+}
 
 private const val INITIAL_CREDIT = 4
 private const val PROTOCOL_VERSION = 1
@@ -30,11 +35,12 @@ private val timeouts =
 
 private class Pending(
     val result: CompletableFuture<JsonElement?>,
-    val onResult: ((JsonObject) -> Unit)? = null,
+    val onResult: ((Session, Long, JsonObject) -> Unit)? = null,
 )
 
 private class Call(
     val id: Long,
+    val session: Session?,
     val result: CompletableFuture<JsonElement?>,
 )
 
@@ -42,6 +48,19 @@ private class Watch(
     val callId: Long,
     val onBatch: (JsonElement) -> Unit,
 )
+
+/** One session with the Core and what waits on it; its end settles nothing of another session. */
+private class Session {
+    @Volatile
+    var handle = 0L
+
+    @Volatile
+    var maxMessage = 0L
+    val ended = AtomicBoolean()
+    val pending = ConcurrentHashMap<Long, Pending>()
+    val watches = ConcurrentHashMap<Long, Watch>()
+    val endings = ConcurrentHashMap<Long, () -> Unit>()
+}
 
 /**
  * A JSON-RPC session of the service's own with the Core, opened on first use and kept for
@@ -59,34 +78,32 @@ class CoreClient(
     private val gson = Gson()
     private val lock = Any()
     private val ids = AtomicLong()
-    private val pending = ConcurrentHashMap<Long, Pending>()
-    private val watches = ConcurrentHashMap<Long, Watch>()
-    private val endings = ConcurrentHashMap<Long, () -> Unit>()
-
-    @Volatile
-    private var session = 0L
+    private val session = AtomicReference<Session?>()
 
     /** A call whose answer arrives when the Core has done it; it fails with [CoreCallException]. */
     fun callAsync(
         method: String,
         params: Any? = null,
     ): CompletableFuture<JsonElement?> {
-        val result = begin(method, params).result
-        val timeout =
-            timeouts.schedule(
-                { result.completeExceptionally(CoreCallException("timeout", "$method did not answer in $asyncTimeoutMillis ms")) },
-                asyncTimeoutMillis,
-                TimeUnit.MILLISECONDS,
-            )
-        result.whenComplete { _, _ -> timeout.cancel(false) }
-        return result
+        val call = begin(method, params)
+        expire(call, method, asyncTimeoutMillis)
+        return call.result
     }
 
     fun call(
         method: String,
         params: Any? = null,
         timeoutMillis: Long = this.timeoutMillis,
-    ): JsonElement? = await(begin(method, params).result, method, timeoutMillis)
+    ): JsonElement? = await(begin(method, params), method, timeoutMillis)
+
+    /** Passes a Core that is not running, and no other failure. */
+    fun callIfRunning(method: String) {
+        try {
+            call(method)
+        } catch (error: CoreCallException) {
+            if (error.kind != CoreCallException.NOT_RUNNING) throw error
+        }
+    }
 
     /** Opens a stream method for its snapshot alone and unsubscribes at once. */
     fun snapshot(
@@ -96,25 +113,46 @@ class CoreClient(
     ): JsonObject? {
         val call = begin(method, params + ("credit" to 0))
         try {
-            return await(call.result, method, timeoutMillis) as? JsonObject
+            return await(call, method, timeoutMillis) as? JsonObject
         } finally {
-            notify("\$/cancel", mapOf("id" to call.id))
+            cancel(call)
         }
     }
 
     private fun await(
-        future: CompletableFuture<JsonElement?>,
+        call: Call,
         method: String,
         timeoutMillis: Long,
     ): JsonElement? {
         try {
-            return future.get(timeoutMillis, TimeUnit.MILLISECONDS)
+            return call.result.get(timeoutMillis, TimeUnit.MILLISECONDS)
         } catch (error: ExecutionException) {
             throw error.cause as? CoreCallException ?: CoreCallException(null, error.message.orEmpty(), error)
         } catch (error: TimeoutException) {
-            future.cancel(true)
+            if (call.result.cancel(true)) cancel(call)
             throw CoreCallException("timeout", "$method did not answer in $timeoutMillis ms", error)
         }
+    }
+
+    private fun expire(
+        call: Call,
+        method: String,
+        millis: Long,
+    ) {
+        val timeout =
+            timeouts.schedule(
+                {
+                    val error = CoreCallException("timeout", "$method did not answer in $millis ms")
+                    if (call.result.completeExceptionally(error)) cancel(call)
+                },
+                millis,
+                TimeUnit.MILLISECONDS,
+            )
+        call.result.whenComplete { _, _ -> timeout.cancel(false) }
+    }
+
+    private fun cancel(call: Call) {
+        call.session?.let { notify(it, "\$/cancel", mapOf("id" to call.id)) }
     }
 
     /** Calls for the effect alone; a failure is logged. */
@@ -126,53 +164,59 @@ class CoreClient(
     }
 
     /**
-     * Subscribes to a stream method. [onEvent] gets each element of each batch, and credit goes
-     * back as batches are handled. Closing the result unsubscribes. [onLost] runs once if the
-     * stream cannot open or the session ends under it, and not after a close.
+     * Subscribes to a stream method. [onSnapshot] gets the snapshot the subscription opens with,
+     * before any event; [onEvent] gets each element of each batch, and credit goes back as batches
+     * are handled. Closing the result unsubscribes. [onLost] runs once if the stream cannot open
+     * or the session ends under it, and not after a close.
      */
     fun watch(
         method: String,
         params: Map<String, Any?>,
         onLost: () -> Unit = {},
+        onSnapshot: (JsonElement) -> Unit = {},
         onEvent: (JsonElement) -> Unit,
     ): AutoCloseable {
         val sub = AtomicLong(-1)
         val closed = AtomicBoolean()
-        val callId = ids.incrementAndGet()
-        endings[callId] = onLost
+        val lose = { if (!closed.getAndSet(true)) onLost() }
         val call =
-            begin(method, params + ("credit" to INITIAL_CREDIT), callId) { opened ->
+            begin(method, params + ("credit" to INITIAL_CREDIT), onLost = lose) { live, callId, opened ->
                 val id = opened.get("sub").asLong
                 if (closed.get()) return@begin
-                watches[id] =
+                opened.get("snapshot")?.takeUnless { it.isJsonNull }?.let(onSnapshot)
+                live.watches[id] =
                     Watch(callId) { batch ->
                         val elements = if (batch is JsonArray) batch.toList() else listOf(batch)
                         elements.forEach(onEvent)
-                        notify("\$/credit", mapOf("sub" to id, "n" to 1))
+                        notify(live, "\$/credit", mapOf("sub" to id, "n" to 1))
                     }
                 sub.set(id)
-                if (closed.get()) watches.remove(id)
+                if (closed.get()) live.watches.remove(id)
             }
         call.result.whenComplete { _, error ->
             reportFailure(method, error)
-            if (error != null) endings.remove(call.id)?.invoke()
+            if (error != null) {
+                // Closed first: an answer registering the watch now either sees it or has set sub before it is read.
+                lose()
+                call.session?.let {
+                    it.endings.remove(call.id)
+                    it.watches.remove(sub.get())
+                }
+            }
         }
+        expire(call, method, asyncTimeoutMillis)
         return AutoCloseable {
             if (closed.getAndSet(true)) return@AutoCloseable
-            endings.remove(call.id)
-            watches.remove(sub.get())
-            notify("\$/cancel", mapOf("id" to call.id))
+            call.result.complete(null)
+            val live = call.session ?: return@AutoCloseable
+            live.endings.remove(call.id)
+            live.watches.remove(sub.get())
+            cancel(call)
         }
     }
 
     fun close() {
-        val ended: Long
-        synchronized(lock) {
-            ended = session
-            session = 0L
-        }
-        if (ended != 0L) transport.close(ended)
-        failPending(CoreCallException("unavailable", "the session was closed"))
+        session.getAndSet(null)?.let { end(it, CoreCallException("unavailable", "the session was closed")) }
     }
 
     private fun reportFailure(
@@ -182,37 +226,46 @@ class CoreClient(
         if (error != null) log("$method failed: ${error.cause?.message ?: error.message}")
     }
 
+    /** Registers before reading [Session.ended], so an end racing the call either settles it or is seen here. */
     private fun begin(
         method: String,
         params: Any?,
-        id: Long = ids.incrementAndGet(),
-        onResult: ((JsonObject) -> Unit)? = null,
+        onLost: (() -> Unit)? = null,
+        onResult: ((Session, Long, JsonObject) -> Unit)? = null,
     ): Call {
+        val id = ids.incrementAndGet()
         val future = CompletableFuture<JsonElement?>()
         val live =
             try {
                 ensureReady()
             } catch (error: CoreCallException) {
                 future.completeExceptionally(error)
-                return Call(id, future)
+                return Call(id, null, future)
             }
-        pending[id] = Pending(future, onResult)
-        future.whenComplete { _, _ -> pending.remove(id) }
-        if (!transport.send(live, envelope(id, method, params))) lost(live)
-        return Call(id, future)
+        val frame = envelope(id, method, params)
+        if (frame.size > live.maxMessage) {
+            val reason = "$method is ${frame.size} bytes, more than the ${live.maxMessage} the core takes"
+            future.completeExceptionally(CoreCallException("payload_too_large", reason))
+            return Call(id, null, future)
+        }
+        live.pending[id] = Pending(future, onResult)
+        onLost?.let { live.endings[id] = it }
+        future.whenComplete { _, _ -> live.pending.remove(id) }
+        if (live.ended.get() || !transport.send(live.handle, frame)) lost(live)
+        return Call(id, live, future)
     }
 
     private fun notify(
+        live: Session,
         method: String,
         params: Any?,
     ) {
-        val live = session
-        if (live == 0L) return
+        if (live.ended.get()) return
         val message = JsonObject()
         message.addProperty("jsonrpc", "2.0")
         message.addProperty("method", method)
         message.add("params", gson.toJsonTree(params))
-        if (!transport.send(live, gson.toJson(message).toByteArray())) lost(live)
+        if (!transport.send(live.handle, gson.toJson(message).toByteArray())) lost(live)
     }
 
     private fun envelope(
@@ -228,14 +281,23 @@ class CoreClient(
         return gson.toJson(message).toByteArray()
     }
 
-    private fun ensureReady(): Long {
+    /** Only openers wait on each other here: a session's end must not wait out another's hello. */
+    private fun ensureReady(): Session {
+        session.get()?.let { return it }
         synchronized(lock) {
-            if (session != 0L) return session
-            val opened = transport.open(::onFrame)
-            if (opened == 0L) throw CoreCallException("unavailable", "the core is not running")
+            session.get()?.let { return it }
+            val opening = Session()
+            val opened =
+                try {
+                    transport.open { frame -> onFrame(opening, frame) }
+                } catch (error: Exception) {
+                    throw CoreCallException("unavailable", "the core did not open a session: ${error.message}", error)
+                }
+            if (opened == 0L) throw CoreCallException(CoreCallException.NOT_RUNNING, "the core is not running")
+            opening.handle = opened
             val id = ids.incrementAndGet()
             val hello = CompletableFuture<JsonElement?>()
-            pending[id] = Pending(hello)
+            opening.pending[id] = Pending(hello)
             val greeting =
                 mapOf(
                     "protocol" to mapOf("min" to PROTOCOL_VERSION, "max" to PROTOCOL_VERSION),
@@ -243,32 +305,39 @@ class CoreClient(
                 )
             try {
                 check(transport.send(opened, envelope(id, "core.hello", greeting))) { "the core refused the session" }
-                hello.get(timeoutMillis, TimeUnit.MILLISECONDS)
+                val greeted = hello.get(timeoutMillis, TimeUnit.MILLISECONDS) as? JsonObject
+                val limit = greeted?.getAsJsonObject("limits")?.get("maxMessage")
+                opening.maxMessage = checkNotNull(limit) { "the hello names no message limit" }.asLong
             } catch (error: Exception) {
-                pending.remove(id)
-                transport.close(opened)
-                throw CoreCallException("unavailable", "the core did not greet: ${error.message}", error)
+                val failure = CoreCallException("unavailable", "the core did not greet: ${error.message}", error)
+                end(opening, failure)
+                throw failure
             }
-            session = opened
-            return opened
+            session.set(opening)
+            return opening
         }
     }
 
-    private fun lost(live: Long) {
-        synchronized(lock) {
-            if (session == live) session = 0L
-        }
-        transport.close(live)
-        failPending(CoreCallException("unavailable", "the session was lost"))
+    private fun lost(live: Session) {
+        session.compareAndSet(live, null)
+        end(live, CoreCallException("unavailable", "the session was lost"))
     }
 
-    private fun failPending(error: CoreCallException) {
-        pending.values.toList().forEach { it.result.completeExceptionally(error) }
-        watches.clear()
-        endings.keys.toList().forEach { endings.remove(it)?.invoke() }
+    /** Settles what waits on [live]; a second call settles only what registered since the first. */
+    private fun end(
+        live: Session,
+        error: CoreCallException,
+    ) {
+        if (live.ended.compareAndSet(false, true)) transport.close(live.handle)
+        live.pending.values.toList().forEach { it.result.completeExceptionally(error) }
+        live.watches.clear()
+        live.endings.keys.toList().forEach { live.endings.remove(it)?.invoke() }
     }
 
-    private fun onFrame(bytes: ByteArray): Boolean {
+    private fun onFrame(
+        live: Session,
+        bytes: ByteArray,
+    ): Boolean {
         val message =
             try {
                 JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
@@ -278,17 +347,22 @@ class CoreClient(
             }
         val id = message.get("id")
         when {
-            id != null && !id.isJsonNull -> answer(id.asLong, message)
-            message.get("method")?.asString == "\$/event" -> event(message.getAsJsonObject("params"))
+            id != null && !id.isJsonNull -> answer(live, id.asLong, message)
+            message.get("method")?.asString == "\$/event" -> event(live, message.getAsJsonObject("params"))
+            message.get("error") is JsonObject -> {
+                val error = failure(message.getAsJsonObject("error"))
+                log("the core refused a message it could not tie to a call: ${error.message}")
+            }
         }
         return true
     }
 
     private fun answer(
+        live: Session,
         id: Long,
         message: JsonObject,
     ) {
-        val entry = pending[id] ?: return
+        val entry = live.pending[id] ?: return
         val error = message.getAsJsonObject("error")
         if (error != null) {
             entry.result.completeExceptionally(failure(error))
@@ -296,21 +370,24 @@ class CoreClient(
         }
         val result = message.get("result")
         try {
-            if (result != null && result.isJsonObject) entry.onResult?.invoke(result.asJsonObject)
+            if (result != null && result.isJsonObject) entry.onResult?.invoke(live, id, result.asJsonObject)
             entry.result.complete(result)
         } catch (error: Exception) {
             entry.result.completeExceptionally(CoreCallException(null, error.message.orEmpty(), error))
         }
     }
 
-    private fun event(params: JsonObject) {
+    private fun event(
+        live: Session,
+        params: JsonObject,
+    ) {
         val sub = params.get("sub").asLong
         if (params.get("resync")?.asBoolean == true) {
-            watches.remove(sub)?.let { endings.remove(it.callId)?.invoke() }
+            live.watches.remove(sub)?.let { live.endings.remove(it.callId)?.invoke() }
             return
         }
         val data = params.get("data") ?: return
-        watches[sub]?.onBatch?.invoke(data)
+        live.watches[sub]?.onBatch?.invoke(data)
     }
 
     private fun failure(error: JsonObject): CoreCallException {

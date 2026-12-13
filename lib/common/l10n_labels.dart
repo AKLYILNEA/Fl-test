@@ -17,6 +17,7 @@ extension PageLabelL10n on PageLabel {
       PageLabel.requests => appLocalizations.requests,
       PageLabel.resources => appLocalizations.resources,
       PageLabel.dns => appLocalizations.dnsQueries,
+      PageLabel.usage => appLocalizations.trafficUsage,
     };
   }
 }
@@ -201,7 +202,7 @@ extension RecordFacetKindL10n on RecordFacetKind {
 extension ServiceFaultL10n on ServiceFault {
   String get serviceLabel {
     final appLocalizations = currentAppLocalizations;
-    final name = switch (service) {
+    final kind = switch (service) {
       FaultService.mixed => appLocalizations.mixedPort,
       FaultService.http => appLocalizations.httpPort,
       FaultService.socks => appLocalizations.socksPort,
@@ -209,9 +210,11 @@ extension ServiceFaultL10n on ServiceFault {
       FaultService.tproxy => appLocalizations.tproxyPort,
       FaultService.tun => appLocalizations.tun,
       FaultService.dns => appLocalizations.dnsServer,
+      FaultService.mesh => appLocalizations.tailscale,
+      FaultService.listener => appLocalizations.inbound,
       FaultService.unknown => appLocalizations.other,
     };
-    return address.isEmpty ? name : '$name $address';
+    return [kind, name, address].where((part) => part.isNotEmpty).join(' ');
   }
 
   String get reasonLabel {
@@ -233,6 +236,21 @@ extension ServiceStartFailureL10n on ServiceStartFailure {
       ServiceStartFailure.vpnPermission =>
         appLocalizations.vpnPermissionNotGranted,
       ServiceStartFailure.service => appLocalizations.vpnServiceStartFailed,
+    };
+  }
+}
+
+extension TailnetPhaseL10n on TailnetPhase {
+  String get label {
+    final appLocalizations = currentAppLocalizations;
+    return switch (this) {
+      TailnetPhase.off => appLocalizations.tailnetOff,
+      TailnetPhase.idle => appLocalizations.tailnetIdle,
+      TailnetPhase.connecting => appLocalizations.connecting,
+      TailnetPhase.needsLogin => appLocalizations.needsSignIn,
+      TailnetPhase.needsApproval => appLocalizations.needsApproval,
+      TailnetPhase.connected => appLocalizations.connected,
+      TailnetPhase.failed => appLocalizations.tailnetFailed,
     };
   }
 }

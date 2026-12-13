@@ -158,22 +158,23 @@ String trackerHeadline(
   AppLocalizations appLocalizations,
   TrackerInfo trackerInfo,
   String lifetime,
-) => trackerHeadlineParts(
-  appLocalizations,
-  trackerInfo,
-  lifetime,
-).map((part) => part.text).join(' · ');
+) => [
+  trackerInfo.metadata.process.trim(),
+  for (final part in trackerHeadlineLabels(
+    appLocalizations,
+    trackerInfo,
+    lifetime,
+  ))
+    part.text,
+].where((part) => part.isNotEmpty).join(' · ');
 
-List<({String text, bool failed})> trackerHeadlineParts(
+List<({String text, bool failed})> trackerHeadlineLabels(
   AppLocalizations appLocalizations,
   TrackerInfo trackerInfo,
   String lifetime,
 ) => [
-  for (final part in [
-    trackerInfo.metadata.process.trim(),
-    trackerInfo.chains.firstOrNull ?? '',
-  ])
-    if (part.isNotEmpty) (text: part, failed: false),
+  if (trackerInfo.chains.firstOrNull case final node? when node.isNotEmpty)
+    (text: node, failed: false),
   if (trackerInfo.failure != null) ...[
     (text: appLocalizations.connectionsFailed, failed: true),
     (text: lifetime, failed: false),
@@ -229,6 +230,9 @@ String trackerLifetimeText(TrackerInfo trackerInfo, DateTime now) {
   }
   return '${elapsed ~/ 3600}:${twoDigits(elapsed ~/ 60 % 60)}:$seconds';
 }
+
+String trackerTotalText(TrackerInfo trackerInfo) =>
+    (trackerInfo.upload + trackerInfo.download).traffic.show;
 
 String trackerSpeedText(TrackerInfo trackerInfo) {
   final speed =

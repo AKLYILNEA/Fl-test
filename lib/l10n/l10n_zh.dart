@@ -42,6 +42,110 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resources => '资源';
 
   @override
+  String get usageDay => '日';
+
+  @override
+  String get usageWeek => '周';
+
+  @override
+  String get usageMonth => '月';
+
+  @override
+  String get usageToday => '今天';
+
+  @override
+  String get usageYesterday => '昨天';
+
+  @override
+  String get usageThisWeek => '本周';
+
+  @override
+  String get usageLastWeek => '上周';
+
+  @override
+  String get usageThisMonth => '本月';
+
+  @override
+  String get usageLastMonth => '上月';
+
+  @override
+  String get usagePrevious => '上一段';
+
+  @override
+  String get usageNext => '下一段';
+
+  @override
+  String get usageProxy => '代理';
+
+  @override
+  String get usageApps => '应用';
+
+  @override
+  String get usageDomains => '域名';
+
+  @override
+  String get usageNodes => '节点';
+
+  @override
+  String usageAllDay(Object period) {
+    return '$period全天';
+  }
+
+  @override
+  String usageProxyShare(Object percent) {
+    return '代理占 $percent%';
+  }
+
+  @override
+  String usageLargestShown(Object count) {
+    return '仅显示用量最大的 $count 项';
+  }
+
+  @override
+  String get usageAllApps => '全部应用';
+
+  @override
+  String get usageAllDomains => '全部域名';
+
+  @override
+  String get usageAllNodes => '全部节点';
+
+  @override
+  String get usageAppDetail => '应用详情';
+
+  @override
+  String get usageDomainDetail => '域名详情';
+
+  @override
+  String get usageNodeDetail => '节点详情';
+
+  @override
+  String get usageHosts => '主机名';
+
+  @override
+  String usageShare(Object percent) {
+    return '占 $percent%';
+  }
+
+  @override
+  String get usageOff => '流量统计已关闭';
+
+  @override
+  String get usageOffNotice => '之后的流量不会记录';
+
+  @override
+  String get usageOffDesc => '开启后记录应用、域名和节点的用量，数据只保存在本机';
+
+  @override
+  String get usageNotRecording => '不记录新流量';
+
+  @override
+  String get usageNoTraffic => '暂无流量';
+
+  @override
+  String get usageTodayNarrow => '今';
+
+  @override
   String get trafficUsage => '流量统计';
 
   @override
@@ -165,6 +269,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tun => '虚拟网卡';
 
   @override
+  String get tailscale => 'Tailscale';
+
+  @override
   String get tunDesc => '虚拟网卡仅在管理员模式生效。';
 
   @override
@@ -262,6 +369,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get autoUpdate => '自动更新';
+
+  @override
+  String get directUpdate => '通过直连更新';
 
   @override
   String get autoUpdateInterval => '自动更新间隔';
@@ -398,6 +508,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get core => '内核';
+
+  @override
+  String get ui => 'UI';
 
   @override
   String get tabAnimation => '选项卡动画';
@@ -969,10 +1082,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleSetEmptyTip => '规则集中没有可用的条目';
 
   @override
-  String get ruleSetMixedTip => '规则集同时包含域名和 IP 段，无法判断类型';
-
-  @override
-  String get ruleSetInvalidTip => '无法读取该 mrs 文件';
+  String get ruleSetInvalidTip => '无法将该文件读作规则集';
 
   @override
   String get subscriptionInfo => '订阅信息';
@@ -1479,9 +1589,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scriptFailed => '脚本运行失败';
 
   @override
-  String get sourceIp => '源 IP';
-
-  @override
   String get noResolve => '不解析 IP';
 
   @override
@@ -1794,12 +1901,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connecting => '连接中…';
 
   @override
-  String get restartCoreTip => '您确定要重启核心吗？';
-
-  @override
-  String get forceRestartCoreTip => '您确定要强制重启核心吗？';
-
-  @override
   String get dnsHijacking => 'DNS 劫持';
 
   @override
@@ -1873,6 +1974,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String monthsAgo(num count) {
     return '$count 个月前';
+  }
+
+  @override
+  String weeksAgo(num count) {
+    return '$count 周前';
   }
 
   @override
@@ -2001,6 +2107,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invalidBackupFile => '无效备份文件';
 
   @override
+  String backupTooManyFiles(Object count) {
+    return '备份文件数量超过上限（最多 $count 个）';
+  }
+
+  @override
+  String backupTooLarge(Object size) {
+    return '备份解压后大小超过 $size MB 上限';
+  }
+
+  @override
   String get pruneCache => '修剪缓存';
 
   @override
@@ -2056,6 +2172,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get helperCorruptTip => 'Helper 服务不可用，无法启用 TUN 模式，请重新安装 FlClash。';
+
+  @override
+  String get helperInsecureDirTip =>
+      'Helper 的副本目录（Program Files 下的 FlClashHelperService）可被其他账号修改，无法注册 Helper 服务。请检查该目录的权限后重试。';
 
   @override
   String get tunAuthorizationFailed => '虚拟网卡授权失败，本次运行不使用虚拟网卡。';
@@ -2472,6 +2592,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scrollToSelected => '滚动到已选';
 
   @override
+  String viewAllInApp(Object count) {
+    return '在应用中查看全部（共 $count 个）';
+  }
+
+  @override
   String get showMore => '展开';
 
   @override
@@ -2488,6 +2613,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noSearchResults => '没有匹配的结果';
+
+  @override
+  String get noActiveConnections => '暂无活动连接';
+
+  @override
+  String get noFailedConnections => '暂无失败的连接';
+
+  @override
+  String get noFailedDnsQueries => '暂无失败的DNS查询';
+
+  @override
+  String get noCachedDnsQueries => '暂无命中缓存的DNS查询';
+
+  @override
+  String get noFailedHttpRequests => '暂无失败的 HTTP 请求';
+
+  @override
+  String get noRewrittenHttpRequests => '暂无改写过的 HTTP 请求';
 
   @override
   String get showPassword => '显示密码';
@@ -2516,9 +2659,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ipAddress => 'IP 地址';
 
   @override
-  String get ipQualityLevel => '等级';
-
-  @override
   String get ipQualityGood => '优';
 
   @override
@@ -2543,9 +2683,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ipTypeHosting => '机房';
 
   @override
-  String get ipFlags => '命中标记';
-
-  @override
   String get ipFlagProxy => '代理';
 
   @override
@@ -2564,10 +2701,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ipAsn => 'ASN';
 
   @override
-  String get ipQualitySource => '采用来源';
-
-  @override
-  String get ipQualitySources => '各来源';
+  String get ipQualitySources => '来源';
 
   @override
   String get ipQualityFailed => '类型查询失败';
@@ -2583,6 +2717,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ipSourceIpMismatch => '出站 IP 不一致';
+
+  @override
+  String get ipScore => '纯净度';
+
+  @override
+  String get ipScoreBreakdown => '评分明细';
+
+  @override
+  String get ipScoreClear => '无记录';
+
+  @override
+  String ipScoreHits(Object hits, Object total) {
+    return '$hits/$total 个来源命中';
+  }
+
+  @override
+  String get ipScoreUnavailable => '暂无评分';
+
+  @override
+  String get ipScoreNoDeductions => '无扣分';
 
   @override
   String get hideIp => '隐藏 IP';
@@ -2933,6 +3087,21 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get caCertificate => 'CA 证书';
+
+  @override
+  String get valueSet => '已设置';
+
+  @override
+  String get clearText => '清空';
+
+  @override
+  String get clientCertificate => '客户端证书';
+
+  @override
+  String get clientPrivateKey => '客户端私钥';
+
+  @override
   String get additionalPrefix => '名称前缀';
 
   @override
@@ -3066,7 +3235,178 @@ class AppLocalizationsZh extends AppLocalizations {
   String get udpRelayMode => 'UDP 中继模式';
 
   @override
-  String get allowedIps => '允许的 IP';
+  String get certFingerprint => '证书指纹';
+
+  @override
+  String get certVerifyName => '证书校验名称';
+
+  @override
+  String get disableSni => '禁用 SNI';
+
+  @override
+  String get serverIp => '服务器 IP';
+
+  @override
+  String get token => '令牌';
+
+  @override
+  String get heartbeatInterval => '心跳间隔（毫秒）';
+
+  @override
+  String get requestTimeout => '请求超时（毫秒）';
+
+  @override
+  String get handshakeTimeout => '握手超时（秒）';
+
+  @override
+  String get keepAliveInterval => '保活间隔（毫秒）';
+
+  @override
+  String get persistentKeepalive => '持久保活（秒）';
+
+  @override
+  String get packetEncoding => '数据包编码';
+
+  @override
+  String get maxUdpPacketSize => 'UDP 中继数据包上限';
+
+  @override
+  String get encryption => '加密';
+
+  @override
+  String get portRange => '端口范围';
+
+  @override
+  String get multiplexing => '多路复用';
+
+  @override
+  String get hostKey => '主机密钥';
+
+  @override
+  String get hostKeyAlgorithms => '主机密钥算法';
+
+  @override
+  String get serverIpRefreshInterval => '服务器 IP 刷新间隔（秒）';
+
+  @override
+  String get pingInterval => 'Ping 间隔（秒）';
+
+  @override
+  String get pingRestartTimeout => 'Ping 超时重启（秒）';
+
+  @override
+  String get transitionWindow => '密钥过渡时间（秒）';
+
+  @override
+  String get idleSessionCheckInterval => '空闲会话检查间隔（秒）';
+
+  @override
+  String get idleSessionTimeout => '空闲会话超时（秒）';
+
+  @override
+  String get minIdleSessions => '最少空闲会话数';
+
+  @override
+  String get maxConnections => '最大连接数';
+
+  @override
+  String get minStreams => '最少流数';
+
+  @override
+  String get maxStreams => '最大流数';
+
+  @override
+  String get maxOpenStreams => '最大并发流数';
+
+  @override
+  String get insecureConcurrency => '不安全并发数';
+
+  @override
+  String get maxBytesPerPost => '单次 POST 最大字节数';
+
+  @override
+  String get minPostInterval => 'POST 最小间隔（毫秒）';
+
+  @override
+  String get maxDatagramFrameSize => '数据报帧大小上限';
+
+  @override
+  String get streamReceiveWindow => '流接收窗口';
+
+  @override
+  String get connectionReceiveWindow => '连接接收窗口';
+
+  @override
+  String get initialStreamReceiveWindow => '流初始接收窗口';
+
+  @override
+  String get maxStreamReceiveWindow => '流最大接收窗口';
+
+  @override
+  String get initialConnectionReceiveWindow => '连接初始接收窗口';
+
+  @override
+  String get maxConnectionReceiveWindow => '连接最大接收窗口';
+
+  @override
+  String get disableMtuDiscovery => '禁用 MTU 探测';
+
+  @override
+  String get connectionReuse => '连接复用';
+
+  @override
+  String get disableReuse => '禁用连接复用';
+
+  @override
+  String get clientMetadata => '客户端元数据';
+
+  @override
+  String get minPacketSize => '最小数据包大小';
+
+  @override
+  String get maxPacketSize => '最大数据包大小';
+
+  @override
+  String get handshakeMode => '握手模式';
+
+  @override
+  String get trafficPattern => '流量模式';
+
+  @override
+  String get padding => '填充';
+
+  @override
+  String get tcpOnly => '仅 TCP';
+
+  @override
+  String get statistics => '统计';
+
+  @override
+  String get quicVersions => 'QUIC 版本';
+
+  @override
+  String get forwarding => '转发';
+
+  @override
+  String get rematchName => '重匹配名称';
+
+  @override
+  String get subRule => '子规则';
+
+  @override
+  String get keyDirection => '密钥方向';
+
+  @override
+  String get dataCiphers => '数据加密算法';
+
+  @override
+  String get fallbackDataCipher => '备用数据加密算法';
+
+  @override
+  String get peerInfo => '对端信息';
+
+  @override
+  String get userKey => '用户密钥';
 
   @override
   String get remoteDnsResolve => '远程 DNS 解析';
@@ -3117,7 +3457,28 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get ipQualityShort => '质量';
+  String get ipQuality => '质量';
+
+  @override
+  String get ipTypeResidentialShort => '住宅';
+
+  @override
+  String get ipTypeMobileShort => '移动网络';
+
+  @override
+  String get ipTypeBusinessShort => '商业';
+
+  @override
+  String get ipTypeHostingShort => '机房';
+
+  @override
+  String get ipQualityGoodShort => '优';
+
+  @override
+  String get ipQualityNormalShort => '普通';
+
+  @override
+  String get ipQualityRiskyShort => '风险';
 
   @override
   String get ipTypeUnknown => '类型未知';
@@ -3191,12 +3552,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get traffic => '流量';
 
   @override
-  String get totalDownload => '下载总量';
-
-  @override
-  String get totalUpload => '上传总量';
-
-  @override
   String get initiatorShort => '发起';
 
   @override
@@ -3215,13 +3570,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memoryInfoDesc => '应用与内核占用的内存';
 
   @override
-  String get editDashboard => '编辑仪表盘';
-
-  @override
   String get done => '完成';
 
   @override
   String get dashboardAddableSection => '可添加';
+
+  @override
+  String get statusCardSettings => '状态卡设置';
+
+  @override
+  String get statusExitAddress => '出口 IP 检测';
+
+  @override
+  String get statusExitAddressDesc => '关闭后显示运行时长、配置和出站模式';
+
+  @override
+  String get statusStyleClassic => '经典';
+
+  @override
+  String get statusStyleBloom => '盛开';
+
+  @override
+  String dashboardReplaceCard(Object name) {
+    return '替换「$name」';
+  }
 
   @override
   String customImportDroppedSubRules(num count, Object label) {
@@ -3627,11 +3999,6 @@ class AppLocalizationsZh extends AppLocalizations {
       'URL-REGEX 和 USER-AGENT 规则改作 URL 重写，HTTPS 只对主机名中的主机生效。';
 
   @override
-  String mitmExtendedMatchingNote(Object count) {
-    return '其中 $count 条使用扩展匹配';
-  }
-
-  @override
   String mitmActionModule(Object module) {
     return '来自 $module';
   }
@@ -3866,6 +4233,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mitmModuleUnreadableRisk => '无法读取模块文件，不清楚它会改动什么。只在信任其来源时开启。';
 
   @override
+  String get mitmModuleHostsUnread => '无法读取此模块的主机名';
+
+  @override
   String get skipServerCertVerify => '跳过服务器证书验证';
 
   @override
@@ -3881,9 +4251,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String invalidOfCount(Object invalid, Object total) {
     return '$total 条中 $invalid 条无效';
   }
-
-  @override
-  String get batchLineInputTip => '每行一项';
 
   @override
   String get downloadingUpdate => '正在下载更新';
@@ -4036,6 +4403,26 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String configWarningNodes(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个节点',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String configWarningPlaces(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 处',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get httpPort => 'HTTP端口';
 
   @override
@@ -4043,6 +4430,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serviceFaults => '未能启动的服务';
+
+  @override
+  String serviceFaultsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '有 $count 个服务未能启动',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get faultAddressInUse => '地址已被占用。';
@@ -4114,6 +4511,189 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同一字段的条件满足其一即可，不同字段的都要满足。';
+
+  @override
+  String get meshNetworks => '组网';
+
+  @override
+  String get enableTailscale => '启用 Tailscale';
+
+  @override
+  String get tailnetOff => '未开启';
+
+  @override
+  String get tailnetIdle => '启动后连接';
+
+  @override
+  String get needsSignIn => '需要登录';
+
+  @override
+  String get needsApproval => '等待批准';
+
+  @override
+  String get tailnetFailed => '出错';
+
+  @override
+  String get localAddress => '本机地址';
+
+  @override
+  String get meshTunOffNote => '未开启 TUN 时，只有支持代理的应用能访问此网络。';
+
+  @override
+  String get signIn => '登录';
+
+  @override
+  String get exitNode => '出口节点';
+
+  @override
+  String get acceptSubnetRoutes => '接受子网路由';
+
+  @override
+  String get meshDevices => '设备';
+
+  @override
+  String onlineOfTotal(Object online, Object total) {
+    return '$online/$total 在线';
+  }
+
+  @override
+  String get meshExitNodeNote => '出口节点只用于规则或代理组中指向 TAILSCALE 的流量。';
+
+  @override
+  String get meshSubnetBypassNote =>
+      '开启“绕过私有路由地址”时，10.0.0.0/8 和 192.168.0.0/16 内的子网路由不经过 FlClash。';
+
+  @override
+  String get deviceName => '设备名称';
+
+  @override
+  String get controlServer => '控制服务器';
+
+  @override
+  String get authKey => '认证密钥';
+
+  @override
+  String optionalUsesNamed(Object name) {
+    return '可选，留空用 $name';
+  }
+
+  @override
+  String get optionalUsesOfficialControl => '可选，留空用 Tailscale 官方服务器';
+
+  @override
+  String get authKeyEmptyTip => '可选，留空用浏览器登录';
+
+  @override
+  String get advancedOptions => '高级';
+
+  @override
+  String get ephemeralDevice => '临时设备';
+
+  @override
+  String get exitNodeLanAccess => '使用出口节点时允许访问局域网';
+
+  @override
+  String get signOut => '退出登录';
+
+  @override
+  String get signOutTailscaleTip => '退出后本机将离开 tailnet，需重新登录才能连接。';
+
+  @override
+  String get signOutAuthKeyTip => '本机不会再使用已保存的认证密钥，换一个新密钥才会生效。';
+
+  @override
+  String onlineDevices(Object count) {
+    return '在线 $count';
+  }
+
+  @override
+  String offlineDevices(Object count) {
+    return '离线 $count';
+  }
+
+  @override
+  String lastSeenAt(Object time) {
+    return '上次在线 $time';
+  }
+
+  @override
+  String get subnetRoutes => '子网路由';
+
+  @override
+  String get keyExpiry => '密钥到期';
+
+  @override
+  String get ping => 'Ping';
+
+  @override
+  String pingRelayed(Object via) {
+    return '经 $via 中继';
+  }
+
+  @override
+  String pingViaPeer(Object via) {
+    return '经节点 $via 中继';
+  }
+
+  @override
+  String get tailnetConnectedTitle => 'Tailscale 已连接';
+
+  @override
+  String get tailnetConnectingTitle => '正在连接 Tailscale';
+
+  @override
+  String get tailnetConnectingDesc => '正在向控制服务器获取网络信息。';
+
+  @override
+  String get tailnetSignInTitle => '需要登录 Tailscale';
+
+  @override
+  String get tailnetSignInDesc => '在浏览器中完成登录后自动连接。';
+
+  @override
+  String get tailnetSignInPending => '正在获取登录链接…';
+
+  @override
+  String get tailnetApprovalTitle => '等待管理员批准';
+
+  @override
+  String get tailnetApprovalDesc => '已登录，管理员批准此设备后自动连接。';
+
+  @override
+  String get tailnetFailedTitle => 'Tailscale 连接失败';
+
+  @override
+  String get manage => '管理';
+
+  @override
+  String get notSignedIn => '尚未登录';
+
+  @override
+  String thisDeviceAddress(Object address) {
+    return '本机 $address';
+  }
+
+  @override
+  String exitNodeNamed(Object name) {
+    return '出口节点：$name';
+  }
+
+  @override
+  String get trustSubscription => '信任此订阅';
+
+  @override
+  String get trustSubscriptionDesc =>
+      '信任后保留订阅里的入站，它们可能对局域网开放且没有认证。仅建议信任自己的配置或可信的订阅。';
+
+  @override
+  String ignoredInbounds(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已忽略此订阅的 $count 个入站，可在订阅设置中信任',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get outboundIpAddress => '出站 IP 地址';
@@ -4707,4 +5287,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get projectUrl => '项目地址';
+
+  @override
+  String get ipFlags => '命中标记';
 }

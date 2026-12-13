@@ -17,10 +17,15 @@ final class _FakeIpcServer implements IpcServer {
   Object? sendError;
   Object? closeError;
   int closeCount = 0;
+  BigInt _nextPeer = BigInt.one;
+
+  /// The peer the native side writes to, which can run ahead of its events.
+  BigInt? peer;
 
   void _add(
     IpcEventKind kind, {
     int? pid,
+    BigInt? connection,
     List<int> payload = const [],
     String? error,
   }) {
@@ -31,13 +36,28 @@ final class _FakeIpcServer implements IpcServer {
       IpcEvent(
         kind: kind,
         pid: pid,
+        connection: connection,
         payload: Uint8List.fromList(payload),
         error: error,
       ),
     );
   }
 
-  void connect([int? pid]) => _add(IpcEventKind.connected, pid: pid);
+  void connect([int? pid]) {
+    final connection = acceptSilently();
+    _add(IpcEventKind.connected, pid: pid, connection: connection);
+  }
+
+  /// The connected event for a peer [acceptSilently] already took.
+  void announce([int? pid]) {
+    _add(IpcEventKind.connected, pid: pid, connection: peer);
+  }
+
+  BigInt acceptSilently() {
+    final connection = _nextPeer;
+    _nextPeer += BigInt.one;
+    return peer = connection;
+  }
 
   void message(List<int> payload) {
     _add(IpcEventKind.message, payload: payload);
@@ -61,6 +81,15 @@ final class _FakeIpcServer implements IpcServer {
       Error.throwWithStackTrace(error, StackTrace.current);
     }
     sent.add(message);
+  }
+
+  @override
+  bool sendTo({required List<int> message, required BigInt connection}) {
+    if (connection != peer) {
+      return false;
+    }
+    sent.add(message);
+    return true;
   }
 
   @override
@@ -162,6 +191,36 @@ void main() {
       expect(boundAddresses, hasLength(1));
     });
 
+    test(
+      'after a connection wait times out a later wait still connects',
+      () async {
+        await transport.open();
+        await expectLater(
+          transport.waitUntilConnected(const Duration(milliseconds: 1)),
+          throwsA(isA<TimeoutException>()),
+        );
+
+        final waiting = transport.waitUntilConnected(
+          const Duration(seconds: 1),
+        );
+        await _authenticate(transport, server, pid: 4321);
+
+        expect((await waiting).pid, 4321);
+      },
+    );
+
+    test('a connection wait ends with the transport', () async {
+      await transport.open();
+
+      final waiting = expectLater(
+        transport.waitUntilConnected(const Duration(seconds: 5)),
+        throwsA(isA<StateError>()),
+      );
+      await transport.close();
+
+      await waiting;
+    });
+
     test('waitUntilConnected waits for a connected event', () async {
       await transport.open();
 
@@ -180,6 +239,52 @@ void main() {
       transport.send(utf8.encode('hello'));
 
       expect(server.sent, [utf8.encode('hello')]);
+    });
+
+    test('a frame for a connection the native side has replaced is not '
+        'sent, even before the events say so', () async {
+      await transport.open();
+      await _authenticate(transport, server);
+      final generation = transport.connection!.generation;
+
+      expect(transport.sendTo(utf8.encode('current'), generation), isTrue);
+      server.acceptSilently();
+
+      expect(transport.sendTo(utf8.encode('stale'), generation), isFalse);
+      expect(server.sent, [utf8.encode('current')]);
+    });
+
+    test('a peer replaced while it proves the session is dropped with its '
+        'queued frames, and the next peer proves that session', () async {
+      final delivered = <List<int>>[];
+      transport.frames.listen(delivered.add);
+      await transport.open();
+      transport.expectSession(_token);
+      final connected = transport.waitUntilConnected(
+        const Duration(seconds: 5),
+      );
+      server.connect();
+      server.acceptSilently();
+
+      server.message(CoreHandshakePeer(_token).opening());
+      server.message(utf8.encode('stale'));
+      server.disconnect();
+      await pumpEventQueue();
+      expect(server.sent, isEmpty);
+      expect(transport.connection, isNull);
+
+      server.announce(4321);
+      final core = CoreHandshakePeer(_token);
+      server.message(core.opening());
+      await pumpEventQueue();
+      server.message(core.answer(server.sent.removeLast()));
+      await pumpEventQueue();
+
+      expect((await connected).pid, 4321);
+      expect(transport.state, DesktopTransportState.connected);
+      server.message(utf8.encode('current'));
+      await pumpEventQueue();
+      expect(delivered, [utf8.encode('current')]);
     });
 
     test('refuses to send before it is open and after it is closed', () async {

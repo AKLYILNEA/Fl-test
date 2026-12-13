@@ -32,7 +32,8 @@ class CounterDemand extends ChangeNotifier {
 }
 
 class ConnectionBook {
-  final _open = <int, TrackerInfo>{};
+  /// Each hash taken as the connection opened; only its counters move after.
+  final _open = <int, ({TrackerInfo tracker, int detail})>{};
 
   final demand = CounterDemand();
 
@@ -53,21 +54,16 @@ class ConnectionBook {
         for (final info in snapshot.connections) {
           final known = previous[info.id];
           if (known != null) {
-            if (known.upload == info.upload &&
-                known.download == info.download) {
+            if (known.tracker.upload == info.upload &&
+                known.tracker.download == info.download) {
               _open[info.id] = known;
               continue;
             }
-            _open[info.id] = known.copyWith(
-              upload: info.upload,
-              download: info.download,
-            );
+            _count(known, info.upload, info.download);
             counters[info.id] = (upload: info.upload, download: info.download);
             continue;
           }
-          final tracker = trackerOf(info);
-          _open[info.id] = tracker;
-          opened.add(tracker);
+          _opened(trackerOf(info), opened);
         }
         final closed = [
           for (final id in previous.keys)
@@ -87,9 +83,7 @@ class ConnectionBook {
   ConnectionChange _change(ConnectionDelta delta) {
     final opened = <TrackerInfo>[];
     for (final info in delta.opened) {
-      final tracker = trackerOf(info);
-      _open[info.id] = tracker;
-      opened.add(tracker);
+      _opened(trackerOf(info), opened);
     }
     final counters = <int, RequestTraffic>{};
     for (final counter in delta.counters) {
@@ -97,12 +91,9 @@ class ConnectionBook {
         upload: counter.upload,
         download: counter.download,
       );
-      final tracker = _open[counter.id];
-      if (tracker != null) {
-        _open[counter.id] = tracker.copyWith(
-          upload: counter.upload,
-          download: counter.download,
-        );
+      final known = _open[counter.id];
+      if (known != null) {
+        _count(known, counter.upload, counter.download);
       }
     }
     for (final id in delta.closed) {
@@ -122,10 +113,11 @@ class ConnectionBook {
     void take(int id, int upload, int download) {
       final known = _open[id];
       if (known == null ||
-          known.upload == upload && known.download == download) {
+          known.tracker.upload == upload &&
+              known.tracker.download == download) {
         return;
       }
-      _open[id] = known.copyWith(upload: upload, download: download);
+      _count(known, upload, download);
       counters[id] = (upload: upload, download: download);
     }
 
@@ -142,5 +134,31 @@ class ConnectionBook {
     return counters;
   }
 
-  List<TrackerInfo> list() => _open.values.toList(growable: false);
+  void _opened(TrackerInfo tracker, List<TrackerInfo> opened) {
+    _open[tracker.id] = (tracker: tracker, detail: trackerDetailHash(tracker));
+    opened.add(tracker);
+  }
+
+  void _count(
+    ({TrackerInfo tracker, int detail}) known,
+    int upload,
+    int download,
+  ) {
+    _open[known.tracker.id] = (
+      tracker: known.tracker.copyWith(upload: upload, download: download),
+      detail: known.detail,
+    );
+  }
+
+  ({List<TrackerInfo> trackers, Int64List details}) read() {
+    final opens = _open.values.toList(growable: false);
+    final details = Int64List(opens.length);
+    for (final (index, open) in opens.indexed) {
+      details[index] = open.detail;
+    }
+    return (
+      trackers: [for (final open in opens) open.tracker],
+      details: details,
+    );
+  }
 }

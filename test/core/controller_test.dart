@@ -11,19 +11,32 @@ import 'package:fl_clash/core/api/mapping.dart';
 import 'package:fl_clash/core/api/model_api.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' show isWithin;
 
 import '../helpers/app_paths.dart';
 import '../helpers/core_mocks.dart';
+import 'package:fl_clash/plugins/service.dart';
 
 const _options = CoreOptions(testUrl: 'http://x.com');
 
 const _applied = CoreLifecycleResult(
   revision: 1,
   outcome: CoreLifecycleOutcome.applied,
+);
+
+const _vpnOptions = VpnOptions(
+  enable: true,
+  port: 7890,
+  ipv6: false,
+  dnsHijacking: false,
+  accessControlProps: AccessControlProps(),
+  allowBypass: false,
+  systemProxy: false,
+  bypassDomain: [],
 );
 
 void main() {
@@ -42,56 +55,45 @@ void main() {
     mocks = coreMocks();
     controller = mocks.controller;
     api = mocks.api;
-    CoreController.resetInstance();
-  });
-
-  tearDown(CoreController.resetInstance);
-
-  group('CoreController singleton', () {
-    test('test constructor injects the backend', () {
-      final instance = CoreController.test(mocks.backend);
-
-      expect(instance, isA<CoreController>());
-      expect(instance.api, same(api));
-    });
-
-    test('resetInstance allows fresh construction', () {
-      CoreController.test(mocks.backend);
-      CoreController.resetInstance();
-      final instance = CoreController.test(mocks.backend);
-      expect(instance, isA<CoreController>());
-    });
   });
 
   group('lifecycle methods', () {
-    test('start, restart, stop, and close delegate to the backend', () async {
+    test('start, restart, and close delegate to the backend', () async {
       final backend = mocks.backend;
       when(backend.start).thenAnswer((_) async => _applied);
       when(backend.restart).thenAnswer((_) async => _applied);
-      when(backend.stop).thenAnswer((_) async => _applied);
       when(backend.close).thenAnswer((_) async => _applied);
 
       expect(await controller.start(), same(_applied));
       expect(await controller.restart(), same(_applied));
-      expect(await controller.stop(), same(_applied));
       expect(await controller.close(), same(_applied));
 
       verify(backend.start).called(1);
       verify(backend.restart).called(1);
-      verify(backend.stop).called(1);
       verify(backend.close).called(1);
     });
 
-    test('listener commands delegate to the backend', () async {
-      when(mocks.backend.startListener).thenAnswer((_) async {});
-      when(mocks.backend.stopListener).thenAnswer((_) async {});
+    test(
+      'a desktop backend opens its own listeners for a service command',
+      () async {
+        when(mocks.backend.startListener).thenAnswer((_) async {});
+        when(mocks.backend.stopListener).thenAnswer((_) async {});
 
-      await controller.startListener();
-      await controller.stopListener();
+        expect(
+          (await controller.sendServiceCommand(
+            const StartService(_vpnOptions),
+          ))?.options,
+          _vpnOptions,
+        );
+        expect(
+          await controller.sendServiceCommand(const StopService()),
+          isNull,
+        );
 
-      verify(mocks.backend.startListener).called(1);
-      verify(mocks.backend.stopListener).called(1);
-    });
+        verify(mocks.backend.startListener).called(1);
+        verify(mocks.backend.stopListener).called(1);
+      },
+    );
 
     test('crashes come from the backend', () {
       final crashes = StreamController<String>.broadcast();
@@ -314,6 +316,26 @@ void main() {
       expect(File(validated!).existsSync(), isFalse);
     });
 
+    test('validateConfigWithData keeps its copy inside the home directory, '
+        'which is all an elevated Core may read', () async {
+      final home = Directory.systemTemp.createTempSync('validate_home_test');
+      final system = Directory.systemTemp.createTempSync('validate_temp_test');
+      addTearDown(() {
+        home.deleteSync(recursive: true);
+        system.deleteSync(recursive: true);
+      });
+      await useAppPaths(home, temp: system);
+      String? validated;
+      when(() => api.validateConfig(any())).thenAnswer((invocation) async {
+        validated = invocation.positionalArguments.single as String;
+        return const [];
+      });
+
+      await controller.validateConfigWithData('a: 1'.codeUnits);
+
+      expect(isWithin(home.path, validated!), isTrue);
+    });
+
     test('updateConfig hands the patch to the Core', () async {
       const patch = ConfigPatch(mixedPort: 7890, allowLan: true);
       when(() => api.patchConfig(any())).thenAnswer((_) async => 1);
@@ -419,12 +441,14 @@ void main() {
           return Future.value(const []);
         });
 
+        var applied = false;
         final setupFuture = controller.setupConfig(
           params: params,
           preloadInvoke: () async {
             events.add('preload');
             await preloadCompleter.future;
           },
+          onApplied: () => applied = true,
         );
         var completed = false;
         unawaited(setupFuture.then((_) => completed = true));
@@ -432,10 +456,12 @@ void main() {
 
         expect(events, ['setup', 'preload']);
         expect(completed, isFalse);
+        expect(applied, isFalse);
 
         preloadCompleter.complete();
         await setupFuture;
         expect(completed, isTrue);
+        expect(applied, isTrue);
       });
 
       test('surfaces what the Core refuses', () async {
@@ -455,6 +481,112 @@ void main() {
           throwsA(isA<CoreMethodException>()),
         );
       });
+
+      test(
+        'surfaces the apply error directly when preload is present',
+        () async {
+          when(
+            () => api.applyConfig(
+              profilePath: any(named: 'profilePath'),
+              overlay: any(named: 'overlay'),
+              selection: any(named: 'selection'),
+              options: any(named: 'options'),
+            ),
+          ).thenAnswer(
+            (_) async => throw const CoreMethodException(
+              code: 'rejected',
+              message: 'bad',
+            ),
+          );
+
+          var applied = false;
+          await expectLater(
+            controller.setupConfig(
+              params: const SetupParams(selectedMap: {}, options: _options),
+              preloadInvoke: () async {},
+              onApplied: () => applied = true,
+            ),
+            throwsA(
+              isA<CoreMethodException>().having(
+                (e) => e.message,
+                'message',
+                'bad',
+              ),
+            ),
+          );
+          expect(applied, isFalse);
+        },
+      );
+
+      test(
+        'prefers the apply error when both apply and preload fail and logs the preload failure',
+        () async {
+          final logs = <String>[];
+          final print = debugPrint;
+          debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
+          addTearDown(() => debugPrint = print);
+          when(
+            () => api.applyConfig(
+              profilePath: any(named: 'profilePath'),
+              overlay: any(named: 'overlay'),
+              selection: any(named: 'selection'),
+              options: any(named: 'options'),
+            ),
+          ).thenAnswer(
+            (_) async => throw const CoreMethodException(
+              code: 'rejected',
+              message: 'apply failed',
+            ),
+          );
+
+          var applied = false;
+          await expectLater(
+            controller.setupConfig(
+              params: const SetupParams(selectedMap: {}, options: _options),
+              preloadInvoke: () async => throw StateError('preload failed'),
+              onApplied: () => applied = true,
+            ),
+            throwsA(
+              isA<CoreMethodException>().having(
+                (e) => e.message,
+                'message',
+                'apply failed',
+              ),
+            ),
+          );
+          expect(applied, isFalse);
+          expect(
+            logs,
+            contains(
+              '[APP] preload failed alongside config apply: Bad state: preload failed',
+            ),
+          );
+        },
+      );
+
+      test(
+        'surfaces the preload error directly and signals onApplied when apply succeeds',
+        () async {
+          stubApply();
+
+          var applied = false;
+          await expectLater(
+            controller.setupConfig(
+              params: const SetupParams(selectedMap: {}, options: _options),
+              preloadInvoke: () async => throw StateError('preload failed'),
+              onApplied: () => applied = true,
+            ),
+            throwsA(
+              isA<StateError>().having(
+                (e) => e.message,
+                'message',
+                'preload failed',
+              ),
+            ),
+          );
+          expect(applied, isTrue);
+        },
+      );
     });
   });
 
@@ -620,86 +752,6 @@ void main() {
       expect(result.base.proxies, 2);
       expect(result.base.proxyGroups, 1);
       expect(result.base.rules, 3);
-    });
-  });
-
-  group('getProxiesGroups', () {
-    test('builds the groups the Core lists', () async {
-      when(() => api.proxyGroups()).thenAnswer(
-        (_) async => const ProxyGroupsDto(
-          order: ['G'],
-          groups: [
-            GroupInfo(
-              name: 'G',
-              type: 'Selector',
-              now: 'a',
-              all: ['a'],
-              testUrl: '',
-              hidden: false,
-              icon: '',
-              emptyFallback: '',
-            ),
-          ],
-          nodes: [NodeInfo(name: 'a', type: 'ss')],
-        ),
-      );
-
-      final groups = await controller.getProxiesGroups(
-        sortType: ProxiesSortType.none,
-        delayMap: const {},
-        selectedMap: const {},
-        defaultTestUrl: 'http://t',
-      );
-
-      expect(groups.map((group) => group.name), ['G']);
-      expect(groups.single.now, 'a');
-      expect(groups.single.all.map((proxy) => proxy.name), ['a']);
-    });
-
-    test('keeps a smart group', () async {
-      when(() => api.proxyGroups()).thenAnswer(
-        (_) async => const ProxyGroupsDto(
-          order: ['S'],
-          groups: [
-            GroupInfo(
-              name: 'S',
-              type: 'Smart',
-              now: 'a',
-              all: ['a'],
-              testUrl: '',
-              hidden: false,
-              icon: '',
-              emptyFallback: '',
-            ),
-          ],
-          nodes: [NodeInfo(name: 'a', type: 'ss')],
-        ),
-      );
-
-      final groups = await controller.getProxiesGroups(
-        sortType: ProxiesSortType.none,
-        delayMap: const {},
-        selectedMap: const {},
-        defaultTestUrl: 'http://t',
-      );
-
-      expect(groups.single.type, GroupType.Smart);
-    });
-
-    test('is empty when the Core lists no groups', () async {
-      when(
-        () => api.proxyGroups(),
-      ).thenAnswer((_) async => const ProxyGroupsDto());
-
-      expect(
-        await controller.getProxiesGroups(
-          sortType: ProxiesSortType.none,
-          delayMap: const {},
-          selectedMap: const {},
-          defaultTestUrl: 'http://t',
-        ),
-        isEmpty,
-      );
     });
   });
 

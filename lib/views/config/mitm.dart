@@ -7,11 +7,13 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/config/mitm_hosts.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -48,7 +50,8 @@ class MitmOptionsView extends ConsumerStatefulWidget {
   ConsumerState<MitmOptionsView> createState() => _MitmOptionsViewState();
 }
 
-class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
+class _MitmOptionsViewState extends ConsumerState<MitmOptionsView>
+    with RouteSettledMixin<MitmOptionsView> {
   late final AppLifecycleListener _lifecycle;
 
   bool get isAndroid => widget.isAndroid;
@@ -58,8 +61,16 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
     super.initState();
     // The user may come back from installing the certificate in Settings.
     _lifecycle = AppLifecycleListener(onResume: _checkTrust);
-    _checkTrust();
   }
+
+  @override
+  void didSettleRoute() => unawaited(
+    whenNothingAnimates().then((_) {
+      if (mounted) {
+        _checkTrust();
+      }
+    }),
+  );
 
   @override
   void dispose() {
@@ -153,6 +164,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
     MitmCertificate certificate,
   ) async {
     final appLocalizations = context.appLocalizations;
+    final systemAction = ref.read(systemActionProvider.notifier);
     final outcome = await globalState.loadingRun<MitmRemoveOutcome?>(
       ref.read(mitmTrustStateProvider.notifier).remove,
       tag: LoadingTag.mitm,
@@ -178,7 +190,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
           confirmText: appLocalizations.openSettings,
         );
         if (open == true) {
-          await app?.openCertificateSettings(userCredentials: true);
+          await systemAction.openCertificateSettings(userCredentials: true);
         }
       case MitmRemoveOutcome.needsRoot:
         await dialogs.showAlert(
@@ -229,6 +241,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
     }
     final appLocalizations = context.appLocalizations;
     final trust = ref.read(mitmTrustStateProvider.notifier);
+    final systemAction = ref.read(systemActionProvider.notifier);
     final outcome = await globalState.loadingRun<MitmInstallOutcome?>(
       trust.install,
       tag: LoadingTag.mitm,
@@ -266,7 +279,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
           confirmText: appLocalizations.openSettings,
         );
         if (open == true) {
-          await app?.openCertificateSettings();
+          await systemAction.openCertificateSettings();
         }
       case MitmInstallOutcome.installed || MitmInstallOutcome.prompted || null:
         break;
@@ -300,6 +313,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
     required bool canTrust,
   }) async {
     final appLocalizations = context.appLocalizations;
+    final systemAction = ref.read(systemActionProvider.notifier);
     final systemStore =
         ref.read(mitmTrustStateProvider).value?.systemStore == true;
     final res = await dialogs.showMessage(
@@ -340,7 +354,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
           confirmText: appLocalizations.openSettings,
         );
         if (open == true) {
-          await app?.openCertificateSettings(userCredentials: true);
+          await systemAction.openCertificateSettings(userCredentials: true);
         }
         return;
       }
@@ -470,7 +484,7 @@ class _MitmOptionsViewState extends ConsumerState<MitmOptionsView> {
         isLoading: certificate.isLoading && !certificate.hasValue,
         child: ListView(
           padding: context.listInsets.page().copyWith(
-            top: context.contentTopPadding,
+            top: context.sectionsTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           children: [
@@ -617,6 +631,83 @@ class _MitmHostnameView extends ConsumerWidget {
     _updateMitm(ref, (state) => state.copyWith(hostname: lines));
   }
 
+  /// Each enabled module's hosts, read whether or not MITM is on; null while
+  /// one of them is still being read.
+  List<Widget>? _moduleSections(
+    WidgetRef ref,
+    AppLocalizations appLocalizations,
+    SearchQuery query, {
+    required bool atTop,
+  }) {
+    final modules = [
+      for (final module
+          in ref.watch(mitmModulesProvider).value ?? const <MitmModule>[])
+        if (module.enabled)
+          (module, ref.watch(mitmModuleContentProvider(module.id))),
+    ];
+    if (modules.any((module) => module.$2.isLoading && !module.$2.hasValue)) {
+      return null;
+    }
+    final sections = <Widget>[];
+    for (final (module, content) in modules) {
+      final section = _moduleSection(
+        module,
+        content,
+        appLocalizations,
+        query,
+        atTop: atTop && sections.isEmpty,
+      );
+      if (section != null) {
+        sections.add(section);
+      }
+    }
+    return sections;
+  }
+
+  Widget? _moduleSection(
+    MitmModule module,
+    AsyncValue<MitmModuleDetails?> content,
+    AppLocalizations appLocalizations,
+    SearchQuery query, {
+    required bool atTop,
+  }) {
+    if (!content.hasValue) {
+      return switch (content.error) {
+        final error? when query.isEmpty => generateSliverSection(
+          title: module.name,
+          atTop: atTop,
+          items: [error],
+          itemBuilder: MitmUnreadHostsItem.new,
+        ),
+        _ => null,
+      };
+    }
+    final details = content.value;
+    final rows = details?.hostRows ?? const <MitmHostRow>[];
+    final List<MitmHostRow> matches;
+    if (query.isEmpty || details == null) {
+      matches = rows;
+    } else {
+      final texts = details.hostSearchTexts(appLocalizations.mitmExcluded);
+      matches = [
+        for (var i = 0; i < rows.length; i++)
+          if (query.matchesText(texts[i])) rows[i],
+      ];
+    }
+    return matches.isEmpty
+        ? null
+        : generateSliverSection(
+            title: module.name,
+            atTop: atTop,
+            items: matches,
+            addAutomaticKeepAlives: false,
+            itemBuilder: (row) => MemoBuilder(
+              inputs: [row, module.name],
+              builder: (_) => MitmHostRowItem(row, title: module.name),
+            ),
+          );
+  }
+
   Future<void> _handleAddOrUpdate(
     BuildContext context,
     WidgetRef ref, [
@@ -664,7 +755,7 @@ class _MitmHostnameView extends ConsumerWidget {
           (context, ref, line, index, isEditing, isSelected, onToggleSelected) {
             final issue = issues[line];
             return SelectedDecorationListItem(
-              title: Text(line),
+              title: Text(line, style: const TextStyle().toJetBrainsMono),
               subtitle: issue == null ? null : Text(issue, style: errorStyle),
               invalid: issue != null,
               isEditing: isEditing,
@@ -682,6 +773,9 @@ class _MitmHostnameView extends ConsumerWidget {
           if (!lines.contains(line)) line,
       ]),
       searchFieldsOf: (line) => [line],
+      itemsTitle: context.appLocalizations.custom,
+      sectionsOf: (ref, query, {required atTop}) =>
+          _moduleSections(ref, context.appLocalizations, query, atTop: atTop),
       emptyLabel: context.appLocalizations.nullTip(title),
     );
   }

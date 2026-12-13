@@ -121,6 +121,7 @@ class Card extends StatelessWidget {
     this.statesController,
     this.inert = false,
     this.fillsSelection = false,
+    this.fill,
     this.selectionTint,
     required this.child,
   }) : isSelected = isSelected ?? false;
@@ -133,6 +134,10 @@ class Card extends StatelessWidget {
   /// A selected card keeps its fill unless [fillsSelection]; callers mark it.
   final bool isSelected;
   final bool fillsSelection;
+
+  /// The resting fill in place of the card's level; transparent where what
+  /// the card sits on already has that color.
+  final Color? fill;
 
   /// A tint that covers the whole selected card while keeping its own text
   /// colours, for list mode where a filled primary would be too strong.
@@ -230,7 +235,7 @@ class Card extends StatelessWidget {
       fill: switch ((isError, _filled)) {
         (true, _) => colorScheme.errorContainer,
         (_, true) => colorScheme.primary,
-        _ => selectionTint ?? level.colorOf(colorScheme),
+        _ => selectionTint ?? fill ?? level.colorOf(colorScheme),
       },
       shape: shape ?? AppShape.all(radius ?? AppCorner.md),
       side: side,

@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/core/api/core_client.dart';
+import 'package:fl_clash/core/api/rpc_core_api.dart';
+
 import 'fake_channel.dart';
 
 typedef Json = Map<String, Object?>;
@@ -26,13 +29,30 @@ class ApiSchema {
   Json? method(String name) =>
       methods.where((method) => method['name'] == name).firstOrNull;
 
+  int get maxMessage => (_root['limits']! as Json)['maxMessage']! as int;
+
+  /// Follows a `$ref`, keeping the properties a tagged branch adds beside it.
   Object? resolve(Object? schema) {
-    var current = schema;
-    while (current is Map && current.containsKey(r'$ref')) {
-      final name = (current[r'$ref']! as String).split('/').last;
-      current = _defs[name];
+    if (schema is! Map || !schema.containsKey(r'$ref')) {
+      return schema;
     }
-    return current;
+    final target = resolve(_defs[(schema[r'$ref']! as String).split('/').last]);
+    final beside = {...schema}..remove(r'$ref');
+    if (target is! Map || !beside.containsKey('properties')) {
+      return target;
+    }
+    return {
+      ...target,
+      ...beside,
+      'properties': {
+        ...?target['properties'] as Map?,
+        ...?beside['properties'] as Map?,
+      },
+      'required': [
+        ...?target['required'] as List?,
+        ...?beside['required'] as List?,
+      ],
+    };
   }
 
   List<String> validate(Object? value, Object? schema, [String path = r'$']) {
@@ -102,9 +122,57 @@ class ApiSchema {
     _ => true,
   };
 
+  Set<String>? closedStrings(Object? schema) {
+    final resolved = resolve(schema);
+    if (resolved is! Map) {
+      return null;
+    }
+    final alternatives = resolved['oneOf'] ?? resolved['anyOf'];
+    if (alternatives is List) {
+      final values = <String>{};
+      for (final alternative in alternatives) {
+        final branch = closedStrings(alternative);
+        if (branch == null) {
+          return null;
+        }
+        values.addAll(branch);
+      }
+      return values;
+    }
+    return switch (resolved) {
+      {'enum': final List values} => {...values.cast<String>()},
+      {'const': final String value} => {value},
+      _ => null,
+    };
+  }
+
+  ({Set<String> closed, Set<String> unions}) get choiceDefinitions {
+    final closed = <String>{};
+    final unions = <String>{};
+    for (final MapEntry(:key, :value) in _defs.entries) {
+      if ((closedStrings(value)?.length ?? 0) > 1) {
+        closed.add(key);
+      } else if (alternativesOf(key).length > 1) {
+        unions.add(key);
+      }
+    }
+    return (closed: closed, unions: unions);
+  }
+
+  List<Object?> alternativesOf(String definition) =>
+      switch (resolve(_defs[definition])) {
+        {'oneOf': final List alternatives} => alternatives,
+        {'anyOf': final List alternatives} => alternatives,
+        _ => const [],
+      };
+
   /// An instance holding to [schema]: every property when [full], only the
   /// required ones otherwise, and a null for each required nullable one.
-  Object? generate(Object? schema, {required bool full, int alternative = 0}) {
+  Object? generate(
+    Object? schema, {
+    required bool full,
+    required Rotation rotation,
+  }) {
     final resolved = resolve(schema);
     if (resolved == true || resolved is! Map) {
       return <String, Object?>{};
@@ -112,8 +180,9 @@ class ApiSchema {
     final alternatives = resolved['oneOf'] ?? resolved['anyOf'];
     if (alternatives is List) {
       return generate(
-        alternatives[alternative % alternatives.length],
+        rotation.pick(alternatives),
         full: full,
+        rotation: rotation,
       );
     }
     if (resolved.containsKey('const')) {
@@ -121,11 +190,11 @@ class ApiSchema {
     }
     final enumValues = resolved['enum'];
     if (enumValues is List) {
-      return enumValues.first;
+      return rotation.pick(enumValues);
     }
     final type = resolved['type'];
     final types = type is List ? type : [?type];
-    if (!full && types.contains('null')) {
+    if (types.contains('null') && (!full || types.length == 1)) {
       return null;
     }
     final concrete = types.firstWhere(
@@ -134,7 +203,9 @@ class ApiSchema {
     );
     switch (concrete) {
       case 'string':
-        return 'x';
+        return '${resolved['description']}'.contains(_timeFormat)
+            ? '2026-01-02T03:04:05Z'
+            : 'x';
       case 'integer':
         final minimum = resolved['minimum'];
         return minimum is num ? minimum.toInt() + 1 : 1;
@@ -144,7 +215,7 @@ class ApiSchema {
         return true;
       case 'array':
         return full || (resolved['minItems'] ?? 0) != 0
-            ? [generate(resolved['items'], full: full)]
+            ? [generate(resolved['items'], full: full, rotation: rotation)]
             : <Object?>[];
       default:
         final properties = (resolved['properties'] as Map?) ?? const {};
@@ -152,16 +223,37 @@ class ApiSchema {
         final result = <String, Object?>{};
         for (final entry in properties.entries) {
           if (full || required.contains(entry.key)) {
-            result[entry.key as String] = generate(entry.value, full: full);
+            result[entry.key as String] = generate(
+              entry.value,
+              full: full,
+              rotation: rotation,
+            );
           }
         }
         final extra = resolved['additionalProperties'];
         if (extra is Map && properties.isEmpty) {
-          result['k'] = generate(extra, full: full);
+          result['k'] = generate(extra, full: full, rotation: rotation);
         }
         return result;
     }
   }
+}
+
+/// The schema has no `format` for times; Concord's doc comments name theirs.
+const _timeFormat = 'RFC 3339';
+
+/// Hands out each `oneOf` branch and `enum` value in turn, across answers.
+class Rotation {
+  final _given = Map<List<Object?>, int>.identity();
+
+  Object? pick(List<Object?> options) {
+    final given = _given[options] ?? 0;
+    _given[options] = given + 1;
+    return options[given % options.length];
+  }
+
+  bool get complete =>
+      _given.entries.every((entry) => entry.value >= entry.key.length);
 }
 
 /// Answers every request from the schema, and keeps what the client got wrong.
@@ -170,7 +262,8 @@ class SchemaCore {
     this.channel,
     this.schema, {
     required this.full,
-    this.customResults = const {},
+    required this.rotation,
+    this.adjust = const {},
   }) {
     channel.sentListener = _onSent;
   }
@@ -178,10 +271,14 @@ class SchemaCore {
   final FakeFrameChannel channel;
   final ApiSchema schema;
   final bool full;
-  final Map<String, Object?> customResults;
+  final Rotation rotation;
+
+  /// Rewrites an answer where reading it takes more than the schema says.
+  final Map<String, Object? Function(Object? answer)> adjust;
   final List<String> problems = [];
   final Set<String> called = {};
   final Map<String, Object?> params = {};
+  final Map<String, Object?> answers = {};
   int _sub = 100;
 
   void _onSent(Json message) {
@@ -211,25 +308,37 @@ class SchemaCore {
       final sub = ++_sub;
       channel.answer(id, {
         'sub': sub,
-        'snapshot': schema.generate(method['snapshot'], full: full),
+        'snapshot': _generate(method['snapshot']),
       });
       final event = (method['stream']! as Json)['event'];
       final count = _alternatives(event);
       Future<void>.microtask(() {
         channel.event(sub, [
-          for (var index = 0; index < count; index++)
-            schema.generate(event, full: full, alternative: index),
+          for (var index = 0; index < count; index++) _generate(event),
         ]);
       });
       return;
     }
-    if (customResults.containsKey(name)) {
-      final result = customResults[name];
-      problems.addAll(schema.validate(result, method['result']));
-      channel.answer(id, result);
-      return;
+    final answer = (adjust[name] ?? _same)(_result(name, method));
+    answers[name] = answer;
+    channel.answer(id, answer);
+  }
+
+  Object? _generate(Object? schema) =>
+      this.schema.generate(schema, full: full, rotation: rotation);
+
+  /// A made-up `maxMessage` is the least the schema allows, so the hello names
+  /// the Core's own: the client refuses to send what is larger.
+  Object? _result(String name, Json method) {
+    final result = _generate(method['result']);
+    if (name != 'core.hello') {
+      return result;
     }
-    channel.answer(id, schema.generate(method['result'], full: full));
+    final hello = result! as Json;
+    return {
+      ...hello,
+      'limits': {...hello['limits']! as Json, 'maxMessage': schema.maxMessage},
+    };
   }
 
   int _alternatives(Object? event) {
@@ -239,4 +348,55 @@ class SchemaCore {
         : null;
     return alternatives is List ? alternatives.length : 1;
   }
+}
+
+Object? _same(Object? answer) => answer;
+
+/// Answers the schema types as optional where the Core always fills them.
+Map<String, Object? Function(Object? answer)> coreFills(ApiSchema schema) => {
+  'mitm.generateCertificate': (_) => {
+    'certificate': schema.generate(
+      {r'$ref': r'#/$defs/MitmCertificateInfo'},
+      full: false,
+      rotation: Rotation(),
+    ),
+  },
+};
+
+const _maxRounds = 200;
+
+/// Calls [call] on a fresh client per round until the answers hit every choice.
+Future<void> answerEveryChoice<T>(
+  ApiSchema schema,
+  Future<T> Function(RpcCoreApi api) call, {
+  required bool full,
+  required void Function(T result, SchemaCore core) check,
+  Map<String, Object? Function(Object? answer)> adjust = const {},
+}) async {
+  final rotation = Rotation();
+  for (var round = 0; round < _maxRounds; round++) {
+    final channel = FakeFrameChannel();
+    final core = SchemaCore(
+      channel,
+      schema,
+      full: full,
+      rotation: rotation,
+      adjust: adjust,
+    );
+    final client = CoreClient(channel, debug: true);
+    channel.connect();
+    try {
+      check(
+        await call(RpcCoreApi(client)).timeout(const Duration(seconds: 5)),
+        core,
+      );
+    } finally {
+      await client.close();
+      await channel.close();
+    }
+    if (rotation.complete) {
+      return;
+    }
+  }
+  throw StateError('$_maxRounds rounds left a branch or value unanswered');
 }

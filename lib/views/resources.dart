@@ -192,9 +192,6 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
       ],
       body: NullStatusSwitcher(
         isLoading: resources == null,
-        loadingStatus: const NullStatus(
-          illustration: NullStatusIllustration.data,
-        ),
         child: CustomScrollView(
           slivers: [
             SliverPadding(
@@ -655,7 +652,9 @@ class _ModuleItem extends ConsumerWidget {
         final updated = await ref
             .read(mitmModulesActionProvider.notifier)
             .updateModule(module);
-        await offerMitmModule(ref, updated);
+        if (context.mounted) {
+          await offerMitmModule(ref, updated);
+        }
       },
     );
   }
@@ -681,6 +680,7 @@ class UpdateGeoUrlFormDialog extends StatelessWidget {
       title: title,
       value: url,
       resetValue: defaultValue,
+      keyboardType: TextInputType.url,
       inputFormatters: TextInputLimits.limit(TextInputLimits.url),
       validator: (value) {
         if (value == null || value.isEmpty) {

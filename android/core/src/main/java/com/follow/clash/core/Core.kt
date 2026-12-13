@@ -32,6 +32,7 @@ object Core {
 
     private val releasing = AtomicBoolean()
     private val bridgeLock = Any()
+    private val tunLock = Any()
     private var bridgeSession = 0L
 
     fun load() = NativeCore.load()
@@ -42,6 +43,16 @@ object Core {
     }
 
     fun setMitmPressure(level: Int) = client.send("core.setPressure", mapOf("level" to level))
+
+    /** The batch the Core holds, as the Core answered it; it comes again until acked. */
+    fun takeUsage(): String = client.call("usage.take").toString()
+
+    fun ackUsage(id: Long) {
+        client.call("usage.ack", mapOf("id" to id))
+    }
+
+    /** Ends the Core's recording and drops what it holds; no Core running holds nothing. */
+    fun stopUsage() = client.callIfRunning("usage.stop")
 
     fun updateDns(servers: List<String>) = client.send("network.update", mapOf("dnsServers" to servers))
 
@@ -54,7 +65,7 @@ object Core {
         resolveUid: (protocol: Int, source: InetSocketAddress, target: InetSocketAddress) -> Int,
         resolvePackage: (uid: Int) -> String,
         options: TunOptions,
-    ) {
+    ) = synchronized(tunLock) {
         NativeCore.setPlatformHost(Host(protect, resolveUid, resolvePackage))
         try {
             val handle = NativeCore.adoptFd(fd)
@@ -66,7 +77,7 @@ object Core {
         }
     }
 
-    fun stopTun() {
+    fun stopTun() = synchronized(tunLock) {
         try {
             client.call("tun.stop")
         } catch (error: CoreCallException) {
@@ -90,15 +101,7 @@ object Core {
         onlyProxy: Boolean,
         onLost: () -> Unit,
         onTraffic: (up: Long, down: Long) -> Unit,
-    ): AutoCloseable =
-        client.watch(
-            "traffic.watch",
-            mapOf("intervalMs" to TRAFFIC_INTERVAL_MILLIS, "onlyProxy" to onlyProxy),
-            onLost,
-        ) { event ->
-            val traffic = event.asJsonObject
-            onTraffic(traffic.get("up").asLong, traffic.get("down").asLong)
-        }
+    ): AutoCloseable = client.watchTraffic(onlyProxy, onLost, onTraffic)
 
     fun quickSetup(
         initParams: String,
@@ -163,7 +166,6 @@ object Core {
     }
 
     private const val TAG = "FlClash"
-    private const val TRAFFIC_INTERVAL_MILLIS = 1000
 }
 
 // The certificate's answer completes on the Core's frame thread, and the trust check reads the device's key store.

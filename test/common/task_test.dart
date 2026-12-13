@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,41 +41,6 @@ void main() {
     expect(config['proxy-groups'].first['proxies'], [name]);
   });
 
-  test('toGroupsTask converts, selects, and sorts core proxy data', () async {
-    final groups = await toGroupsTask(
-      const ComputeGroupsState(
-        proxyGroups: ProxyGroupsDto(
-          order: ['Selector'],
-          groups: [
-            GroupInfo(
-              name: 'Selector',
-              type: 'Selector',
-              now: 'Beta',
-              all: ['Zulu', 'Beta', 'missing'],
-              testUrl: '',
-              hidden: false,
-              icon: '',
-              emptyFallback: '',
-            ),
-          ],
-          nodes: [
-            NodeInfo(name: 'Direct', type: 'Direct'),
-            NodeInfo(name: 'Zulu', type: 'Direct'),
-            NodeInfo(name: 'Beta', type: 'Direct'),
-          ],
-        ),
-        sortType: ProxiesSortType.name,
-        delayMap: {},
-        selectedMap: {'Selector': 'Beta'},
-        defaultTestUrl: 'https://example.com/generate_204',
-      ),
-    );
-
-    expect(groups, hasLength(1));
-    expect(groups.single.name, 'Selector');
-    expect(groups.single.all.map((proxy) => proxy.name), ['Beta', 'Zulu']);
-  });
-
   test(
     'clashConfigTask parses core config data off the main isolate',
     () async {
@@ -113,51 +77,6 @@ void main() {
       expect(clashConfig.subRules, ['nested']);
     },
   );
-
-  test('toGroupsTask leaves the source proxy groups untouched', () async {
-    final members = ['Beta'];
-    final state = ComputeGroupsState(
-      proxyGroups: ProxyGroupsDto(
-        order: const ['Selector'],
-        groups: [
-          GroupInfo(
-            name: 'Selector',
-            type: 'Selector',
-            all: members,
-            testUrl: '',
-            hidden: false,
-            icon: '',
-            emptyFallback: '',
-          ),
-        ],
-        nodes: const [NodeInfo(name: 'Beta', type: 'Direct')],
-      ),
-      sortType: ProxiesSortType.none,
-      delayMap: const {},
-      selectedMap: const {},
-      defaultTestUrl: '',
-    );
-
-    await buildGroups(state);
-    await buildGroups(state);
-
-    expect(members, ['Beta']);
-    expect(state.proxyGroups.groups.single.all, ['Beta']);
-  });
-
-  test('toGroupsTask returns empty data without proxies', () async {
-    final groups = await toGroupsTask(
-      const ComputeGroupsState(
-        proxyGroups: ProxyGroupsDto(),
-        sortType: ProxiesSortType.none,
-        delayMap: {},
-        selectedMap: {},
-        defaultTestUrl: '',
-      ),
-    );
-
-    expect(groups, isEmpty);
-  });
 
   test(
     'makeRealProfileTask normalizes runtime config and added rules',
@@ -846,6 +765,96 @@ void main() {
     }
   });
 
+  group('sanitizeSubscriptionConfig', () {
+    const inbounds = <String, dynamic>{
+      'listeners': [
+        {'type': 'mixed', 'name': 'extra', 'port': 1234},
+      ],
+      'tunnels': ['tcp,0.0.0.0:1234,example.test:443,DIRECT'],
+      'ss-config': 'ss://cipher:password@:1234',
+      'vmess-config': 'vmess://uuid@:1234',
+      'tuic-server': {'enable': true, 'listen': '0.0.0.0:1234'},
+    };
+    const subscription = <String, dynamic>{
+      ...inbounds,
+      'tls': {
+        'custom-certificates': ['cert-a'],
+        'custom-certifactes': ['cert-b'],
+      },
+      'dns': {'enable': true, 'listen': '0.0.0.0:53'},
+      'ntp': {'enable': true, 'write-to-system': true},
+      'iptables': {'enable': true, 'inbound-interface': 'br-lan.10'},
+      'proxies': [
+        {'name': 'kept', 'type': 'direct'},
+      ],
+    };
+    const keptEitherWay = <String, dynamic>{
+      'dns': {'enable': true, 'listen': '0.0.0.0:53'},
+      'ntp': {'enable': true, 'write-to-system': false},
+      'iptables': {'enable': false},
+      'proxies': [
+        {'name': 'kept', 'type': 'direct'},
+      ],
+    };
+
+    test('takes the CAs and the inbounds, but keeps dns.listen', () {
+      final sanitized = sanitizeSubscriptionConfig(
+        subscription,
+        trustInbounds: false,
+      );
+
+      expect(sanitized.config, {
+        'listeners': <Object>[],
+        'tunnels': <Object>[],
+        'ss-config': '',
+        'vmess-config': '',
+        'tuic-server': {'enable': false},
+        ...keptEitherWay,
+      });
+      expect(sanitized.ignoredInbounds, 5);
+    });
+
+    test('leaves a trusted subscription its inbounds and nothing else', () {
+      final sanitized = sanitizeSubscriptionConfig(
+        subscription,
+        trustInbounds: true,
+      );
+
+      expect(sanitized.config, {...inbounds, ...keptEitherWay});
+      expect(sanitized.ignoredInbounds, 0);
+    });
+
+    test('counts every inbound that would have opened', () {
+      int ignored(Map<String, dynamic> config) => sanitizeSubscriptionConfig(
+        config,
+        trustInbounds: false,
+      ).ignoredInbounds;
+
+      expect(
+        ignored({
+          'listeners': [
+            {'name': 'a'},
+            {'name': 'b'},
+          ],
+          'tunnels': ['one', 'two', 'three'],
+        }),
+        5,
+      );
+      expect(
+        ignored({
+          'listeners': <Object>[],
+          'tunnels': null,
+          'ss-config': '',
+          'vmess-config': '',
+          'tuic-server': {'enable': false, 'listen': '0.0.0.0:1234'},
+          'iptables': {'enable': true},
+        }),
+        0,
+      );
+      expect(ignored({}), 0);
+    });
+  });
+
   group('makeRealProfileTask interface-name mode', () {
     Future<YamlMap> runWith(PatchClashConfig realPatchConfig) async {
       final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
@@ -1066,7 +1075,6 @@ void main() {
               path: 'modules/7.sgmodule',
               arguments: {'Host': '*.example.com'},
               attachments: {'own.js': 'ab12.js'},
-              adoptResources: {'https://cdn.test/a.js': 'cd34.js'},
             ),
             MitmModuleSource(name: '8', path: 'modules/8.plugin'),
             MitmModuleSource(
@@ -1085,7 +1093,6 @@ void main() {
             'path': 'modules/7.sgmodule',
             'arguments': {'Host': '*.example.com'},
             'attachments': {'own.js': 'ab12.js'},
-            'adopt-resources': {'https://cdn.test/a.js': 'cd34.js'},
           },
           {'name': '8', 'path': 'modules/8.plugin'},
           {'name': '9', 'path': 'modules/9.sgmodule', 'enabled': false},
@@ -1257,6 +1264,67 @@ void main() {
 
       expect(File(paths.legacyPath).existsSync(), isFalse);
       expect(File(paths.newPath).existsSync(), isFalse);
+    });
+  });
+
+  group('the tailnet setting', () {
+    Future<YamlMap> build(Tailscale tailscale) async {
+      final real = await makeRealProfileTask(
+        MakeRealProfileState(
+          profilesPath: '/profiles',
+          profileId: 12,
+          rawConfig: {
+            'proxies': [
+              {'name': 'node', 'type': 'direct'},
+            ],
+            'mesh': {
+              'tailscale': {'enable': true, 'auth-key': 'from-the-profile'},
+            },
+            'rules': ['MATCH,DIRECT'],
+          },
+          realPatchConfig: const PatchClashConfig(),
+          appendSystemDns: false,
+          proxyGroups: const [],
+          rules: const [],
+          addedRules: const [
+            Rule(
+              ruleAction: RuleAction.DOMAIN_SUFFIX,
+              content: 'ts.net',
+              ruleTarget: tailscaleOutbound,
+            ),
+          ],
+          defaultUA: 'FlClash-Test',
+          tailscale: tailscale,
+        ),
+      );
+      return loadYaml(real.yaml) as YamlMap;
+    }
+
+    test('off leaves no mesh section and no rule that needs one', () async {
+      final config = await build(const Tailscale());
+
+      expect(config.containsKey('mesh'), isFalse);
+      expect(config['rules'], ['MATCH,DIRECT']);
+    });
+
+    test('on replaces the mesh section the profile brought', () async {
+      final config = await build(
+        const Tailscale(enable: true, hostname: 'laptop', acceptRoutes: true),
+      );
+
+      expect(config['mesh'], {
+        'tailscale': {
+          'enable': true,
+          'accept-routes': true,
+          'ephemeral': false,
+          'exit-node-allow-lan-access': false,
+          'hostname': 'laptop',
+        },
+      });
+      expect(config['rules'], [
+        'DOMAIN-SUFFIX,ts.net,TAILSCALE',
+        'MATCH,DIRECT',
+      ]);
     });
   });
 

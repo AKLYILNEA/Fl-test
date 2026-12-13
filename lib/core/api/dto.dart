@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+part 'event_dto.dart';
+part 'mesh_dto.dart';
 part 'mitm_query_dto.dart';
 part 'module_dto.dart';
 
@@ -47,6 +49,8 @@ enum FaultService {
   tproxy,
   tun,
   dns,
+  mesh,
+  listener,
   unknown;
 
   static FaultService parse(Object? name) =>
@@ -72,12 +76,14 @@ enum FaultReason {
 @immutable
 class ServiceFault {
   final FaultService service;
+  final String name;
   final String address;
   final FaultReason reason;
   final String message;
 
   const ServiceFault({
     required this.service,
+    this.name = '',
     this.address = '',
     required this.reason,
     required this.message,
@@ -85,6 +91,7 @@ class ServiceFault {
 
   factory ServiceFault.fromJson(JsonMap json) => ServiceFault(
     service: FaultService.parse(json['service']),
+    name: json['name'] as String? ?? '',
     address: json['address'] as String? ?? '',
     reason: FaultReason.parse(json['reason']),
     message: json['message'] as String,
@@ -94,12 +101,13 @@ class ServiceFault {
   bool operator ==(Object other) =>
       other is ServiceFault &&
       other.service == service &&
+      other.name == name &&
       other.address == address &&
       other.reason == reason &&
       other.message == message;
 
   @override
-  int get hashCode => Object.hash(service, address, reason, message);
+  int get hashCode => Object.hash(service, name, address, reason, message);
 }
 
 @immutable
@@ -240,18 +248,32 @@ class WarningInfo {
   final String level;
   final String path;
   final String message;
+  final String? code;
+  final String? key;
+  final ({String kind, String name})? subject;
 
   const WarningInfo({
     required this.level,
     required this.path,
     required this.message,
+    this.code,
+    this.key,
+    this.subject,
   });
 
-  factory WarningInfo.fromJson(JsonMap json) => WarningInfo(
-    level: json['level'] as String,
-    path: json['path'] as String,
-    message: json['message'] as String,
-  );
+  factory WarningInfo.fromJson(JsonMap json) {
+    final subject = _optionalMap(json['subject']);
+    return WarningInfo(
+      level: json['level'] as String,
+      path: json['path'] as String,
+      message: json['message'] as String,
+      code: json['code'] as String?,
+      key: json['key'] as String?,
+      subject: subject == null
+          ? null
+          : (kind: subject['kind'] as String, name: subject['name'] as String),
+    );
+  }
 }
 
 List<WarningInfo> warningsOf(JsonMap json) =>
@@ -479,26 +501,6 @@ class DelayResult {
     url: json['url'] as String,
     value: json['value'] as int,
   );
-}
-
-@immutable
-sealed class DelayRunEvent {
-  const DelayRunEvent();
-
-  factory DelayRunEvent.fromJson(JsonMap json) => switch (json['type']) {
-    'result' => DelayRunResult(DelayResult.fromJson(json)),
-    _ => const DelayRunDone(),
-  };
-}
-
-final class DelayRunResult extends DelayRunEvent {
-  final DelayResult result;
-
-  const DelayRunResult(this.result);
-}
-
-final class DelayRunDone extends DelayRunEvent {
-  const DelayRunDone();
 }
 
 @immutable
@@ -906,6 +908,54 @@ class ConnectionTimingDto {
   );
 }
 
+/// What one app moved to one host through one node in one slot.
+@immutable
+class UsageEntry {
+  final int slot;
+  final String app;
+  final String domain;
+  final String host;
+  final String node;
+  final bool direct;
+  final int up;
+  final int down;
+
+  const UsageEntry({
+    required this.slot,
+    required this.app,
+    required this.domain,
+    required this.host,
+    required this.node,
+    required this.direct,
+    required this.up,
+    required this.down,
+  });
+
+  factory UsageEntry.fromJson(JsonMap json) => UsageEntry(
+    slot: json['slot'] as int,
+    app: json['app'] as String,
+    domain: json['domain'] as String,
+    host: json['host'] as String,
+    node: json['node'] as String,
+    direct: json['direct'] as bool,
+    up: json['up'] as int,
+    down: json['down'] as int,
+  );
+}
+
+@immutable
+class UsageBatch {
+  final int id;
+  final List<UsageEntry> entries;
+
+  const UsageBatch({this.id = 0, this.entries = const []});
+
+  factory UsageBatch.fromJson(JsonMap json) => UsageBatch(
+    id: json['id'] as int,
+    entries: _list(json['entries'], UsageEntry.fromJson),
+  );
+}
+
 @immutable
 class ConnectionCounter {
   final int id;
@@ -1034,214 +1084,4 @@ class DnsEntry {
     delay: json['delay'] as int,
     time: json['time'] as int,
   );
-}
-
-@immutable
-sealed class CoreEventDto {
-  const CoreEventDto();
-
-  factory CoreEventDto.fromJson(JsonMap json) => switch (json['type']) {
-    'resourceUpdate' => ResourceUpdateEvent.fromJson(json),
-    'stateChanged' => StateChangedEvent.fromJson(json),
-    'dialerLoop' => DialerLoopEvent(json['name'] as String),
-    'scriptNotification' => ScriptNotificationEvent.fromJson(json),
-    'delay' => DelayEvent(
-      DelayResult(
-        name: json['name'] as String,
-        url: json['url'] as String,
-        value: json['value'] as int,
-      ),
-    ),
-    _ => const UnknownCoreEvent(),
-  };
-}
-
-enum ResourceKind { proxyProvider, ruleProvider, geo, mitmModule }
-
-enum ResourcePhase { updating, updated, unchanged, failed }
-
-const resourceSuperseded = 'superseded';
-
-final class ResourceUpdateEvent extends CoreEventDto {
-  final ResourceKind kind;
-  final String name;
-  final ResourcePhase phase;
-  final String error;
-
-  const ResourceUpdateEvent({
-    required this.kind,
-    required this.name,
-    required this.phase,
-    this.error = '',
-  });
-
-  static CoreEventDto fromJson(JsonMap json) {
-    final kind = ResourceKind.values.asNameMap()[json['kind']];
-    final phase = ResourcePhase.values.asNameMap()[json['phase']];
-    if (kind == null || phase == null) {
-      return const UnknownCoreEvent();
-    }
-    return ResourceUpdateEvent(
-      kind: kind,
-      name: json['name'] as String,
-      phase: phase,
-      error: json['error'] as String? ?? '',
-    );
-  }
-}
-
-enum ChangeOrigin { host, controller, core }
-
-final class StateChangedEvent extends CoreEventDto {
-  final int seq;
-  final ChangeOrigin origin;
-  final StateChange change;
-
-  const StateChangedEvent({
-    required this.seq,
-    required this.origin,
-    required this.change,
-  });
-
-  static CoreEventDto fromJson(JsonMap json) {
-    final origin = ChangeOrigin.values.asNameMap()[json['origin']];
-    final change = _map(json['change']);
-    return StateChangedEvent(
-      seq: json['seq'] as int,
-      origin: origin ?? ChangeOrigin.controller,
-      change: switch (change['type']) {
-        'selected' => SelectedChange(
-          group: change['group'] as String,
-          proxy: change['proxy'] as String,
-        ),
-        'general' => GeneralChange.fromJson(change),
-        'applied' => const AppliedChange(),
-        _ => const UnknownStateChange(),
-      },
-    );
-  }
-}
-
-@immutable
-sealed class StateChange {
-  const StateChange();
-}
-
-final class SelectedChange extends StateChange {
-  final String group;
-  final String proxy;
-
-  const SelectedChange({required this.group, required this.proxy});
-}
-
-/// Only the settings a dashboard can change; the rest are the host's own.
-final class GeneralChange extends StateChange {
-  final String? mode;
-  final String? logLevel;
-  final bool? allowLan;
-  final bool? ipv6;
-  final int? mixedPort;
-  final bool? tcpConcurrent;
-  final String? findProcessMode;
-
-  const GeneralChange({
-    this.mode,
-    this.logLevel,
-    this.allowLan,
-    this.ipv6,
-    this.mixedPort,
-    this.tcpConcurrent,
-    this.findProcessMode,
-  });
-
-  factory GeneralChange.fromJson(JsonMap json) => GeneralChange(
-    mode: json['mode'] as String?,
-    logLevel: json['logLevel'] as String?,
-    allowLan: json['allowLan'] as bool?,
-    ipv6: json['ipv6'] as bool?,
-    mixedPort: json['mixedPort'] as int?,
-    tcpConcurrent: json['tcpConcurrent'] as bool?,
-    findProcessMode: json['findProcessMode'] as String?,
-  );
-}
-
-final class AppliedChange extends StateChange {
-  const AppliedChange();
-}
-
-final class UnknownStateChange extends StateChange {
-  const UnknownStateChange();
-}
-
-@immutable
-class GeneralStateDto {
-  final int seq;
-  final GeneralChange general;
-  final Map<String, String> selections;
-
-  const GeneralStateDto({
-    required this.seq,
-    required this.general,
-    required this.selections,
-  });
-
-  factory GeneralStateDto.fromJson(JsonMap json) => GeneralStateDto(
-    seq: json['seq'] as int,
-    general: GeneralChange.fromJson(json),
-    selections: {
-      for (final MapEntry(:key, :value) in _map(json['selections']).entries)
-        key: value as String,
-    },
-  );
-}
-
-final class DialerLoopEvent extends CoreEventDto {
-  final String name;
-
-  const DialerLoopEvent(this.name);
-}
-
-/// What a MITM script posted with `$notification.post`.
-final class ScriptNotificationEvent extends CoreEventDto {
-  final String script;
-  final String title;
-  final String subtitle;
-  final String body;
-  final String url;
-
-  const ScriptNotificationEvent({
-    required this.script,
-    required this.title,
-    this.subtitle = '',
-    this.body = '',
-    this.url = '',
-  });
-
-  factory ScriptNotificationEvent.fromJson(JsonMap json) =>
-      ScriptNotificationEvent(
-        script: json['script'] as String,
-        title: json['title'] as String,
-        subtitle: json['subtitle'] as String? ?? '',
-        body: json['body'] as String? ?? '',
-        url: json['url'] as String? ?? '',
-      );
-
-  String get text =>
-      [title, subtitle, body].where((part) => part.isNotEmpty).join('\n');
-}
-
-final class DelayEvent extends CoreEventDto {
-  final DelayResult result;
-
-  const DelayEvent(this.result);
-}
-
-final class UnknownCoreEvent extends CoreEventDto {
-  const UnknownCoreEvent();
-}
-
-/// Marks a gap in `events.watch`: events were lost and state derived from them
-/// must be read again.
-final class EventsResynced extends CoreEventDto {
-  const EventsResynced();
 }

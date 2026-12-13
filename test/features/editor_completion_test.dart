@@ -59,13 +59,16 @@ void main() {
       expect(_inserted(completion, 'mixed-port'), 'mixed-port: ');
     });
 
-    test('omits disabled controllers and the listeners Concord ignores', () {
-      final controllers = _labels(_complete('external-controller-|'));
-      expect(controllers, isNot(contains('external-controller-tls')));
-      expect(controllers, isNot(contains('external-controller-unix')));
-      expect(controllers, isNot(contains('external-controller-pipe')));
-      expect(_labels(_complete('listen|')), isNot(contains('listeners')));
-    });
+    test(
+      'omits disabled controllers and offers the listeners Concord serves',
+      () {
+        final controllers = _labels(_complete('external-controller-|'));
+        expect(controllers, isNot(contains('external-controller-tls')));
+        expect(controllers, isNot(contains('external-controller-unix')));
+        expect(controllers, isNot(contains('external-controller-pipe')));
+        expect(_labels(_complete('listen|')), contains('listeners'));
+      },
+    );
 
     test('keeps dashes in the prefix and opens a sequence', () {
       final completion = _complete('proxy-g|');
@@ -367,7 +370,44 @@ void main() {
     test('completes known values inside a string', () {
       expect(_labels(script("({ type: 'vm|")), ['vmess']);
       expect(
+        _labels(script("p.type === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria', 'hysteria2-realm']),
+      );
+      expect(
         _labels(script("proxy.type === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria']),
+      );
+      expect(
+        _labels(script("proxy?.type === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria']),
+      );
+      expect(
+        _labels(script("proxy?.['type'] === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria']),
+      );
+      expect(
+        _labels(script("listener.type === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria2-realm']),
+      );
+      expect(
+        _labels(script("group.type === 's|")),
+        unorderedEquals(['select', 'smart']),
+      );
+      expect(_labels(script("group.type === 'hyst|")), isEmpty);
+      expect(_labels(script("proxyProvider.type === 'ht|")), ['http']);
+      expect(_labels(script("proxyProvider.type === 'vm|")), isEmpty);
+      expect(_labels(script("config.mode === 'h|")), isEmpty);
+      expect(_labels(script("config.mode === 'a|")), isEmpty);
+      expect(
+        _labels(script("config.proxies[0].type === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria']),
+      );
+      expect(
+        _labels(script("config.proxies?.[0]?.type === 'hyst|")),
+        unorderedEquals(['hysteria2', 'hysteria']),
+      );
+      expect(
+        _labels(script("proxy['type'] === 'hyst|")),
         unorderedEquals(['hysteria2', 'hysteria']),
       );
     });

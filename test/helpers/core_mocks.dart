@@ -6,7 +6,7 @@ import 'package:mocktail/mocktail.dart';
 
 class MockCoreApi extends Mock implements CoreApi {}
 
-class MockCoreBackend extends Mock implements CoreBackend {}
+class MockCoreBackend extends Mock implements CoreBackend, ListenerBackend {}
 
 typedef CoreMocks = ({
   MockCoreBackend backend,
@@ -20,6 +20,8 @@ CoreMocks coreMocks() {
   final backend = MockCoreBackend();
   final api = MockCoreApi();
   when(() => backend.api).thenReturn(api);
+  when(() => backend.lifecycleRevision).thenReturn(0);
+  when(() => backend.bindsSessions).thenReturn(false);
   when(() => backend.crashes).thenAnswer((_) => const Stream<String>.empty());
   return (
     backend: backend,
@@ -54,6 +56,7 @@ void stubSilentFeeds(MockCoreApi api) {
     () => api.watchTraffic(
       intervalMs: any(named: 'intervalMs'),
       onlyProxy: any(named: 'onlyProxy'),
+      changesOnly: any(named: 'changesOnly'),
     ),
   ).thenAnswer((_) => const Stream.empty());
 }

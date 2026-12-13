@@ -11,11 +11,40 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-abstract mixin class ServiceListener {
-  void onServiceStopped([ServiceStartFailure? failure]) {}
+/// The run a run command settled to: the options it uses, and since when it runs.
+typedef ServiceRun = ({VpnOptions options, DateTime startedAt});
+
+/// One command to the Android service; a run command carries the options it is established with.
+sealed class ServiceCommand {
+  const ServiceCommand(this.method);
+
+  final String method;
 }
 
-typedef AndroidServiceRun = ({DateTime startedAt, VpnOptions options});
+sealed class RunServiceCommand extends ServiceCommand {
+  const RunServiceCommand(super.method, this.options);
+
+  final VpnOptions options;
+}
+
+final class StartService extends RunServiceCommand {
+  const StartService(VpnOptions options) : super('start', options);
+}
+
+final class RestartService extends RunServiceCommand {
+  const RestartService(VpnOptions options) : super('restart', options);
+}
+
+final class StopService extends ServiceCommand {
+  const StopService() : super('stop');
+}
+
+abstract mixin class ServiceListener {
+  /// [revision] is the command the stop answers; whether it still matters is the listener's call.
+  void onServiceStopped(int revision, [ServiceStartFailure? failure]) {}
+
+  void onUsageKept() {}
+}
 
 class Service {
   static Service? _instance;
@@ -39,8 +68,9 @@ class Service {
       ObserverList<ServiceListener>();
 
   int _commandRevision = 0;
-  int _stopReportCount = 0;
-  bool _startRequested = false;
+
+  /// The newest command sent, read right after a send to learn its number.
+  int get commandRevision => _commandRevision;
 
   @visibleForTesting
   static void resetInstance() {
@@ -64,30 +94,18 @@ class Service {
           break;
         case 'stopped':
           final report = call.arguments as Map<Object?, Object?>;
-          // A report stamped before the newest command no longer describes it.
-          if (report['revision'] != _commandRevision) {
+          final revision = report['revision'];
+          if (revision is! int) {
             break;
           }
-          _stopReportCount++;
-          if (!_startRequested) {
-            break;
-          }
-          final stopReport = _stopReportCount;
-          // Native starts can advance without a new Flutter revision.
-          final runRequested = await methodChannel.invokeMethod<bool>(
-            'isRunRequested',
-          );
-          if (runRequested != false ||
-              report['revision'] != _commandRevision ||
-              stopReport != _stopReportCount) {
-            break;
-          }
-          _startRequested = false;
           final failure = ServiceStartFailure.fromCode(report['failure']);
           _dispatch(
             'stop report',
-            (listener) => listener.onServiceStopped(failure),
+            (listener) => listener.onServiceStopped(revision, failure),
           );
+          break;
+        case 'usageKept':
+          _dispatch('usage report', (listener) => listener.onUsageKept());
           break;
         default:
           throw MissingPluginException();
@@ -108,19 +126,21 @@ class Service {
     }
   }
 
-  Future<bool> start() async {
-    _startRequested = true;
-    return await methodChannel.invokeMethod<bool>(
-          'start',
-          ++_commandRevision,
-        ) ??
-        false;
-  }
-
-  Future<bool> stop() async {
-    _startRequested = false;
-    return await methodChannel.invokeMethod<bool>('stop', ++_commandRevision) ??
-        false;
+  /// A run settles to the run the service adopted for it, null when it did not start.
+  Future<ServiceRun?> send(ServiceCommand command) async {
+    final adopted = await methodChannel.invokeMethod<String>(command.method, {
+      'revision': ++_commandRevision,
+      if (command case RunServiceCommand(:final options))
+        'options': json.encode(options),
+    });
+    if (adopted == null) {
+      return null;
+    }
+    final run = json.decode(adopted) as Map<String, Object?>;
+    return (
+      options: VpnOptions.fromJson(run['options'] as Map<String, Object?>),
+      startedAt: DateTime.fromMillisecondsSinceEpoch(run['startedAt'] as int),
+    );
   }
 
   Future<String> init() async {
@@ -153,29 +173,41 @@ class Service {
         '';
   }
 
+  Future<void> _recordingSwitch = Future.value();
+
+  Future<void> setUsageRecording(bool on) {
+    final sent = _recordingSwitch.then(
+      (_) => methodChannel.invokeMethod<void>('setUsageRecording', on),
+    );
+    _recordingSwitch = sent.catchError((_) {});
+    return sent;
+  }
+
+  Future<void> collectUsage() =>
+      methodChannel.invokeMethod<void>('collectUsage');
+
+  Future<List<String>> listUsage() async =>
+      await methodChannel.invokeListMethod<String>('listUsage') ?? const [];
+
+  Future<String> readUsage(String file) async =>
+      (await methodChannel.invokeMethod<String>('readUsage', file))!;
+
+  Future<void> dropUsage(String file) {
+    return methodChannel.invokeMethod<void>('dropUsage', file);
+  }
+
+  Future<void> clearUsage() => methodChannel.invokeMethod<void>('clearUsage');
+
   Future<bool> shutdown() async {
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;
   }
 
-  Future<AndroidServiceRun?> adoptRunningService() async {
-    final revision = _commandRevision;
-    final stopReports = _stopReportCount;
-    final run = await methodChannel.invokeMapMethod<String, Object?>(
-      'getRunningService',
-    );
-    if (run == null ||
-        revision != _commandRevision ||
-        stopReports != _stopReportCount) {
+  Future<DateTime?> getRunTime() async {
+    final ms = await methodChannel.invokeMethod<int>('getRunTime') ?? 0;
+    if (ms == 0) {
       return null;
     }
-    final startedAt = DateTime.fromMillisecondsSinceEpoch(
-      run['startedAt']! as int,
-    );
-    final options = VpnOptions.fromJson(
-      json.decode(run['options']! as String) as Map<String, Object?>,
-    );
-    _startRequested = true;
-    return (startedAt: startedAt, options: options);
+    return DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
   bool get hasListeners {
@@ -191,4 +223,7 @@ class Service {
   }
 }
 
-Service? get service => system.isAndroid ? Service() : null;
+@visibleForTesting
+Service? debugService;
+
+Service? get service => debugService ?? (system.isAndroid ? Service() : null);

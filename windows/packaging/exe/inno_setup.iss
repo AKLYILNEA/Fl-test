@@ -55,9 +55,8 @@ begin
   end;
 end;
 
-// FlClash and FlClash RS ship Core and Helper processes of the same names, so a
-// name alone would also end the other installation's. FlClash is also what this
-// installation's executable was called before it became FlClash-RS.
+// Another FlClash installation ships processes of the same names, so a name
+// alone would also end that installation's.
 procedure KillProcesses;
 var
   AppDir: String;
@@ -66,7 +65,7 @@ begin
   AppDir := AddBackslash(ExpandConstant('{app}'));
   StringChangeEx(AppDir, '''', '''''', True);
   Exec('powershell.exe',
-    '-NoProfile -NonInteractive -Command "Get-Process -Name FlClash,FlClash-RS,FlClashCore,FlClashHelperService -ErrorAction SilentlyContinue | ' +
+    '-NoProfile -NonInteractive -Command "Get-Process -Name FlClash,FlClashCore,FlClashHelperService -ErrorAction SilentlyContinue | ' +
     'Where-Object { $_.Path -and $_.Path.StartsWith(''' + AppDir + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
@@ -91,7 +90,10 @@ begin
   AppPath := ExpandConstant('{app}\\{{EXECUTABLE_NAME}}');
   if FileExists(AppPath) then
   begin
-    Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if IsUninstaller then
+      Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+    else
+      ExecAsOriginalUser(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;
 
@@ -100,8 +102,8 @@ begin
   Result := Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Value)) > 0;
 end;
 
-// The Run value name is sideBySideName, which DISPLAY_NAME matches in any
-// case, and the schemes are protocolSchemes, both in lib/common.
+// The value name is appName, which DISPLAY_NAME follows, and the schemes are
+// protocolSchemes, both in lib/common.
 function ProtocolSchemes: TArrayOfString;
 begin
   Result := ['clash', 'clashmeta', 'flclash'];
@@ -136,8 +138,11 @@ procedure RemoveUserRegistrations;
 var
   Schemes: TArrayOfString;
   Value: String;
+  ResultCode: Integer;
   i: Integer;
 begin
+  Exec('schtasks.exe', '/Delete /TN "{{DISPLAY_NAME}}" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
   if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}', Value) and PointsIntoApp(Value) then
   begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}');
@@ -183,8 +188,8 @@ end;
 // windows/runner/Runner.rc.
 procedure RemoveUserData;
 begin
-  DelTree(ExpandConstant('{userappdata}\com.follow\clash.rs'), True, True, True);
-  DelTree(ExpandConstant('{localappdata}\com.follow\clash.rs'), True, True, True);
+  DelTree(ExpandConstant('{userappdata}\com.follow\clash'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\com.follow\clash'), True, True, True);
   RemoveDir(ExpandConstant('{userappdata}\com.follow'));
   RemoveDir(ExpandConstant('{localappdata}\com.follow'));
 end;
@@ -210,10 +215,6 @@ english.RemoveUserData=Also delete your profiles and settings?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-[InstallDelete]
-; The executable before the rename to FlClash-RS.exe.
-Type: files; Name: "{app}\\FlClash.exe"
-
 [Files]
 Source: "{{SOURCE_DIR}}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files

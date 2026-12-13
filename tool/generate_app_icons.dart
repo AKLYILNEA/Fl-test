@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -7,24 +8,26 @@ import 'src/icons/ico.dart';
 
 const _source = 'assets_source/images/icon/app.svg';
 const _res = 'android/app/src/main/res';
-const _appIconSet = 'macos/Runner/Assets.xcassets/AppIcon.appiconset';
+const _macIcon = 'macos/Runner/AppIcon.icon';
 const _runningGlyphs = [
   'assets_source/images/icon/glyph.svg',
   'assets_source/images/icon/status_2.svg',
 ];
+const _runningGradients = {'fill': 'face', 'sheen': 'sheen', 'pearl': 'pearl'};
 const _serviceIcon = 'android/service/src/main/res/drawable/ic_service.xml';
 
 // Glyph heights of the icons on main, which every output keeps: the phone
 // adaptive foreground in dp of its 108 dp canvas, the TV foreground and TV
 // launcher rasters likewise, and the Play Store image in px of 512.
+const _bareGlyphHeightShare = 0.982;
 const _phoneGlyphDp = 45.69;
 const _tvGlyphDp = 70.12;
 const _playGlyphPx = 336.0;
 
+const _touchIconPx = 180.0;
 const _adaptiveDp = 108.0;
 const _adaptiveVisibleDp = 72.0;
 const _artPx = 720;
-const _platePx = 432;
 
 const _densities = {
   'mdpi': 1.0,
@@ -49,14 +52,14 @@ Future<void> main() async {
   try {
     await out.png(
       'assets/images/icon.png',
-      icon.document(1024, 1024, icon.plated(0, 0, 1024)),
+      icon.document(1024, 1024, icon.bare(1024)),
     );
     final ico = buildIco([
       for (final size in icoSizes)
         IcoEntry(
           size: size,
           png: await out.render(
-            icon.document(size, size, icon.plated(0, 0, size.toDouble())),
+            icon.document(size, size, icon.bare(size.toDouble())),
           ),
         ),
     ]);
@@ -68,31 +71,18 @@ Future<void> main() async {
       stdout.writeln('Generated $path');
     }
 
-    for (final size in [16, 32, 64, 128, 256, 512, 1024]) {
-      final u = size / 1024;
-      await out.png(
-        '$_appIconSet/app_icon_$size.png',
-        icon.document(
-          size,
-          size,
-          icon.plated(
-            100 * u,
-            100 * u,
-            824 * u,
-            shadow: _Shadow(dy: 14 * u, blur: 10 * u, opacity: .25),
-          ),
-        ),
-      );
-    }
-
-    await out.webp(
-      '$_res/drawable-xxxhdpi/ic_launcher_plate.webp',
+    await _writeMacIcon(icon, out);
+    await out.png(
+      'site/icon.png',
       icon.document(
-        _platePx,
-        _platePx,
-        icon.plateFill(0, 0, _platePx.toDouble()),
+        _touchIconPx,
+        _touchIconPx,
+        '${icon.layer('plate-fill', _touchIconPx)}'
+        '${icon.layer('art', _touchIconPx)}',
       ),
     );
+
+    _writePlate('$_res/drawable/ic_launcher_plate.xml', icon);
     await out.webp(
       '$_res/drawable-xxxhdpi/ic_launcher_art.webp',
       icon.artDocument(_artPx),
@@ -171,23 +161,43 @@ Future<void> main() async {
   await status_icons.main();
 }
 
-// The running tray icon, the bare glyph and the Android service icon fill the
-// unscaled glyph with the app icon's face gradient.
+Future<void> _writeMacIcon(_AppIcon icon, _Output out) async {
+  Directory('$_macIcon/Assets').createSync(recursive: true);
+  const layers = {'art': 'art', 'plate': 'plate-fill'};
+  for (final MapEntry(key: name, value: id) in layers.entries) {
+    await out.png(
+      '$_macIcon/Assets/$name.png',
+      icon.document(1024, 1024, icon.layer(id, 1024)),
+    );
+  }
+  File('$_macIcon/icon.json').writeAsStringSync(
+    '${const JsonEncoder.withIndent('  ').convert({
+      'groups': [
+        for (final name in layers.keys) {
+            'layers': [
+              {'glass': false, 'image-name': '$name.png', 'name': name},
+            ],
+            'shadow': {'kind': 'none', 'opacity': 0},
+            'specular': false,
+            'translucency': {'enabled': false, 'value': 0.5},
+          },
+      ],
+      'supported-platforms': {
+        'squares': ['macOS'],
+      },
+    })}\n',
+  );
+  stdout.writeln('Generated $_macIcon/icon.json');
+}
+
 void _writeRunningGradient(_AppIcon icon) {
   final face = icon.rawFace;
   for (final path in _runningGlyphs) {
     final file = File(path);
-    final svg = file.readAsStringSync().replaceFirstMapped(
-      RegExp(r'( *)<linearGradient id="fill"[\s\S]*?</linearGradient>'),
-      (match) {
-        final indent = match[1]!;
-        return '$indent<linearGradient id="fill" ${face.svgAxis} '
-            'gradientUnits="userSpaceOnUse">\n'
-            '${face.stops.map((stop) => '$indent  <stop offset="${_fixed(stop.offset, 4)}" '
-                'stop-color="${stop.color.toUpperCase()}"/>\n').join()}'
-            '$indent</linearGradient>';
-      },
-    );
+    var svg = file.readAsStringSync();
+    for (final MapEntry(key: id, value: source) in _runningGradients.entries) {
+      svg = svg.replaceFirst(_gradient(id), icon.rawGradient(source, id));
+    }
     file.writeAsStringSync(svg);
     stdout.writeln('Generated $path');
   }
@@ -220,6 +230,49 @@ void _writeInset(String path, _AppIcon icon, double glyphDp) {
   stdout.writeln('Generated $path');
 }
 
+void _writePlate(String path, _AppIcon icon) {
+  File(path).writeAsStringSync(
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+    '    xmlns:aapt="http://schemas.android.com/aapt"\n'
+    '    android:width="108dp"\n'
+    '    android:height="108dp"\n'
+    '    android:viewportWidth="240"\n'
+    '    android:viewportHeight="240">\n'
+    '${icon.plateGradients.map(_platePath).join()}'
+    '</vector>\n',
+  );
+  stdout.writeln('Generated $path');
+}
+
+String _platePath(String gradient) {
+  String attribute(String element, String name) =>
+      RegExp('\\s$name="([^"]+)"').firstMatch(element)![1]!;
+  final tag = RegExp('<[^>]*>').firstMatch(gradient)![0]!;
+  final linear = tag.startsWith('<linearGradient');
+  final geometry = linear
+      ? const {'startX': 'x1', 'startY': 'y1', 'endX': 'x2', 'endY': 'y2'}
+      : const {'centerX': 'cx', 'centerY': 'cy', 'gradientRadius': 'r'};
+  String item(String stop) {
+    final alpha = (double.parse(attribute(stop, 'stop-opacity')) * 255).round();
+    final color =
+        '${alpha.toRadixString(16).padLeft(2, '0')}'
+                '${attribute(stop, 'stop-color').substring(1)}'
+            .toUpperCase();
+    return '                <item android:offset="${attribute(stop, 'offset')}" '
+        'android:color="#$color" />\n';
+  }
+
+  return '    <path android:pathData="M0,0h240v240h-240z">\n'
+      '        <aapt:attr name="android:fillColor">\n'
+      '            <gradient\n'
+      '                android:type="${linear ? 'linear' : 'radial'}"\n'
+      '${geometry.entries.map((entry) => '                android:${entry.key}="${attribute(tag, entry.value)}"').join('\n')}>\n'
+      '${RegExp(r'<stop [^>]*>').allMatches(gradient).map((stop) => item(stop[0]!)).join()}'
+      '            </gradient>\n'
+      '        </aapt:attr>\n'
+      '    </path>\n';
+}
+
 void _writeMonochrome(String path, _AppIcon icon) {
   final scale = _phoneGlyphDp / _adaptiveDp * 240 / icon.rawHeight;
   final paths = [
@@ -245,6 +298,9 @@ void _writeMonochrome(String path, _AppIcon icon) {
   stdout.writeln('Generated $path');
 }
 
+RegExp _gradient(String id) =>
+    RegExp('<(linear|radial)Gradient id="$id"[\\s\\S]*?</\\1Gradient>');
+
 String _fixed(double value, int digits) {
   final text = value.toStringAsFixed(digits);
   return text.contains('.')
@@ -258,10 +314,6 @@ final class _Gradient {
   final math.Point<double> start;
   final math.Point<double> end;
   final List<({double offset, String color})> stops;
-
-  String get svgAxis =>
-      'x1="${_fixed(start.x, 2)}" y1="${_fixed(start.y, 2)}" '
-      'x2="${_fixed(end.x, 2)}" y2="${_fixed(end.y, 2)}"';
 
   String androidAxis(String indent) =>
       '${indent}android:startX="${_fixed(start.x, 2)}"\n'
@@ -391,12 +443,41 @@ final class _AppIcon {
   final double glyphScale;
   final _Gradient face;
 
+  List<String> get plateGradients {
+    final fill = RegExp(
+      r'<g id="plate-fill">[\s\S]*?</g>',
+    ).firstMatch(defs)![0]!;
+    return [
+      for (final use in RegExp(r'url\(#(\w+)\)').allMatches(fill))
+        _gradient(use[1]!).firstMatch(defs)![0]!,
+    ];
+  }
+
   _Gradient get rawFace {
     math.Point<double> unscale(math.Point<double> p) => math.Point(
       120 + (p.x - 120) / glyphScale,
       120 + (p.y - 120) / glyphScale,
     );
     return _Gradient(unscale(face.start), unscale(face.end), face.stops);
+  }
+
+  /// [source] under the id [as], mapped from the scaled glyph to the lattice.
+  String rawGradient(String source, String as) {
+    final element = _gradient(source).firstMatch(defs)![0]!;
+    return element.replaceFirstMapped(
+      RegExp('<[^>]*>'),
+      (tag) =>
+          tag[0]!.replaceFirst('id="$source"', 'id="$as"').replaceAllMapped(
+            RegExp(r'\b(x1|y1|x2|y2|cx|cy|r)="([-\d.]+)"'),
+            (attribute) {
+              final value = double.parse(attribute[2]!);
+              final mapped = attribute[1] == 'r'
+                  ? value / glyphScale
+                  : 120 + (value - 120) / glyphScale;
+              return '${attribute[1]}="${_fixed(mapped, 2)}"';
+            },
+          ),
+    );
   }
 
   math.Rectangle<double> get _rawBounds {
@@ -450,33 +531,30 @@ final class _AppIcon {
         '<defs>$defs</defs><use xlink:href="#art"/></svg>';
   }
 
-  String art(double height, double centerX, double centerY) {
+  String art(double height, double centerX, double centerY) =>
+      _placed('art', height, centerX, centerY);
+
+  String bare(double size) =>
+      _placed('body', size * _bareGlyphHeightShare, size / 2, size / 2);
+
+  String _placed(String id, double height, double centerX, double centerY) {
     final k = height / glyphHeight;
     final center = glyphCenter;
-    return '<use xlink:href="#art" transform="matrix($k 0 0 $k '
+    return '<use xlink:href="#$id" transform="matrix($k 0 0 $k '
         '${centerX - k * center.x} ${centerY - k * center.y})"/>';
+  }
+
+  /// [id] drawn so `#base` spans the whole [size] px square.
+  String layer(String id, double size) {
+    final k = size / 234;
+    return '<use xlink:href="#$id" '
+        'transform="matrix($k 0 0 $k ${-3 * k} ${-3 * k})"/>';
   }
 
   String plateFill(double left, double top, double size) {
     final k = size / 240;
     return '<use xlink:href="#plate-fill" '
         'transform="matrix($k 0 0 $k $left $top)"/>';
-  }
-
-  /// The plate of app.svg with its rim, placed so `#base` spans [size] px.
-  String plated(double left, double top, double size, {_Shadow? shadow}) {
-    final k = size / 234;
-    final transform = 'matrix($k 0 0 $k ${left - 3 * k} ${top - 3 * k})';
-    final drop = shadow == null
-        ? ''
-        : '<filter id="drop" x="-20%" y="-20%" width="140%" height="140%">'
-              '<feGaussianBlur stdDeviation="${shadow.blur / k}"/></filter>'
-              '<use xlink:href="#base" fill="#000" opacity="${shadow.opacity}" '
-              'transform="translate(0 ${shadow.dy / k})" filter="url(#drop)"/>';
-    return '<g transform="$transform">$drop<g clip-path="url(#plate)">'
-        '<use xlink:href="#plate-fill"/>'
-        '<use xlink:href="#base" fill="none" stroke="url(#rim)" '
-        'stroke-width="2"/><use xlink:href="#art"/></g></g>';
   }
 
   /// An adaptive icon as a pre-O launcher draws it: the visible 72 dp of the

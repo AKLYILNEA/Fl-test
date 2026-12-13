@@ -65,7 +65,44 @@ abstract interface class DesktopCoreTransport {
 
   void send(List<int> frame);
 
+  /// The native side checks [generation]'s peer as it queues the frame.
+  bool sendTo(List<int> frame, int generation);
+
   Future<void> close();
+}
+
+/// Only an [_Authenticated] peer's frames are delivered. A start's session
+/// outlives a peer that leaves while proving it, for the next one to prove.
+sealed class _Peer {
+  const _Peer();
+}
+
+final class _NoSession extends _Peer {
+  const _NoSession();
+}
+
+final class _Awaiting extends _Peer {
+  final String token;
+
+  const _Awaiting(this.token);
+}
+
+final class _Proving extends _Peer {
+  final String token;
+  final IpcHandshake handshake;
+  final int? pid;
+  final BigInt? id;
+  final Timer timer;
+
+  _Proving(this.token, this.pid, this.id, this.timer)
+    : handshake = IpcHandshake(token);
+}
+
+final class _Authenticated extends _Peer {
+  final TransportConnected connection;
+  final BigInt? id;
+
+  const _Authenticated(this.connection, this.id);
 }
 
 final class IpcCoreTransport implements DesktopCoreTransport {
@@ -74,18 +111,13 @@ final class IpcCoreTransport implements DesktopCoreTransport {
 
   final IpcServerBinder _bind;
   final Duration _handshakeTimeout;
-  final StreamController<DesktopTransportEvent> _events =
-      StreamController<DesktopTransportEvent>.broadcast();
+  final _events = StreamController<DesktopTransportEvent>.broadcast();
   final StreamController<Uint8List> _frames =
       StreamController<Uint8List>.broadcast();
 
-  String? _sessionToken;
-  IpcHandshake? _handshake;
-  Timer? _handshakeTimer;
-  int? _pendingPid;
+  _Peer _peer = const _NoSession();
   DesktopTransportState _state = DesktopTransportState.idle;
   ({IpcServer server, StreamSubscription<IpcEvent> events})? _listener;
-  TransportConnected? _connection;
   TransportFailed? _failure;
   Future<void>? _opening;
   Future<void>? _closing;
@@ -108,7 +140,10 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   DesktopTransportState get state => _state;
 
   @override
-  TransportConnected? get connection => _connection;
+  TransportConnected? get connection => switch (_peer) {
+    _Authenticated(:final connection) => connection,
+    _ => null,
+  };
 
   @override
   Stream<DesktopTransportEvent> get events => _events.stream;
@@ -187,16 +222,20 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   void _handleEvent(IpcEvent event) {
     switch (event.kind) {
       case IpcEventKind.connected:
-        _authenticate(event.pid);
+        _authenticate(event.pid, event.connection);
       case IpcEventKind.message:
-        final handshake = _handshake;
-        if (handshake == null) {
-          _frames.add(event.payload);
-        } else {
-          _continueHandshake(handshake, event.payload);
+        switch (_peer) {
+          case final _Proving proving:
+            _continueHandshake(proving, event.payload);
+          case _Authenticated():
+            _frames.add(event.payload);
+          case _NoSession() || _Awaiting():
+            break;
         }
       case IpcEventKind.disconnected:
-        _endHandshake();
+        if (_peer case final _Proving proving) {
+          _stopProving(proving);
+        }
         final error = event.error;
         _disconnect(error == null ? null : StateError('IPC error: $error'));
       case IpcEventKind.failed:
@@ -206,28 +245,36 @@ final class IpcCoreTransport implements DesktopCoreTransport {
 
   @override
   void expectSession(String sessionId) {
-    _sessionToken = sessionId;
+    _endProving();
+    _peer = _Awaiting(sessionId);
   }
 
-  void _authenticate(int? pid) {
-    final token = _sessionToken;
-    _sessionToken = null;
+  void _authenticate(int? pid, BigInt? id) {
+    final token = switch (_peer) {
+      _Awaiting(:final token) => token,
+      final _Proving proving => _stopProving(proving),
+      _NoSession() || _Authenticated() => null,
+    };
     if (token == null) {
       _rejectPeer(const IpcAuthException('no session is expecting a Core'));
       return;
     }
-    _pendingPid = pid;
-    _handshake = IpcHandshake(token);
-    _handshakeTimer = Timer(_handshakeTimeout, () {
-      _rejectPeer(const IpcAuthException('the peer did not answer in time'));
-    });
+    _peer = _Proving(
+      token,
+      pid,
+      id,
+      Timer(_handshakeTimeout, () {
+        _rejectPeer(const IpcAuthException('the peer did not answer in time'));
+      }),
+    );
   }
 
-  void _continueHandshake(IpcHandshake handshake, Uint8List frame) {
+  void _continueHandshake(_Proving proving, Uint8List frame) {
     try {
-      final reply = handshake.receive(frame);
-      if (reply != null) {
-        _listener?.server.send(message: reply);
+      final reply = proving.handshake.receive(frame);
+      if (reply != null && !_sendToPeer(reply, proving.id)) {
+        _stopProving(proving);
+        return;
       }
     } on IpcAuthException catch (error) {
       _rejectPeer(error);
@@ -236,18 +283,30 @@ final class IpcCoreTransport implements DesktopCoreTransport {
       _fail(error, stackTrace);
       return;
     }
-    if (handshake.isComplete) {
-      final pid = _pendingPid;
-      _endHandshake();
-      _connect(pid);
+    if (proving.handshake.isComplete) {
+      proving.timer.cancel();
+      _connect(proving.pid, proving.id);
     }
   }
 
-  void _endHandshake() {
-    _handshake = null;
-    _handshakeTimer?.cancel();
-    _handshakeTimer = null;
-    _pendingPid = null;
+  /// The session stays expected, for the next peer to prove.
+  String _stopProving(_Proving proving) {
+    proving.timer.cancel();
+    _peer = _Awaiting(proving.token);
+    return proving.token;
+  }
+
+  void _endProving() {
+    if (_peer case final _Proving proving) {
+      proving.timer.cancel();
+    }
+  }
+
+  bool _sendToPeer(List<int> frame, BigInt? id) {
+    final server = _listener?.server;
+    return server != null &&
+        id != null &&
+        server.sendTo(message: frame, connection: id);
   }
 
   /// The server takes one peer at a time and has no call to drop it, so
@@ -256,16 +315,16 @@ final class IpcCoreTransport implements DesktopCoreTransport {
     _fail(error, StackTrace.current);
   }
 
-  void _connect(int? pid) {
+  void _connect(int? pid, BigInt? peer) {
     commonPrint.log('IPC Connected${pid == null ? '' : ': $pid'}');
     final connection = TransportConnected(pid: pid, generation: ++_generation);
-    _connection = connection;
+    _peer = _Authenticated(connection, peer);
     _state = DesktopTransportState.connected;
     _events.add(connection);
   }
 
   void _disconnect(Object? error) {
-    final connection = _connection;
+    final connection = this.connection;
     if (connection == null) {
       return;
     }
@@ -273,7 +332,7 @@ final class IpcCoreTransport implements DesktopCoreTransport {
       'IPC Disconnected${error == null ? '' : ': $error'}',
       logLevel: error == null ? LogLevel.info : LogLevel.warning,
     );
-    _connection = null;
+    _peer = const _NoSession();
     _state = DesktopTransportState.ready;
     _events.add(TransportDisconnected(connection.generation, error: error));
   }
@@ -283,10 +342,10 @@ final class IpcCoreTransport implements DesktopCoreTransport {
         _state == DesktopTransportState.closed) {
       return;
     }
-    _endHandshake();
+    _endProving();
+    _peer = const _NoSession();
     commonPrint.log('IPC error: $error', logLevel: LogLevel.debug);
     final failure = TransportFailed(error, stackTrace);
-    _connection = null;
     _failure = failure;
     _state = DesktopTransportState.failed;
     _dropServer().ignore();
@@ -320,8 +379,9 @@ final class IpcCoreTransport implements DesktopCoreTransport {
     }
     final binding = _state == DesktopTransportState.starting ? _opening : null;
     _bindAttempt++;
-    _endHandshake();
+    _endProving();
     _disconnect(StateError('IPC transport was reset'));
+    _peer = const _NoSession();
     _state = DesktopTransportState.idle;
     _failure = null;
     await binding?.then((_) {}, onError: (Object _) {});
@@ -330,7 +390,7 @@ final class IpcCoreTransport implements DesktopCoreTransport {
 
   @override
   Future<TransportConnected> waitUntilConnected(Duration timeout) {
-    if (_connection case final connection?) {
+    if (connection case final connection?) {
       return Future.value(connection);
     }
     if (_failure case TransportFailed(:final error, :final stackTrace)) {
@@ -339,18 +399,39 @@ final class IpcCoreTransport implements DesktopCoreTransport {
     if (_state == DesktopTransportState.closed) {
       return Future.error(StateError('IPC transport is closed'));
     }
-    return events
-        .firstWhere(
-          (event) => event is TransportConnected || event is TransportFailed,
-        )
-        .then<TransportConnected>((event) {
-          if (event case TransportConnected()) {
-            return event;
-          }
-          final failure = event as TransportFailed;
-          Error.throwWithStackTrace(failure.error, failure.stackTrace);
-        })
-        .timeout(timeout);
+    final waiter = Completer<TransportConnected>();
+    late final StreamSubscription<DesktopTransportEvent> subscription;
+    late final Timer timer;
+    void settle(void Function() complete) {
+      if (waiter.isCompleted) {
+        return;
+      }
+      timer.cancel();
+      subscription.cancel().ignore();
+      complete();
+    }
+
+    subscription = events.listen(
+      (event) => switch (event) {
+        TransportConnected() => settle(() => waiter.complete(event)),
+        TransportFailed(:final error, :final stackTrace) => settle(
+          () => waiter.completeError(error, stackTrace),
+        ),
+        TransportReady() || TransportDisconnected() => null,
+      },
+      onDone: () => settle(
+        () => waiter.completeError(StateError('IPC transport is closed')),
+      ),
+    );
+    timer = Timer(
+      timeout,
+      () => settle(
+        () => waiter.completeError(
+          TimeoutException('No Core connected in time', timeout),
+        ),
+      ),
+    );
+    return waiter.future;
   }
 
   @override
@@ -367,6 +448,14 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   }
 
   @override
+  bool sendTo(List<int> frame, int generation) => switch (_peer) {
+    _Authenticated(:final connection, :final id)
+        when connection.generation == generation =>
+      _sendToPeer(frame, id),
+    _ => false,
+  };
+
+  @override
   Future<void> close() {
     return _closing ??= _close();
   }
@@ -374,8 +463,8 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   Future<void> _close() async {
     _bindAttempt++;
     _state = DesktopTransportState.closed;
-    _connection = null;
-    _endHandshake();
+    _endProving();
+    _peer = const _NoSession();
     try {
       await _dropServer();
     } finally {

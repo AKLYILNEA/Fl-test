@@ -367,7 +367,6 @@ const _ech = YamlSchema.map({
 });
 
 const _ipStack = YamlSchema.map({
-  'mode': YamlSchema.scalar(concordProxyIpStackMode),
   'congestion-controller': YamlSchema.scalar(
     concordProxyIpStackCongestionController,
   ),
@@ -416,7 +415,6 @@ const _proxyTypes = [
   'masque',
   'trusttunnel',
   'openvpn',
-  'tailscale',
   'zerotier',
   'direct',
   'dns',
@@ -926,7 +924,6 @@ const _proxyVariants = <String, Map<String, YamlSchema>>{
     'pre-shared-key': _str,
     'reserved': _strList,
     'mtu': _str,
-    'workers': _str,
     'refresh-server-ip-interval': _str,
     'ip-stack': _ipStack,
     'allowed-ips': _strList,
@@ -1231,18 +1228,6 @@ const _proxyVariants = <String, Map<String, YamlSchema>>{
     'remote-dns-resolve': _bool,
     'dns': _strList,
   },
-  'tailscale': {
-    'udp': _bool,
-    ..._dial,
-    'hostname': _str,
-    'auth-key': _str,
-    'control-url': _str,
-    'state-dir': _str,
-    'ephemeral': _bool,
-    'accept-routes': _bool,
-    'exit-node': _str,
-    'exit-node-allow-lan-access': _bool,
-  },
   'zerotier': {
     'udp': _bool,
     ..._dial,
@@ -1453,13 +1438,30 @@ const _ntp = YamlSchema.map({
   'dialer-proxy': _outbound,
 }, concordSection: 'ntp');
 
+const _mesh = YamlSchema.map({
+  'tailscale': YamlSchema.map({
+    'enable': _bool,
+    'hostname': _str,
+    'auth-key': _str,
+    'control-url': _str,
+    'state-dir': _str,
+    'ephemeral': _bool,
+    'accept-routes': _bool,
+    'exit-node': _str,
+    'exit-node-allow-lan-access': _bool,
+    'dialer-proxy': _outbound,
+    'interface-name': _str,
+    'routing-mark': _str,
+  }, concordSection: 'mesh.tailscale'),
+}, concordSection: 'mesh');
+
 const _tun = YamlSchema.map({
   'enable': _bool,
   ..._tunFields,
 }, concordSection: 'tun');
 
 const _tunFields = {
-  'stack': YamlSchema.scalar(concordTunStack),
+  'stack': _str,
   'device': _str,
   'dns-hijack': YamlSchema.list(YamlSchema.scalar(['any:53', 'tcp://any:53'])),
   'auto-route': _bool,
@@ -1987,6 +1989,7 @@ const clashConfigSchema = YamlSchema.map({
   'tun': _tun,
   'sniffer': _sniffer,
   'ntp': _ntp,
+  'mesh': _mesh,
   'listeners': YamlSchema.list(_listener),
   'tunnels': YamlSchema.list(
     YamlSchema.map({
