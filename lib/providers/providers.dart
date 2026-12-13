@@ -5,6 +5,7 @@ export 'core.dart';
 export 'database.dart';
 export 'icon_rules.dart';
 export 'profile_icons.dart';
+export 'profile_provider_cache.dart';
 export 'on_demand.dart';
 export 'route_state.dart';
 export 'state.dart';

@@ -255,6 +255,16 @@ class Preferences {
     await sharedPreferencesIns?.setString(profileIconsKey, value);
   }
 
+  Future<String?> getProfileProviderUsages() async {
+    final sharedPreferencesIns = await _store.value;
+    return sharedPreferencesIns?.getString('profile_provider_usages');
+  }
+
+  Future<void> setProfileProviderUsages(String value) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setString('profile_provider_usages', value);
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.clear();

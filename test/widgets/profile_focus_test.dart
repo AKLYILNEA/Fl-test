@@ -922,19 +922,23 @@ void main() {
           ]),
         );
 
-        // 3 providers -> Scheme B 2x2 matrix with 3 providers + remaining.
+        // 3 providers -> compact single-row left-aligned legend, remaining in top row.
         final threeHeight = await pumpAndMeasure(local, [
           proxyProvider('FlowerCloud', usedGb: 120, totalGb: 200),
           proxyProvider('DlerCloud', usedGb: 75, totalGb: 150),
           proxyProvider('TAG Internet', usedGb: 35, totalGb: 150),
         ]);
         expect(threeHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
-        expect(find.text('FlowerCloud'), findsOneWidget);
-        expect(find.text('DlerCloud'), findsOneWidget);
-        expect(find.text('TAG Internet'), findsOneWidget);
-        expect(find.text(l.remainingShort), findsOneWidget);
+        expect(find.textContaining('FlowerCloud'), findsOneWidget);
+        expect(find.textContaining('DlerCloud'), findsOneWidget);
+        expect(find.textContaining('TAG Internet'), findsOneWidget);
+        expect(find.text(l.remainingShort), findsNothing);
+        expect(
+          find.textContaining(l.remainingShort, findRichText: true),
+          findsOneWidget,
+        );
 
-        // 5 providers -> Top 3 + Other (+2) in 2x2 matrix, remaining inline.
+        // 5 providers -> compact single-row Top 3 + Other left-aligned, remaining in top row.
         final fiveHeight = await pumpAndMeasure(local, [
           proxyProvider('FlowerCloud', usedGb: 120, totalGb: 200),
           proxyProvider('DlerCloud', usedGb: 75, totalGb: 100),
@@ -943,12 +947,13 @@ void main() {
           proxyProvider('SmallB', usedGb: 8, totalGb: 100),
         ]);
         expect(fiveHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
-        expect(find.text('FlowerCloud'), findsOneWidget);
-        expect(find.text('DlerCloud'), findsOneWidget);
-        expect(find.text('TAG Internet'), findsOneWidget);
-        expect(find.text('${l.other} (+2)'), findsOneWidget);
-        expect(find.text('SmallA'), findsNothing);
-        expect(find.text('SmallB'), findsNothing);
+        expect(find.textContaining('FlowerCloud'), findsOneWidget);
+        expect(find.textContaining('DlerCloud'), findsOneWidget);
+        expect(find.textContaining('TAG Internet'), findsOneWidget);
+        expect(find.textContaining(l.other), findsOneWidget);
+        expect(find.text(l.remainingShort), findsNothing);
+        expect(find.textContaining('SmallA'), findsNothing);
+        expect(find.textContaining('SmallB'), findsNothing);
 
         // Custom profile also activates provider traffic bar with identical height.
         final customHeight = await pumpAndMeasure(custom, [
@@ -956,14 +961,15 @@ void main() {
           proxyProvider('CustomTwo', usedGb: 25, totalGb: 100),
         ]);
         expect(customHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
-        expect(find.text('CustomOne'), findsOneWidget);
-        expect(find.text('CustomTwo'), findsOneWidget);
+        expect(find.textContaining('CustomOne'), findsOneWidget);
+        expect(find.textContaining('CustomTwo'), findsOneWidget);
       },
     );
 
     testWidgets(
       'landscape profiles stay equal-height and overflow-free at 720dp and 1100dp across 0 to 5 providers',
       (tester) async {
+        final l = currentAppLocalizations;
         final remote = urlProfile('Remote Sub');
         final local = Profile.normal(label: 'Local YAML');
         final providers5 = [
@@ -1004,7 +1010,64 @@ void main() {
           expect(h2, moreOrLessEquals(hRemote, epsilon: 0.5));
           expect(h3, moreOrLessEquals(hRemote, epsilon: 0.5));
           expect(h5, moreOrLessEquals(hRemote, epsilon: 0.5));
+          expect(
+            find.textContaining(l.remainingShort, findRichText: true),
+            findsOneWidget,
+          );
         }
+      },
+    );
+
+    testWidgets(
+      'switching to a YAML profile avoids flashing 3 grey stat tiles before providers sync',
+      (tester) async {
+        final l = currentAppLocalizations;
+        final remote = urlProfile('Remote Sub');
+        final local = Profile.normal(label: 'Local YAML');
+        final yamlProviders = [
+          proxyProvider('NaiXi', usedGb: 120, totalGb: 250),
+          proxyProvider('PeiQi', usedGb: 80, totalGb: 250),
+        ];
+
+        // Case 1: First-ever switch to an uncached YAML while Core is still
+        // synced to Remote (live providersProvider is still empty []).
+        final container = await pumpProfiles(
+          tester,
+          profiles: [remote, local],
+          currentProfileId: local.id,
+          size: const Size(390, 840),
+          overrides: [
+            providersProvider.overrideWithBuild((_, _) => const []),
+          ],
+        );
+        container
+            .read(profileProviderCacheProvider.notifier)
+            .recordSynced(remote.id, const []);
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text(l.providerCount), findsNothing);
+        expect(find.byType(SkeletonText), findsWidgets);
+
+        // Once Core finishes syncing local's providers, the segmented bar appears.
+        container
+            .read(profileProviderCacheProvider.notifier)
+            .recordSynced(local.id, yamlProviders);
+        await tester.pump();
+        expect(find.textContaining('NaiXi'), findsOneWidget);
+        expect(find.textContaining('PeiQi'), findsOneWidget);
+        expect(find.text(l.providerCount), findsNothing);
+
+        // Case 2: Switch away to Remote and back to local -> cached providers
+        // render immediately on Frame 0 even before Core finishes syncing local!
+        container
+            .read(profileProviderCacheProvider.notifier)
+            .recordSynced(remote.id, const []);
+        await tester.pump();
+        expect(find.textContaining('NaiXi'), findsOneWidget);
+        expect(find.textContaining('PeiQi'), findsOneWidget);
+        expect(find.text(l.providerCount), findsNothing);
+        expect(find.byType(SkeletonText), findsNothing);
       },
     );
   });
