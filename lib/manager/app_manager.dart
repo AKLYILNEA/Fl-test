@@ -119,6 +119,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     return [
       for (final group in groups)
         resolveProxyGroupIcon(group.name, group.icon, rules),
+      for (final rule in rules) rule.icon,
     ];
   }
 
@@ -129,13 +130,8 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
     _updateVisible(state);
-    if (system.isAndroid &&
-        (state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden)) {
-      releaseIconMemoryCaches();
-      return;
-    }
     if (state == AppLifecycleState.resumed) {
+      _precacheProxyIcons();
       unawaited(ref.read(locationPermissionsProvider.notifier).refresh());
       // A certificate removed meanwhile stops decryption before the next start.
       if (ref.read(patchClashConfigProvider).mitm.enable) {

@@ -1619,5 +1619,9 @@
   "lastEdited": "最終編集",
   "builtIn": "内蔵",
   "projectUrl": "プロジェクト URL",
-  "ipFlags": "検出"
+  "ipFlags": "検出",
+  "wakelockActiveChip": "点灯ロック",
+  "wakelockInactiveChip": "システム設定",
+  "wakelockActiveDesc": "画面の消灯とスリープを防止しています",
+  "wakelockInactiveDesc": "オンにすると画面の消灯やスリープを防止できます"
 }

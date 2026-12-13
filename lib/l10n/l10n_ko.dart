@@ -5431,4 +5431,16 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ipFlags => '플래그';
+
+  @override
+  String get wakelockActiveChip => '화면 유지 중';
+
+  @override
+  String get wakelockInactiveChip => '시스템 절전';
+
+  @override
+  String get wakelockActiveDesc => '화면이 꺼지거나 절전 모드로 전환되지 않도록 유지합니다';
+
+  @override
+  String get wakelockInactiveDesc => '켜면 화면이 꺼지거나 절전 모드로 전환되지 않습니다';
 }

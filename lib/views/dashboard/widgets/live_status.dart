@@ -263,11 +263,11 @@ class _LiveStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final (:fill, :content, :label, :glyph) = status.pillOf(context);
-    final icon = SizedBox.square(
+    final shown = status.pillNumber(count);
+    final inlineIcon = SizedBox.square(
       dimension: globalState.measure.textHeight(AppTextStyle.subheadline),
       child: glyph,
     );
-    final shown = status.pillNumber(count);
     final style = statusBadgeStyle(
       context,
       background: fill,
@@ -285,7 +285,7 @@ class _LiveStatusPill extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: onPressed,
                 style: style,
-                icon: icon,
+                icon: inlineIcon,
                 label: Text(
                   shown,
                   style: const TextStyle(
@@ -298,7 +298,7 @@ class _LiveStatusPill extends StatelessWidget {
               tooltip: appLocalizations.liveStatus,
               style: style,
               onPressed: onPressed,
-              icon: icon,
+              icon: glyph,
             ),
     );
     if (badge == null) {

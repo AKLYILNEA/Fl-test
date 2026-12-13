@@ -5293,4 +5293,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ipFlags => '命中标记';
+
+  @override
+  String get wakelockActiveChip => '常亮锁定';
+
+  @override
+  String get wakelockInactiveChip => '跟随系统';
+
+  @override
+  String get wakelockActiveDesc => '已阻止系统自动熄屏与休眠';
+
+  @override
+  String get wakelockInactiveDesc => '开启后可阻止系统自动熄屏与休眠';
 }

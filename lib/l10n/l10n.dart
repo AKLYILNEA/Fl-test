@@ -81,7 +81,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -89,7 +90,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -9826,6 +9829,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Flags'**
   String get ipFlags;
+
+  /// No description provided for @wakelockActiveChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Awake'**
+  String get wakelockActiveChip;
+
+  /// No description provided for @wakelockInactiveChip.
+  ///
+  /// In en, this message translates to:
+  /// **'System sleep'**
+  String get wakelockInactiveChip;
+
+  /// No description provided for @wakelockActiveDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Preventing the display from dimming or sleeping.'**
+  String get wakelockActiveDesc;
+
+  /// No description provided for @wakelockInactiveDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the display awake while running.'**
+  String get wakelockInactiveDesc;
 }
 
 class _AppLocalizationsDelegate

@@ -1619,5 +1619,9 @@
   "lastEdited": "Изменено",
   "builtIn": "Встроенный",
   "projectUrl": "Адрес проекта",
-  "ipFlags": "Метки"
+  "ipFlags": "Метки",
+  "wakelockActiveChip": "Активен",
+  "wakelockInactiveChip": "По системе",
+  "wakelockActiveDesc": "Экран и система не перейдут в спящий режим",
+  "wakelockInactiveDesc": "Включите, чтобы экран не выключался автоматически"
 }

@@ -1620,5 +1620,9 @@
   "lastEdited": "上次编辑",
   "builtIn": "内置",
   "projectUrl": "项目地址",
-  "ipFlags": "命中标记"
+  "ipFlags": "命中标记",
+  "wakelockActiveChip": "常亮锁定",
+  "wakelockInactiveChip": "跟随系统",
+  "wakelockActiveDesc": "已阻止系统自动熄屏与休眠",
+  "wakelockInactiveDesc": "开启后可阻止系统自动熄屏与休眠"
 }

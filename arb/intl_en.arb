@@ -1842,5 +1842,9 @@
   "lastEdited": "Last edited",
   "builtIn": "Built-in",
   "projectUrl": "Project URL",
-  "ipFlags": "Flags"
+  "ipFlags": "Flags",
+  "wakelockActiveChip": "Awake",
+  "wakelockInactiveChip": "System sleep",
+  "wakelockActiveDesc": "Preventing the display from dimming or sleeping.",
+  "wakelockInactiveDesc": "Keep the display awake while running."
 }

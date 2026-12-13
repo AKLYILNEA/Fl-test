@@ -1619,5 +1619,9 @@
   "lastEdited": "최근 편집",
   "builtIn": "내장",
   "projectUrl": "프로젝트 주소",
-  "ipFlags": "플래그"
+  "ipFlags": "플래그",
+  "wakelockActiveChip": "화면 유지 중",
+  "wakelockInactiveChip": "시스템 절전",
+  "wakelockActiveDesc": "화면이 꺼지거나 절전 모드로 전환되지 않도록 유지합니다",
+  "wakelockInactiveDesc": "켜면 화면이 꺼지거나 절전 모드로 전환되지 않습니다"
 }

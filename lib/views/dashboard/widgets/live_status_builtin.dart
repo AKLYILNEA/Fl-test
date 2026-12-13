@@ -182,34 +182,324 @@ final class WakelockLiveStatus extends LiveStatus {
     final toggle = scope.effect(
       () => ref.read(wakelockProvider.notifier).toggle(),
     );
+    final tint = active ? colorScheme.primaryContainer : scope.neutral;
     return (
-      tint: active ? colorScheme.primaryContainer : scope.neutral,
-      hero: LiveStatusBadgeHero(
-        color: active ? colorScheme.primary : colorScheme.surfaceContainerHigh,
-        glyph: AppGlyphs.sun,
-        glyphColor: active
-            ? colorScheme.onPrimary
-            : colorScheme.onSurfaceVariant,
-        fill: active ? 1 : 0,
-        chips: [
-          LiveStatusHeroChip(
-            active ? appLocalizations.enabled : appLocalizations.disabled,
-            color: active ? colorScheme.primary : colorScheme.onSurfaceVariant,
-            emphasized: active,
-          ),
-        ],
-      ),
+      tint: tint,
+      hero: _WakelockHero(active: active, cutoutColor: tint),
       title: appLocalizations.wakelock,
-      body: active ? appLocalizations.enabled : appLocalizations.disabled,
+      body: active
+          ? appLocalizations.wakelockActiveDesc
+          : appLocalizations.wakelockInactiveDesc,
       action: (
         label: active ? appLocalizations.turnOff : appLocalizations.turnOn,
         onPressed: toggle,
-        background: active ? colorScheme.primary : scope.neutral,
-        foreground: active ? colorScheme.onPrimary : colorScheme.onSurface,
+        background: active ? scope.neutral : colorScheme.primary,
+        foreground: active ? colorScheme.onSurface : colorScheme.onPrimary,
       ),
       ask: null,
     );
   }
+}
+
+class _WakelockHero extends StatelessWidget {
+  const _WakelockHero({required this.active, required this.cutoutColor});
+
+  final bool active;
+  final Color cutoutColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final appLocalizations = context.appLocalizations;
+    final floatingSurface = SurfaceLevel.floatingOf(
+      colorScheme,
+    ).colorOf(colorScheme);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: active ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, _) {
+        final screenFill = Color.lerp(
+          floatingSurface.withValues(alpha: 0.72),
+          floatingSurface,
+          t,
+        )!;
+        final bezelColor = Color.lerp(
+          colorScheme.outlineVariant.withValues(alpha: 0.7),
+          colorScheme.primary.withValues(alpha: 0.55),
+          t,
+        )!;
+        final standColor = Color.lerp(
+          colorScheme.onSurfaceVariant.withValues(alpha: 0.28),
+          colorScheme.primary.withValues(alpha: 0.5),
+          t,
+        )!;
+        final badgeFill = Color.lerp(
+          floatingSurface,
+          colorScheme.primary,
+          t,
+        )!;
+        final badgeIconColor = Color.lerp(
+          colorScheme.onSurfaceVariant,
+          colorScheme.onPrimary,
+          t,
+        )!;
+        final chipAccent = Color.lerp(
+          colorScheme.onSurfaceVariant,
+          colorScheme.primary,
+          t,
+        )!;
+
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _WakelockHaloPainter(
+                  progress: t,
+                  activeColor: colorScheme.primary,
+                  inactiveColor: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 6),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 78,
+                          height: 48,
+                          decoration: ShapeDecoration(
+                            color: t > 0.01 ? null : screenFill,
+                            gradient: t > 0.01
+                                ? RadialGradient(
+                                    center: Alignment.center,
+                                    radius: 0.85,
+                                    colors: [
+                                      Color.alphaBlend(
+                                        colorScheme.primary.withValues(
+                                          alpha: 0.16 * t,
+                                        ),
+                                        screenFill,
+                                      ),
+                                      screenFill,
+                                    ],
+                                  )
+                                : null,
+                            shape: AppShape.all(12).copyWith(
+                              side: BorderSide(color: bezelColor, width: 1.5),
+                            ),
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  transitionBuilder: (child, anim) =>
+                                      FadeTransition(
+                                        opacity: anim,
+                                        child: ScaleTransition(
+                                          scale: Tween<double>(
+                                            begin: 0.82,
+                                            end: 1.0,
+                                          ).animate(anim),
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: active
+                                      ? GlyphIcon(
+                                          AppGlyphs.sun,
+                                          key: const ValueKey(true),
+                                          size: 23,
+                                          fill: 1,
+                                          color: colorScheme.primary,
+                                        )
+                                      : GlyphIcon(
+                                          AppGlyphs.sunnyLow,
+                                          key: const ValueKey(false),
+                                          size: 21,
+                                          fill: 0,
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: 5,
+                                child: Container(
+                                  width: 10 + 4 * t,
+                                  height: 2,
+                                  decoration: ShapeDecoration(
+                                    color: Color.lerp(
+                                      colorScheme.onSurfaceVariant.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      colorScheme.primary,
+                                      t,
+                                    ),
+                                    shape: AppShape.full,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 12,
+                          height: 6,
+                          color: standColor,
+                        ),
+                        Container(
+                          width: 34,
+                          height: 3.5,
+                          decoration: ShapeDecoration(
+                            color: standColor,
+                            shape: AppShape.full,
+                          ),
+                        ),
+                      ],
+                    ),
+                    PositionedDirectional(
+                      top: -7,
+                      end: -7,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: ShapeDecoration(
+                          color: badgeFill,
+                          shape: AppShape.circle.copyWith(
+                            side: BorderSide(color: cutoutColor, width: 2.2),
+                          ),
+                        ),
+                        child: Center(
+                          child: GlyphIcon(
+                            active ? AppGlyphs.lock : AppGlyphs.lockOpen,
+                            size: 12,
+                            fill: active ? 1 : 0,
+                            color: badgeIconColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: floatingSurface,
+                    shape: AppShape.full,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: ShapeDecoration(
+                            color: Color.lerp(
+                              colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.45,
+                              ),
+                              colorScheme.primary,
+                              t,
+                            ),
+                            shape: AppShape.circle,
+                          ),
+                        ),
+                        Text(
+                          active
+                              ? appLocalizations.wakelockActiveChip
+                              : appLocalizations.wakelockInactiveChip,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote
+                              .of(context, emphasized: active)
+                              .copyWith(color: chipAccent),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _WakelockHaloPainter extends CustomPainter {
+  const _WakelockHaloPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  static const _rayCount = 24;
+
+  final double progress;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2 - 14);
+    final t = progress.clamp(0.0, 1.0);
+    if (t > 0.01) {
+      final glowRadius = 64.0 + 10.0 * t;
+      final glowPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            activeColor.withValues(alpha: 0.22 * t),
+            activeColor.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: glowRadius));
+      canvas.drawCircle(center, glowRadius, glowPaint);
+    }
+
+    final innerBase = 48.0 + 4.0 * t;
+    final tickPaint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.0;
+
+    for (var i = 0; i < _rayCount; i++) {
+      final angle = i / _rayCount * math.pi * 2 - math.pi / 2;
+      final isMajor = i % 2 == 0;
+      final tickLen = (isMajor ? 7.5 : 4.0) * (0.55 + 0.45 * t);
+      final outer = innerBase + tickLen;
+      final dir = Offset(math.cos(angle), math.sin(angle));
+      tickPaint.color = Color.lerp(
+        inactiveColor.withValues(alpha: isMajor ? 0.16 : 0.08),
+        activeColor.withValues(alpha: isMajor ? 0.46 : 0.24),
+        t,
+      )!;
+      canvas.drawLine(
+        center + dir * innerBase,
+        center + dir * outer,
+        tickPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WakelockHaloPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
 }
 
 final class UpdateStatus extends LiveStatus {

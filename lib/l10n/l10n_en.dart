@@ -5609,4 +5609,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ipFlags => 'Flags';
+
+  @override
+  String get wakelockActiveChip => 'Awake';
+
+  @override
+  String get wakelockInactiveChip => 'System sleep';
+
+  @override
+  String get wakelockActiveDesc =>
+      'Preventing the display from dimming or sleeping.';
+
+  @override
+  String get wakelockInactiveDesc => 'Keep the display awake while running.';
 }

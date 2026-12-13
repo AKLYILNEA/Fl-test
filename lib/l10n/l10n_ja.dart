@@ -5350,4 +5350,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ipFlags => '検出';
+
+  @override
+  String get wakelockActiveChip => '点灯ロック';
+
+  @override
+  String get wakelockInactiveChip => 'システム設定';
+
+  @override
+  String get wakelockActiveDesc => '画面の消灯とスリープを防止しています';
+
+  @override
+  String get wakelockInactiveDesc => 'オンにすると画面の消灯やスリープを防止できます';
 }

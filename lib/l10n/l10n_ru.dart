@@ -5624,4 +5624,17 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ipFlags => 'Метки';
+
+  @override
+  String get wakelockActiveChip => 'Активен';
+
+  @override
+  String get wakelockInactiveChip => 'По системе';
+
+  @override
+  String get wakelockActiveDesc => 'Экран и система не перейдут в спящий режим';
+
+  @override
+  String get wakelockInactiveDesc =>
+      'Включите, чтобы экран не выключался автоматически';
 }

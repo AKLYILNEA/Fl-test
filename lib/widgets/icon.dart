@@ -16,7 +16,7 @@ import 'package:flutter_svg/svg.dart';
 export 'package:fl_clash/plugins/app_icon.dart'
     show appIconBodies, appIconIdOf, hostAppIconBody;
 
-const _maxCachedIconBytes = 8 << 20;
+const _maxCachedIconBytes = 16 << 20;
 const _maxConcurrentIconDecodes = 4;
 
 // The decode size is in dp and follows the pixel ratio an image resolves at,
@@ -442,17 +442,6 @@ void _clearFlutterImageCache() {
   }
 }
 
-/// Drops decoded GPU textures and compiled SVG pictures so backgrounded or
-/// manually-trimmed Android processes do not retain tens of megabytes of
-/// Impeller/Skia image buffers.
-void releaseIconMemoryCaches({bool dropDecodedBytes = false}) {
-  _clearFlutterImageCache();
-  svg.cache.clear();
-  if (dropDecodedBytes) {
-    _decodedIcons.clear();
-  }
-}
-
 Future<void> _refreshTargetIcons(
   Iterable<String> sources, {
   Future<Iterable<String>> Function()? reloadSources,
@@ -636,21 +625,17 @@ Future<void> precacheTargetIcons(Iterable<String> srcs) async {
         try {
           if (src.contains('base64,')) {
             final bytes = _decodeIcon(src);
-            if (bytes != null && !src.isSvg) {
-              await _decodeAhead(bytes, isSvg: false);
+            if (bytes != null) {
+              await _decodeAhead(bytes, isSvg: src.isSvg);
             }
             return;
           }
           if (_remoteIcons[src] case final cached?) {
-            if (!src.isSvg) {
-              await _decodeAhead(cached, isSvg: false);
-            }
+            await _decodeAhead(cached, isSvg: src.isSvg);
             return;
           }
           await for (final bytes in _loadRemoteIcon(src)) {
-            if (!src.isSvg) {
-              await _decodeAhead(bytes, isSvg: false);
-            }
+            await _decodeAhead(bytes, isSvg: src.isSvg);
           }
         } catch (error) {
           commonPrint.log('Failed to precache icon $src: $error');
