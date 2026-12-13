@@ -1,10 +1,10 @@
-name: Rust build
+name: build
 
 on:
   push:
     tags:
+      - 'v*'
       - dev
-      - 'v*-rs.*'
   workflow_dispatch:
 
 permissions:
@@ -161,7 +161,7 @@ jobs:
           test "${#apks[@]}" = 1
           apk="${apks[0]}"
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -n 1)
-          "$aapt" dump badging "$apk" | grep -E "^package: name='com\.follow\.clash\.rs\.dev'"
+          "$aapt" dump badging "$apk" | grep -E "^package: name='com\.follow\.clash\.dev'"
           "$aapt" dump badging "$apk" | grep -Ex "native-code: 'arm64-v8a'[[:space:]]*"
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
           expected=$(keytool -list -v -keystore android/app/keystore.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | sed -n 's/.*SHA256: *//p' | tr -d ':' | tr 'A-F' 'a-f')
@@ -207,8 +207,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: FlClash Rust ${{ github.ref_name }}
-          prerelease: true
+          name: FlClash ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') || github.ref_name == 'dev' }}
           make_latest: false
           fail_on_unmatched_files: true
           files: |

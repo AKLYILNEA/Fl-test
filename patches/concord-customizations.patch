@@ -603,7 +603,7 @@ index 4886374c..573d4115 100644
 +
 +pub use concord_tunnel::traffic_stats::StatsOptions;
 diff --git a/crates/engine/src/probe/mod.rs b/crates/engine/src/probe/mod.rs
-index 6545546d..3467b246 100644
+index 6545546d..e9419045 100644
 --- a/crates/engine/src/probe/mod.rs
 +++ b/crates/engine/src/probe/mod.rs
 @@ -5,6 +5,7 @@ mod outbound_ip;
@@ -637,6 +637,28 @@ index 6545546d..3467b246 100644
      fn knows(&self, proxy: &str) -> bool;
  
      /// `"name" Type addr` of where `target` would leave now, without waking a lazy group.
+@@ -157,6 +174,7 @@ mod unit {
+                 "spotify",
+                 "tiktok",
+                 "discord",
++                "twitter",
+                 "bilibili",
+             ]
+         );
+diff --git a/crates/engine/src/probe/services.rs b/crates/engine/src/probe/services.rs
+index ff182eb6..4e987876 100644
+--- a/crates/engine/src/probe/services.rs
++++ b/crates/engine/src/probe/services.rs
+@@ -151,6 +151,9 @@ pub fn default_checkers() -> Vec<Checker> {
+         Checker::new("spotify", |env| Box::pin(rules::spotify(env))),
+         Checker::new("tiktok", |env| Box::pin(rules::tiktok(env))),
+         Checker::new("discord", |env| Box::pin(rules::discord(env))),
++        Checker::new("twitter", |env| {
++            Box::pin(rules::reachable(env, "https://twitter.com/"))
++        }),
+         Checker::new("bilibili", |env| Box::pin(rules::bilibili(env))),
+     ]
+ }
 diff --git a/crates/engine/src/probe/speed_test.rs b/crates/engine/src/probe/speed_test.rs
 new file mode 100644
 index 00000000..8254e43d

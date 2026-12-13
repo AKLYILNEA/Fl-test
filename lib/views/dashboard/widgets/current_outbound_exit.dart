@@ -586,29 +586,29 @@ class _MarkShadow extends StatelessWidget {
         shadows: dark
             ? const [
                 BoxShadow(
-                  color: Color(0x36000000),
-                  blurRadius: 4,
-                  spreadRadius: 0.5,
+                  color: Color(0x1E000000),
+                  blurRadius: 3,
+                  spreadRadius: 0,
                   offset: Offset.zero,
                 ),
                 BoxShadow(
-                  color: Color(0x52000000),
-                  blurRadius: 12,
-                  spreadRadius: 1,
+                  color: Color(0x2C000000),
+                  blurRadius: 8,
+                  spreadRadius: 0.25,
                   offset: Offset.zero,
                 ),
               ]
             : const [
                 BoxShadow(
-                  color: Color(0x16000000),
-                  blurRadius: 4,
-                  spreadRadius: 0.5,
+                  color: Color(0x0C000000),
+                  blurRadius: 3,
+                  spreadRadius: 0,
                   offset: Offset.zero,
                 ),
                 BoxShadow(
-                  color: Color(0x22000000),
-                  blurRadius: 12,
-                  spreadRadius: 1,
+                  color: Color(0x11000000),
+                  blurRadius: 7,
+                  spreadRadius: 0.25,
                   offset: Offset.zero,
                 ),
               ],
