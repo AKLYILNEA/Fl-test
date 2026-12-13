@@ -9539,6 +9539,12 @@ abstract class AppLocalizations {
   /// **'Realtime Throughput'**
   String get speedTestRealtime;
 
+  /// No description provided for @speedTestPeak.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak'**
+  String get speedTestPeak;
+
   /// No description provided for @speedTestQuality.
   ///
   /// In en, this message translates to:

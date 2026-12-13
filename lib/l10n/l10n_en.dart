@@ -5452,6 +5452,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speedTestRealtime => 'Realtime Throughput';
 
   @override
+  String get speedTestPeak => 'Peak';
+
+  @override
   String get speedTestQuality => 'Network Quality';
 
   @override

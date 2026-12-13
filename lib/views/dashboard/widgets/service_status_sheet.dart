@@ -1,7 +1,6 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/manager/emoji_manager.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
@@ -262,24 +261,25 @@ class _OutboundIpLine extends StatelessWidget {
     if (flag == null && address == null && !pending && fallback == null) {
       return _NoValue(style: style);
     }
+    final flagEmoji = flag?.countryFlagEmoji ?? '';
     final line = Row(
       spacing: 4,
       children: [
-        if (flag != null)
-          Text(
-            flag.countryFlagEmoji,
-            style: style?.copyWith(fontFamily: EmojiManager.currentFamily),
-          ),
         if (address != null)
           Flexible(
-            child: IpQualityText(ip: address, style: style),
+            child: IpQualityText(
+              ip: address,
+              style: style,
+              leading: flagEmoji.isEmpty ? null : flagEmoji,
+            ),
           )
-        else if (pending)
-          Flexible(child: SkeletonText(width: 88, style: style))
-        else if (fallback != null)
+        else if (pending) ...[
+          if (flagEmoji.isNotEmpty) EmojiText(flagEmoji, style: style),
+          Flexible(child: SkeletonText(width: 88, style: style)),
+        ] else if (fallback != null)
           Flexible(
-            child: Text(
-              fallback,
+            child: EmojiText(
+              flagEmoji.isEmpty ? fallback : '$flagEmoji $fallback',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: style,

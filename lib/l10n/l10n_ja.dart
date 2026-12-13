@@ -5199,6 +5199,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get speedTestRealtime => 'リアルタイム速度';
 
   @override
+  String get speedTestPeak => 'ピーク';
+
+  @override
   String get speedTestQuality => 'ネットワーク品質';
 
   @override

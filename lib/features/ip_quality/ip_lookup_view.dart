@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'ip_locate.dart';
+import 'ip_quality_text.dart';
 import 'risk_model.dart';
 import 'risk_provider.dart';
 import 'risk_view.dart';
@@ -701,16 +702,11 @@ class _IpRiskHeroCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  hidden ? '*****' : ip,
+                  hidden ? IpQualityText.mask : ip,
                   maxLines: 1,
-                  style: hidden
-                      ? AppTextStyle.title2
-                            .of(context, emphasized: true)
-                            .toJetBrainsMono
-                            .copyWith(color: cs.success)
-                      : AppTextStyle.title2
-                            .of(context, emphasized: true)
-                            .toTabular,
+                  style: AppTextStyle.title2
+                      .of(context, emphasized: true)
+                      .toTabular,
                 ),
               ),
             ),
@@ -786,16 +782,11 @@ class _IpLookupErrorCard extends StatelessWidget {
           const SizedBox(height: 12),
           if (ip.isNotEmpty) ...[
             Text(
-              hidden ? '*****' : ip,
+              hidden ? IpQualityText.mask : ip,
               textAlign: TextAlign.center,
-              style: hidden
-                  ? AppTextStyle.headline
-                        .of(context, emphasized: true)
-                        .toJetBrainsMono
-                        .copyWith(color: cs.success)
-                  : AppTextStyle.headline
-                        .of(context, emphasized: true)
-                        .toTabular,
+              style: AppTextStyle.headline
+                  .of(context, emphasized: true)
+                  .toTabular,
             ),
             const SizedBox(height: 6),
           ],

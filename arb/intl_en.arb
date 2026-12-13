@@ -1795,6 +1795,7 @@
   },
   "speedTestProbing": "Detecting",
   "speedTestRealtime": "Realtime Throughput",
+  "speedTestPeak": "Peak",
   "speedTestQuality": "Network Quality",
   "speedTestStreams": "{count} connections",
   "speedTestManual": "Manual",

@@ -1573,6 +1573,7 @@
   "speedTestProtocolFallback": "{protocol} 不可用，已回退到 {fallback}",
   "speedTestProbing": "探测中",
   "speedTestRealtime": "实时速率",
+  "speedTestPeak": "峰值",
   "speedTestQuality": "网络质量",
   "speedTestStreams": "{count} 条连接",
   "speedTestManual": "手动指定",

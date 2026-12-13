@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'ip_locate.dart';
+import 'ip_quality_text.dart';
 import 'risk_model.dart';
 import 'risk_provider.dart';
 import 'risk_view.dart';
@@ -169,17 +170,12 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
                         const SizedBox(height: 4),
                         Text(
                           hidden
-                              ? '*****'
+                              ? IpQualityText.mask
                               : (effectiveIp.isNotEmpty ? effectiveIp : '--'),
-                          style: hidden
-                              ? AppTextStyle.headline
-                                    .of(context, emphasized: true)
-                                    .toJetBrainsMono
-                                    .copyWith(color: cs.success)
-                              : AppTextStyle.headline.of(
-                                  context,
-                                  emphasized: true,
-                                ),
+                          style: AppTextStyle.headline.of(
+                            context,
+                            emphasized: true,
+                          ),
                         ),
                       ],
                     ),

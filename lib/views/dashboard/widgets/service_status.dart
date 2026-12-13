@@ -70,7 +70,7 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
     final mobile = !density.isDesktop;
     final appLocalizations = context.appLocalizations;
     // At most four: what the Core checks at once (serviceCheckConcurrency).
-    final shownCount = (mobile ? 1 : 2) * widget.columns;
+    final shownCount = 2 * widget.columns;
     final stacked = widget.columns == 1;
     final shown = ref
         .watch(enabledServiceTargetsProvider)
@@ -120,19 +120,17 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
             glyph: AppGlyphs.radar,
             title: appLocalizations.serviceStatus,
             chevron: mobile,
+            share: 0.65,
             trailing: [
-              if (!stacked) ?verdict,
-              if (!mobile)
+              if (mobile) ...[
+                if (!stacked) ?verdict,
+              ] else
                 Transform.translate(
                   offset: const Offset(8, 0),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!stacked)
-                        _CheckAllButton(
-                          loading: shown.any(state.isLoading),
-                          onPressed: () => _services.refresh(shown),
-                        ),
+                      if (!stacked) ?verdict,
                       DashboardIconButton(
                         glyph: AppGlyphs.chevronForward,
                         tooltip: appLocalizations.serviceStatus,
@@ -201,6 +199,12 @@ class _ServiceGrid extends StatelessWidget {
                 Expanded(
                   child: _ServiceCell(service: service, height: cellHeight),
                 ),
+              for (
+                var i = 0;
+                i < columns - services.skip(start).take(columns).length;
+                i++
+              )
+                const Expanded(child: SizedBox.shrink()),
             ],
           ),
       ],
@@ -277,11 +281,11 @@ class _ServiceCell extends StatelessWidget {
                   padding: const EdgeInsetsDirectional.fromSTEB(
                     _inset,
                     0,
-                    12,
+                    8,
                     0,
                   ),
                   child: Row(
-                    spacing: 8,
+                    spacing: 6,
                     children: [
                       badge,
                       Expanded(child: text),
@@ -290,28 +294,6 @@ class _ServiceCell extends StatelessWidget {
                 ),
               ),
       ),
-    );
-  }
-}
-
-class _CheckAllButton extends StatelessWidget {
-  const _CheckAllButton({required this.loading, required this.onPressed});
-
-  final bool loading;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    if (loading) {
-      return const SizedBox.square(
-        dimension: 32,
-        child: Center(child: ActivityIndicator(size: 18)),
-      );
-    }
-    return DashboardIconButton(
-      glyph: AppGlyphs.bolt,
-      tooltip: context.appLocalizations.serviceCheckAll,
-      onPressed: onPressed,
     );
   }
 }

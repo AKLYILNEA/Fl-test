@@ -99,6 +99,9 @@ class _TrafficStatsViewState extends ConsumerState<TrafficStatsView>
   }
 
   Future<void> _enable() async {
+    ref
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(trafficStatistics: true));
     await ref
         .read(trafficStatsStoreProvider.notifier)
         .updateSettings((s) => s.copyWith(enable: true));

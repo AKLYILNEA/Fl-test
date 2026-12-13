@@ -48,8 +48,8 @@ void main() {
         .read(appSettingProvider.notifier)
         .update((state) => state.copyWith(hideIp: true));
     await tester.pumpAndSettle();
-    expect(find.text('🇺🇸 *****'), findsOneWidget);
-    expect(find.text('*****'), findsOneWidget);
+    expect(find.text('🇺🇸 •••••'), findsOneWidget);
+    expect(find.text('•••••'), findsOneWidget);
     expect(find.textContaining('5228'), findsNothing);
     expect(find.textContaining('443'), findsNothing);
     expect(find.textContaining(':'), findsNothing);
@@ -80,8 +80,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('🇺🇸 *****'), findsOneWidget);
-      expect(find.text('*****'), findsNothing);
+      expect(find.text('🇺🇸 •••••'), findsOneWidget);
+      expect(find.text('•••••'), findsNothing);
       for (final address in [
         '198.18.0.1',
         '192.168.1.1:53',
@@ -112,9 +112,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('*****'), findsOneWidget);
+      expect(find.text('•••••'), findsOneWidget);
       expect(find.text('8.8.8.8:443'), findsNothing);
-      expect(find.text('*****:443'), findsNothing);
+      expect(find.text('•••••:443'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -179,16 +179,16 @@ void main() {
         const Offset(0, -500),
       );
       await tester.pumpAndSettle();
-      expect(find.text('🇺🇸 *****'), findsOneWidget);
-      expect(find.text('*****:38120'), findsNothing);
+      expect(find.text('🇺🇸 •••••'), findsOneWidget);
+      expect(find.text('•••••:38120'), findsNothing);
       expect(find.text('198.18.0.1:38120'), findsOneWidget);
       expect(queried, isEmpty);
-      await tester.ensureVisible(find.text('🇺🇸 *****'));
+      await tester.ensureVisible(find.text('🇺🇸 •••••'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('🇺🇸 *****'));
+      await tester.tap(find.text('🇺🇸 •••••'));
       await tester.pumpAndSettle();
       expect(find.text('IP Details'), findsOneWidget);
-      expect(find.text('*****'), findsOneWidget);
+      expect(find.text('•••••'), findsOneWidget);
       expect(find.text('74.125.204.188'), findsNothing);
       expect(queried, ['74.125.204.188']);
       await tester.tap(find.byTooltip('Hide IP'));
@@ -284,7 +284,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.text('Outbound IP'), findsOneWidget);
-    expect(find.text('*****'), findsOneWidget);
+    expect(find.text('•••••'), findsOneWidget);
     expect(find.byTooltip('Hide IP'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

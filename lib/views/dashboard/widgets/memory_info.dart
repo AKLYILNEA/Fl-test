@@ -59,7 +59,9 @@ class MemorySnapshot {
       return MemorySnapshot(app: rss, coreInProcess: coreInProcess);
     }
     if (coreInProcess) {
-      final runtime = core.runtimeTotal;
+      final runtime = rss > 0
+          ? min(rss, core.runtimeTotal)
+          : core.runtimeTotal;
       return MemorySnapshot(
         app: max(0, rss - runtime),
         coreTotal: runtime,

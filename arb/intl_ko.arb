@@ -1572,6 +1572,7 @@
   "speedTestProtocolFallback": "{protocol}를 사용할 수 없어 {fallback}로 전환했습니다",
   "speedTestProbing": "확인 중",
   "speedTestRealtime": "실시간 속도",
+  "speedTestPeak": "최고",
   "speedTestQuality": "네트워크 품질",
   "speedTestStreams": "{count}개 연결",
   "speedTestManual": "수동 지정",

@@ -5461,6 +5461,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get speedTestRealtime => 'Скорость в реальном времени';
 
   @override
+  String get speedTestPeak => 'Пик';
+
+  @override
   String get speedTestQuality => 'Качество сети';
 
   @override

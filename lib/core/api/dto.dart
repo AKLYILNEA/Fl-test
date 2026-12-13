@@ -202,11 +202,14 @@ class HelloResult {
 @immutable
 class CoreStats {
   final int rss;
+  final int heapInuse;
 
-  const CoreStats({required this.rss});
+  const CoreStats({required this.rss, this.heapInuse = 0});
 
-  factory CoreStats.fromJson(JsonMap json) =>
-      CoreStats(rss: json['rss'] as int);
+  factory CoreStats.fromJson(JsonMap json) => CoreStats(
+    rss: json['rss'] as int,
+    heapInuse: (json['heapInuse'] as num?)?.toInt() ?? 0,
+  );
 }
 
 @immutable

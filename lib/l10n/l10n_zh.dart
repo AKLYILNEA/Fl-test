@@ -5143,6 +5143,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speedTestRealtime => '实时速率';
 
   @override
+  String get speedTestPeak => '峰值';
+
+  @override
   String get speedTestQuality => '网络质量';
 
   @override

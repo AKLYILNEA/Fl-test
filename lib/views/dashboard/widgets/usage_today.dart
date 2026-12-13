@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/usage.dart';
+import 'package:fl_clash/features/traffic_stats/store.dart';
+import 'package:fl_clash/features/traffic_stats/view.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -23,6 +25,10 @@ class UsageTodayCard extends ConsumerWidget {
 
   static const _bodyHeight = 70.0;
 
+  void _openTrafficStats(BuildContext context) {
+    showNestedSheet<void>(context, builder: (_) => const TrafficStatsView());
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.appLocalizations;
@@ -33,7 +39,7 @@ class UsageTodayCard extends ConsumerWidget {
     if (density.isDesktop) {
       return DashboardCard(
         semanticLabel: l.trafficUsage,
-        onTap: () => showUsageSheet(context),
+        onTap: () => _openTrafficStats(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: density.isCompact ? 8 : 10,
@@ -53,7 +59,7 @@ class UsageTodayCard extends ConsumerWidget {
     }
     return DashboardCard(
       semanticLabel: l.trafficUsage,
-      onTap: () => showUsageSheet(context),
+      onTap: () => _openTrafficStats(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -109,7 +115,14 @@ class _Off extends ConsumerWidget {
           level: SurfaceLevel.card,
           child: TonalButton(
             label: l.turnOn,
-            onPressed: () => turnOnUsage(ref),
+            onPressed: () {
+              turnOnUsage(ref);
+              unawaited(
+                ref
+                    .read(trafficStatsStoreProvider.notifier)
+                    .updateSettings((s) => s.copyWith(enable: true)),
+              );
+            },
           ),
         ),
       ],
@@ -146,7 +159,14 @@ class _CellOff extends ConsumerWidget {
           level: SurfaceLevel.card,
           child: TonalButton(
             label: l.turnOn,
-            onPressed: () => turnOnUsage(ref),
+            onPressed: () {
+              turnOnUsage(ref);
+              unawaited(
+                ref
+                    .read(trafficStatsStoreProvider.notifier)
+                    .updateSettings((s) => s.copyWith(enable: true)),
+              );
+            },
           ),
         ),
       ],

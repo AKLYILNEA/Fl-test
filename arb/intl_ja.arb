@@ -1572,6 +1572,7 @@
   "speedTestProtocolFallback": "{protocol} が利用できないため {fallback} に切り替えました",
   "speedTestProbing": "検出中",
   "speedTestRealtime": "リアルタイム速度",
+  "speedTestPeak": "ピーク",
   "speedTestQuality": "ネットワーク品質",
   "speedTestStreams": "{count} 接続",
   "speedTestManual": "手動指定",

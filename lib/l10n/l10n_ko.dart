@@ -5280,6 +5280,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get speedTestRealtime => '실시간 속도';
 
   @override
+  String get speedTestPeak => '최고';
+
+  @override
   String get speedTestQuality => '네트워크 품질';
 
   @override

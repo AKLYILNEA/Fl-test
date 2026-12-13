@@ -1572,6 +1572,7 @@
   "speedTestProtocolFallback": "{protocol} недоступен, используется {fallback}",
   "speedTestProbing": "Проверка",
   "speedTestRealtime": "Скорость в реальном времени",
+  "speedTestPeak": "Пик",
   "speedTestQuality": "Качество сети",
   "speedTestStreams": "Соединений: {count}",
   "speedTestManual": "Вручную",

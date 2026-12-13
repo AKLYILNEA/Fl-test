@@ -34,12 +34,12 @@ _Button _buttonOf(StatusCardStyle style, DashboardDensity density) =>
     };
 
 CookieBackdrop _cookieOf(DashboardDensity density, {required bool running}) {
-  final (size, end, top) = switch (density) {
-    DashboardDensity.standard => (290.0, -64.0, -87.0),
-    DashboardDensity.compact => (250.0, -64.0, -75.0),
-    DashboardDensity.mobile => (240.0, -60.0, -66.0),
+  final (size, end) = switch (density) {
+    DashboardDensity.standard => (268.0, -52.0),
+    DashboardDensity.compact => (232.0, -46.0),
+    DashboardDensity.mobile => (216.0, -48.0),
   };
-  return CookieBackdrop(running: running, size: size, end: end, top: top);
+  return CookieBackdrop(running: running, size: size, end: end);
 }
 
 /// The card with the start button. Its [StatusCardStyle] sets how it looks;

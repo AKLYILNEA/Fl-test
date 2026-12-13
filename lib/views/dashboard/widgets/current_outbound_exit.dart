@@ -2,14 +2,16 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/country_flags.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/common/country_names.dart';
 import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/features/ip_quality/labels.dart';
+import 'package:fl_clash/features/ip_quality/risk_model.dart';
+import 'package:fl_clash/features/ip_quality/risk_view.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
+import 'package:fl_clash/widgets/text_ink.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,7 +21,7 @@ import 'package:vector_graphics/vector_graphics_compat.dart'
 
 import 'card.dart';
 
-const _ipChipGap = 4.0;
+const _ipSubGap = 3.0;
 
 const _flagMask =
     '<mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask>'
@@ -34,8 +36,8 @@ double outboundExitHeight(
   required bool large,
 }) =>
     ip.leading * DashboardDensityScope.scaleOf(context) +
-    _ipChipGap +
-    _chipHeight(large);
+    _ipSubGap +
+    MediaQuery.textScalerOf(context).scale(18.0);
 
 sealed class ExitFlag {
   const ExitFlag();
@@ -77,7 +79,7 @@ class OutboundExitRow extends StatelessWidget {
   final bool loading;
   final bool checking;
   final VoidCallback onRefresh;
-  final IpQuality? quality;
+  final IpRisk? quality;
   final bool active;
   final double badgeSize;
   final AppTextStyle ipStyle;
@@ -115,8 +117,13 @@ class OutboundExitRow extends StatelessWidget {
             style: style.copyWith(color: colorScheme.error),
           )
         : SkeletonText(width: 140, style: style);
+    final effectiveCountryCode =
+        (quality?.countryCode.trim().isNotEmpty ?? false)
+        ? quality!.countryCode
+        : info?.countryCode;
     return Row(
       spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _CountryBadge(
           flag: flag,
@@ -127,6 +134,7 @@ class OutboundExitRow extends StatelessWidget {
         ),
         Expanded(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
@@ -137,10 +145,10 @@ class OutboundExitRow extends StatelessWidget {
                   child: ip,
                 ),
               ),
-              const SizedBox(height: _ipChipGap),
+              const SizedBox(height: _ipSubGap),
               if (failed)
                 SizedBox(
-                  height: _chipHeight(large),
+                  height: MediaQuery.textScalerOf(context).scale(18.0),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
@@ -152,7 +160,15 @@ class OutboundExitRow extends StatelessWidget {
                   ),
                 )
               else
-                _IpChips(quality: quality, loading: loading, large: large),
+                _IpLocationSubText(
+                  quality: quality,
+                  countryCode: effectiveCountryCode,
+                  loading: loading,
+                  active: active,
+                  onTap: info != null
+                      ? () => showIpQualitySheet(context, ip: info.ip)
+                      : null,
+                ),
             ],
           ),
         ),
@@ -176,79 +192,182 @@ class _IpText extends ConsumerWidget {
   }
 }
 
-double _chipHeight(bool large) => large ? 28 : 24;
-
-class _IpChips extends StatelessWidget {
-  const _IpChips({
+class _IpLocationSubText extends StatelessWidget {
+  const _IpLocationSubText({
     required this.quality,
+    required this.countryCode,
     required this.loading,
-    required this.large,
+    required this.active,
+    this.onTap,
   });
 
-  final IpQuality? quality;
+  final IpRisk? quality;
+  final String? countryCode;
   final bool loading;
-  final bool large;
+  final bool active;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final height = _chipHeight(large);
+    final isDesktop = DashboardDensityScope.of(context).isDesktop;
+    final style = AppTextStyle.footnote
+        .of(context, emphasized: true)
+        .copyWith(
+          fontSize: isDesktop ? 13 : 12.5,
+          height: 1.2,
+          color: active
+              ? context.colorScheme.onSurfaceVariant
+              : context.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+        );
+    final subHeight = MediaQuery.textScalerOf(context).scale(18.0);
     return SizedBox(
-      height: height,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
+      height: subHeight,
+      child: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Row(
-          spacing: 6,
-          children: switch (quality) {
-            final quality? => [
-              Semantics(
-                label: quality.type.label(context),
-                excludeSemantics: true,
-                child: DashboardChip(
-                  label: quality.type.shortLabel(context),
-                  large: large,
-                ),
-              ),
-              if (quality.level case final level?)
-                _QualityChip(level: level, large: large),
-            ],
-            null when loading => [
-              for (var i = 0; i < 2; i++)
-                SkeletonPill(width: 48, height: height),
-            ],
-            null => [
-              DashboardChip(
-                label: context.appLocalizations.ipTypeUnknown,
-                large: large,
-              ),
-            ],
-          },
-        ),
+        child: _buildContent(context, style),
       ),
     );
   }
+
+  Widget _buildContent(BuildContext context, TextStyle style) {
+    if (loading) {
+      return SkeletonText(width: 80, style: style);
+    }
+    final riskCountry = quality?.country.trim();
+    final rawCode = (quality?.countryCode.trim().isNotEmpty ?? false)
+        ? quality!.countryCode.trim()
+        : countryCode?.trim();
+    final fallbackCode = (rawCode != null && rawCode.isNotEmpty)
+        ? rawCode.toUpperCase()
+        : null;
+    final localized = localizedCountryName(
+      rawCode,
+      Localizations.maybeLocaleOf(context),
+    );
+    final display = (localized != null && localized.isNotEmpty)
+        ? localized
+        : (riskCountry != null && riskCountry.isNotEmpty)
+        ? riskCountry
+        : (quality?.placeLabel?.isNotEmpty ?? false)
+        ? quality!.placeLabel
+        : fallbackCode;
+    if (display == null || display.isEmpty) {
+      return Text('\u2014', maxLines: 1, style: style);
+    }
+    final foreground = active
+        ? context.colorScheme.onSurface
+        : context.colorScheme.onSurfaceVariant;
+    final row = _LocationLabelRow(
+      text: display,
+      style: style.copyWith(color: foreground),
+      iconSize: 13,
+    );
+    final interactive = onTap == null
+        ? row
+        : FocusRing(
+            shape: AppShape.xs,
+            standsOff: true,
+            child: PressRegion(
+              onTap: onTap,
+              shape: AppShape.xs,
+              overlay: PressRegion.focusOverlay,
+              child: row,
+            ),
+          );
+    final tooltip = quality?.fullLocationLabel;
+    if (tooltip == null || tooltip.isEmpty) return interactive;
+    return Tooltip(message: tooltip, child: interactive);
+  }
 }
 
-class _QualityChip extends StatelessWidget {
-  const _QualityChip({required this.level, required this.large});
+class _LocationLabelRow extends StatefulWidget {
+  const _LocationLabelRow({
+    required this.text,
+    required this.style,
+    required this.iconSize,
+  });
 
-  final IpQualityLevel level;
-  final bool large;
+  final String text;
+  final TextStyle style;
+  final double iconSize;
+
+  @override
+  State<_LocationLabelRow> createState() => _LocationLabelRowState();
+}
+
+class _LocationLabelRowState extends State<_LocationLabelRow> {
+  (String, TextStyle, double, TextDirection, Locale?)? _inkKey;
+  Future<TextInk?>? _measurement;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: '${context.appLocalizations.ipQuality} ${level.label(context)}',
-      excludeSemantics: true,
-      child: DashboardChip(
-        label: level.shortLabel(context),
-        tone: switch (level) {
-          IpQualityLevel.good => DashboardChipTone.ok,
-          IpQualityLevel.normal => DashboardChipTone.warn,
-          IpQualityLevel.risky => DashboardChipTone.error,
-        },
-        large: large,
-      ),
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final measureStyle = widget.style.copyWith(color: const Color(0xFF000000));
+    final key = (
+      widget.text,
+      measureStyle,
+      scaler.scale(measureStyle.fontSize ?? 13),
+      direction,
+      locale,
+    );
+
+    if (_inkKey != key) {
+      _inkKey = key;
+      final capitals = widget.text.runes
+          .map(String.fromCharCode)
+          .where(
+            (letter) =>
+                letter == letter.toUpperCase() &&
+                letter != letter.toLowerCase(),
+          )
+          .join();
+      _measurement = measureTextInk(
+        capitals.isEmpty ? widget.text : capitals,
+        measureStyle,
+        scaler,
+        textDirection: direction,
+        locale: locale,
+      );
+    }
+
+    final pin = GlyphIcon(
+      AppGlyphs.location,
+      size: widget.iconSize,
+      color: widget.style.color,
+    );
+    final label = Text(
+      widget.text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: widget.style,
+    );
+    return FutureBuilder<TextInk?>(
+      key: ValueKey(key),
+      future: _measurement,
+      builder: (context, snapshot) {
+        final ink = snapshot.data;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 5,
+          crossAxisAlignment: ink == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            if (ink == null)
+              pin
+            else
+              BaselineAt(
+                baseline:
+                    widget.iconSize / 2 + (ink.ascent - ink.descent) / 2,
+                child: pin,
+              ),
+            Flexible(child: label),
+          ],
+        );
+      },
     );
   }
 }
@@ -460,10 +579,39 @@ class _MarkShadow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.colorScheme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: ShapeDecoration(
         shape: AppShape.circle,
-        shadows: DashboardShadows.mark(context),
+        shadows: dark
+            ? const [
+                BoxShadow(
+                  color: Color(0x36000000),
+                  blurRadius: 4,
+                  spreadRadius: 0.5,
+                  offset: Offset.zero,
+                ),
+                BoxShadow(
+                  color: Color(0x52000000),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                  offset: Offset.zero,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x16000000),
+                  blurRadius: 4,
+                  spreadRadius: 0.5,
+                  offset: Offset.zero,
+                ),
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                  offset: Offset.zero,
+                ),
+              ],
       ),
       child: child,
     );

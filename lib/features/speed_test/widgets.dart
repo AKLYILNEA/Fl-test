@@ -561,10 +561,28 @@ class SpeedTestWaveform extends StatelessWidget {
   const SpeedTestWaveform({super.key, required this.samples});
   final List<Traffic> samples;
 
+  double _peakBps({required bool upload}) {
+    var peak = 0.0;
+    for (final sample in samples) {
+      final value = (upload ? sample.up : sample.down).toDouble();
+      if (value > peak) peak = value;
+    }
+    return peak * 8;
+  }
+
+  String _peakLabel(BuildContext context, double bps) {
+    final prefix = context.appLocalizations.speedTestPeak;
+    if (bps <= 0) return '$prefix —';
+    return '$prefix ${speedTestValue(bps)} ${speedTestUnit(bps)}';
+  }
+
   Widget _chart(BuildContext context, {bool? upload}) {
     final l = context.appLocalizations;
-    final down = context.colorScheme.primary;
+    final cs = context.colorScheme;
+    final down = cs.primary;
     final up = speedUploadColor(context);
+    final downPeak = _peakBps(upload: false);
+    final upPeak = _peakBps(upload: true);
     return Card(
       radius: AppCorner.xl,
       padding: const EdgeInsets.all(20),
@@ -588,9 +606,26 @@ class SpeedTestWaveform extends StatelessWidget {
                       : upload
                       ? l.upload
                       : l.download,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.headline.of(context, emphasized: true),
                 ),
               ),
+              if (upload != null)
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      _peakLabel(context, upload ? upPeak : downPeak),
+                      maxLines: 1,
+                      style: AppTextStyle.footnote
+                          .of(context, emphasized: true)
+                          .toTabular
+                          .copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 20),
@@ -610,24 +645,37 @@ class SpeedTestWaveform extends StatelessWidget {
           if (upload == null) ...[
             const SizedBox(height: 16),
             Wrap(
-              spacing: 20,
+              spacing: 16,
               runSpacing: 8,
               children: [
                 for (final isUp in [false, true])
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 5,
-                    children: [
-                      GlyphIcon(
-                        isUp ? AppGlyphs.arrowUp : AppGlyphs.arrowDown,
-                        color: isUp ? up : down,
-                        size: 14,
-                      ),
-                      Text(
-                        isUp ? l.upload : l.download,
-                        style: AppTextStyle.footnote.of(context),
-                      ),
-                    ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 5,
+                      children: [
+                        GlyphIcon(
+                          isUp ? AppGlyphs.arrowUp : AppGlyphs.arrowDown,
+                          color: isUp ? up : down,
+                          size: 14,
+                        ),
+                        Text(
+                          isUp ? l.upload : l.download,
+                          maxLines: 1,
+                          style: AppTextStyle.footnote.of(context),
+                        ),
+                        Text(
+                          _peakLabel(context, isUp ? upPeak : downPeak),
+                          maxLines: 1,
+                          style: AppTextStyle.footnote
+                              .of(context, emphasized: true)
+                              .toTabular
+                              .copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),

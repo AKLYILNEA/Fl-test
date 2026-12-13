@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -50,9 +51,14 @@ class TrafficStatsSettingsView extends ConsumerWidget {
                   ListItem.toggle(
                     title: Text(l.trafficStatsEnable),
                     value: settings.enable,
-                    onChanged: (value) => notifier.updateSettings(
-                      (s) => s.copyWith(enable: value),
-                    ),
+                    onChanged: (value) {
+                      ref
+                          .read(appSettingProvider.notifier)
+                          .update(
+                            (state) => state.copyWith(trafficStatistics: value),
+                          );
+                      notifier.updateSettings((s) => s.copyWith(enable: value));
+                    },
                   ),
                 ],
               ),

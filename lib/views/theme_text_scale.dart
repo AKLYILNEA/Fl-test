@@ -11,8 +11,6 @@ import 'theme_color.dart';
 class ThemeTextScaleItem extends ConsumerStatefulWidget {
   const ThemeTextScaleItem({super.key});
 
-  static const _step = 0.05;
-
   @override
   ConsumerState<ThemeTextScaleItem> createState() => _ThemeTextScaleItemState();
 }
@@ -89,7 +87,6 @@ class _ThemeTextScaleItemState extends ConsumerState<ThemeTextScaleItem> {
     required TextScale textScale,
     required double scale,
     required String percent,
-    required int divisions,
   }) {
     final colorScheme = context.colorScheme;
     return MediaQuery.withNoTextScaling(
@@ -108,7 +105,6 @@ class _ThemeTextScaleItemState extends ConsumerState<ThemeTextScaleItem> {
             child: Slider(
               min: minTextScale,
               max: maxTextScale,
-              divisions: divisions,
               value: scale,
               label: percent,
               onChanged: textScale.enable
@@ -144,8 +140,6 @@ class _ThemeTextScaleItemState extends ConsumerState<ThemeTextScaleItem> {
     final scale = _draft ?? (textScale.enable ? textScale.scale : systemScale);
     final percent = '${(scale * 100).round()}%';
     final level = context.raisedSurfaceLevel;
-    final divisions = ((maxTextScale - minTextScale) / ThemeTextScaleItem._step)
-        .round();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -192,7 +186,6 @@ class _ThemeTextScaleItemState extends ConsumerState<ThemeTextScaleItem> {
                       textScale: textScale,
                       scale: scale,
                       percent: percent,
-                      divisions: divisions,
                     ),
                   ],
                 ),

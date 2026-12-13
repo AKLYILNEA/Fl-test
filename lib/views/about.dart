@@ -343,8 +343,8 @@ class _AboutViewState extends ConsumerState<AboutView>
                               glyph: AppGlyphs.cpu,
                               color: colorScheme.primary,
                               title: appLocalizations.core,
-                              url: 'https://github.com/chen08209/concord',
-                              label: 'github.com/chen08209/Clash.Meta',
+                              url: 'https://github.com/concord-net/concord',
+                              label: 'github.com/concord-net/concord',
                             ),
                             _buildLinkItem(
                               glyph: AppGlyphs.send,

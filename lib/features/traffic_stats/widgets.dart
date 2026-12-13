@@ -30,7 +30,7 @@ enum TrafficStatsPeriod { day, week, month }
 enum TrafficStatsRankTab { domain, process, node, profile }
 
 Color trafficUploadColor(BuildContext context) =>
-    DashboardColors.of(context).complement;
+    DashboardColors.of(context).series2;
 
 Color trafficDownloadColor(BuildContext context) => context.colorScheme.primary;
 
@@ -1270,94 +1270,61 @@ class _TrendBarPainter extends CustomPainter {
     }
 
     final barWidth = math.max(
-      3.0,
+      4.0,
       math.min(
-        count <= 10 ? 28.0 : 14.0,
-        slotWidth * (count <= 10 ? 0.56 : 0.62),
+        count <= 10 ? 36.0 : 18.0,
+        slotWidth * (count <= 10 ? 0.64 : 0.68),
       ),
     );
-    final downPaint = Paint()..color = downloadColor;
-    final upPaint = Paint()..color = uploadColor;
-    final cornerRadius = math.min(count <= 10 ? 4.0 : 2.8, barWidth * 0.25);
-    final topRadius = Radius.circular(cornerRadius);
-    const minSegH = 3.0;
-    const segGap = 2.0;
+    final cornerRadius = math.min(
+      AppCorner.sm,
+      (barWidth / 4).roundToDouble(),
+    );
+    final barRadius = Radius.circular(cornerRadius);
 
     for (var i = 0; i < count; i++) {
       final point = points[i];
       final slotLeft = chartLeft + i * slotWidth;
       final cx = slotLeft + slotWidth / 2;
       final isSelected = selectedIndex == i;
-
-      if (isSelected) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(slotLeft, chartTop, slotWidth, chartHeight),
-            const Radius.circular(6),
-          ),
-          Paint()..color = highlightColor,
-        );
-      }
+      final alpha = selectedIndex == null || isSelected ? 1.0 : 0.35;
 
       if (point.total > 0) {
-        var totalH = 0.0;
-        var downH = 0.0;
-        var upH = 0.0;
-        if (point.up > 0 && point.down > 0) {
-          final gapH = math.min(
-            segGap,
-            math.max(0.0, chartHeight - 2 * minSegH),
-          );
-          final rawH = (point.total / maxTotal) * chartHeight;
-          final minBothH = math.min(chartHeight, 2 * minSegH + gapH + 1.5);
-          totalH = math
-              .max(rawH, minBothH)
-              .clamp(minBothH, chartHeight)
-              .toDouble();
-          final availSegH = math.max(0.0, totalH - gapH);
-          final extra = math.max(0.0, availSegH - 2 * minSegH);
-          downH = minSegH + extra * (point.down / point.total);
-          upH = availSegH - downH;
-        } else if (point.down > 0) {
-          final minSingle = math.min(chartHeight, minSegH);
-          downH = math
-              .max((point.down / maxTotal) * chartHeight, minSingle)
-              .clamp(minSingle, chartHeight)
-              .toDouble();
-          totalH = downH;
-        } else if (point.up > 0) {
-          final minSingle = math.min(chartHeight, minSegH);
-          upH = math
-              .max((point.up / maxTotal) * chartHeight, minSingle)
-              .clamp(minSingle, chartHeight)
-              .toDouble();
-          totalH = upH;
-        }
+        final totalH = math
+            .max(3.0, (point.total / maxTotal) * chartHeight)
+            .clamp(3.0, chartHeight)
+            .toDouble();
+        final downH = point.down == 0
+            ? 0.0
+            : math.min(totalH, math.max(2.0, totalH * point.down / point.total));
+        final upH = math.max(0.0, totalH - downH);
 
         final barLeft = cx - barWidth / 2;
         final barRight = cx + barWidth / 2;
         final barTop = chartBottom - totalH;
-        final barClip = RRect.fromLTRBAndCorners(
-          barLeft,
-          barTop,
-          barRight,
-          chartBottom,
-          topLeft: topRadius,
-          topRight: topRadius,
+        final barRect = Rect.fromLTRB(barLeft, barTop, barRight, chartBottom);
+        final superellipse = RSuperellipse.fromRectAndRadius(
+          barRect,
+          barRadius,
         );
 
         canvas.save();
-        canvas.clipRRect(barClip);
-        if (downH > 0) {
-          canvas.drawRect(
-            Rect.fromLTRB(barLeft, chartBottom - downH, barRight, chartBottom),
-            downPaint,
-          );
+        if (system.isDesktop) {
+          canvas.clipPath(Path()..addRSuperellipse(superellipse));
+        } else {
+          canvas.clipRSuperellipse(superellipse);
         }
         if (upH > 0) {
           canvas.drawRect(
             Rect.fromLTRB(barLeft, barTop, barRight, barTop + upH),
-            upPaint,
+            Paint()..color = uploadColor.withValues(alpha: uploadColor.a * alpha),
+          );
+        }
+        if (downH > 0) {
+          canvas.drawRect(
+            Rect.fromLTRB(barLeft, chartBottom - downH, barRight, chartBottom),
+            Paint()
+              ..color = downloadColor.withValues(alpha: downloadColor.a * alpha),
           );
         }
         canvas.restore();

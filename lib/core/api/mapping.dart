@@ -52,7 +52,8 @@ CoreCapabilities capabilitiesOf(CapabilitiesInfo info) => CoreCapabilities(
   congestionControllers: info.congestionControllers.toSet(),
 );
 
-CoreMemoryStats memoryOf(CoreStats stats) => CoreMemoryStats(rss: stats.rss);
+CoreMemoryStats memoryOf(CoreStats stats) =>
+    CoreMemoryStats(rss: stats.rss, heapInuse: stats.heapInuse);
 
 Log logOf(LogEntry entry) => Log(
   logLevel: LogLevel.values.firstWhere(
