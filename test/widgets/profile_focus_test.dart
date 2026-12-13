@@ -778,4 +778,234 @@ void main() {
       );
     },
   );
+
+  group('multi-provider hero traffic bar', () {
+    const gb = 1024 * 1024 * 1024;
+
+    ExternalProvider proxyProvider(
+      String name, {
+      required int usedGb,
+      required int totalGb,
+      String type = 'Proxy',
+      int? expire,
+    }) {
+      return ExternalProvider(
+        name: name,
+        type: type,
+        count: 20,
+        subscriptionInfo: totalGb >= 0
+            ? SubscriptionInfo(
+                upload: 0,
+                download: usedGb * gb,
+                total: totalGb * gb,
+                expire: expire ?? _futureExpire,
+              )
+            : null,
+        vehicleType: 'HTTP',
+        updateAt: DateTime(2026, 12, 1),
+      );
+    }
+
+    test('proxyProviderUsagesOf filters non-proxy and empty quotas, multiProviderUsageOf folds 4+ into others', () {
+      final providers = [
+        proxyProvider('RuleSet', usedGb: 10, totalGb: 100, type: 'Rule'),
+        proxyProvider('NoQuota', usedGb: 0, totalGb: 0),
+        proxyProvider('NoInfo', usedGb: 0, totalGb: -1),
+        proxyProvider('Alpha', usedGb: 35, totalGb: 100),
+        proxyProvider('Beta', usedGb: 120, totalGb: 200),
+        proxyProvider('Gamma', usedGb: 12, totalGb: 100),
+        proxyProvider('Delta', usedGb: 75, totalGb: 100),
+        proxyProvider('Epsilon', usedGb: 8, totalGb: 100),
+      ];
+
+      final usages = proxyProviderUsagesOf(providers);
+      expect(usages.map((e) => e.name).toList(), [
+        'Alpha',
+        'Beta',
+        'Gamma',
+        'Delta',
+        'Epsilon',
+      ]);
+
+      expect(multiProviderUsageOf(const []), isNull);
+      expect(multiProviderUsageOf([usages.first]), isNull);
+
+      final multi = multiProviderUsageOf(usages)!;
+      expect(multi.items.map((e) => e.name).toList(), ['Beta', 'Delta', 'Alpha']);
+      expect(multi.othersCount, 2);
+      expect(multi.othersUsed, 20 * gb);
+      expect(multi.used, 250 * gb);
+      expect(multi.total, 600 * gb);
+      expect(multi.remaining, 350 * gb);
+    });
+
+    testWidgets(
+      'portrait local and custom profiles keep identical hero height across 0, 1, 2, 3, and 5 providers',
+      (tester) async {
+        final l = currentAppLocalizations;
+        final remote = urlProfile('Remote Sub');
+        final local = Profile.normal(label: 'Local YAML');
+        final custom = Profile.custom(label: 'Custom Mix');
+
+        Future<double> pumpAndMeasure(
+          Profile active,
+          List<ExternalProvider> providers,
+        ) async {
+          await pumpProfiles(
+            tester,
+            profiles: [active],
+            currentProfileId: active.id,
+            size: const Size(390, 840),
+            overrides: [
+              providersProvider.overrideWithBuild((_, _) => providers),
+              profileGroupsCountProvider.overrideWith((_, _) => Stream.value(4)),
+            ],
+          );
+          expect(tester.takeException(), isNull);
+          return tester.getSize(find.byType(ProfileBoardingPass)).height;
+        }
+
+        final remoteHeight = await pumpAndMeasure(remote, const []);
+        final zeroHeight = await pumpAndMeasure(local, [
+          proxyProvider('RuleOnly', usedGb: 5, totalGb: 100, type: 'Rule'),
+        ]);
+        expect(zeroHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
+        expect(find.text(l.providerCount), findsOneWidget);
+
+        // 1 provider -> M3 wavy progress bar.
+        final oneHeight = await pumpAndMeasure(local, [
+          proxyProvider('NaiXi', usedGb: 180, totalGb: 500),
+        ]);
+        expect(oneHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is WavyProgressPainter,
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('NaiXi'), findsOneWidget);
+
+        // 2 providers -> MemoryInfo palette (primary + series2 + tone2).
+        final twoHeight = await pumpAndMeasure(local, [
+          proxyProvider('FlowerCloud', usedGb: 120, totalGb: 250),
+          proxyProvider('DlerCloud', usedGb: 90, totalGb: 250),
+        ]);
+        expect(twoHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is WavyProgressPainter,
+          ),
+          findsNothing,
+        );
+        expect(find.text('FlowerCloud'), findsOneWidget);
+        expect(find.text('DlerCloud'), findsOneWidget);
+        expect(
+          find.textContaining(l.remainingShort, findRichText: true),
+          findsOneWidget,
+        );
+        final passContext = tester.element(find.byType(ProfileBoardingPass));
+        final colors = DashboardColors.of(passContext);
+        final barBoxes = find.descendant(
+          of: find.byType(ClipRSuperellipse),
+          matching: find.byType(ColoredBox),
+        );
+        final barColors = barBoxes
+            .evaluate()
+            .map((e) => (e.widget as ColoredBox).color)
+            .toList();
+        expect(
+          barColors,
+          containsAllInOrder([
+            passContext.colorScheme.primary,
+            colors.series2,
+            colors.tone2,
+          ]),
+        );
+
+        // 3 providers -> Scheme B 2x2 matrix with 3 providers + remaining.
+        final threeHeight = await pumpAndMeasure(local, [
+          proxyProvider('FlowerCloud', usedGb: 120, totalGb: 200),
+          proxyProvider('DlerCloud', usedGb: 75, totalGb: 150),
+          proxyProvider('TAG Internet', usedGb: 35, totalGb: 150),
+        ]);
+        expect(threeHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
+        expect(find.text('FlowerCloud'), findsOneWidget);
+        expect(find.text('DlerCloud'), findsOneWidget);
+        expect(find.text('TAG Internet'), findsOneWidget);
+        expect(find.text(l.remainingShort), findsOneWidget);
+
+        // 5 providers -> Top 3 + Other (+2) in 2x2 matrix, remaining inline.
+        final fiveHeight = await pumpAndMeasure(local, [
+          proxyProvider('FlowerCloud', usedGb: 120, totalGb: 200),
+          proxyProvider('DlerCloud', usedGb: 75, totalGb: 100),
+          proxyProvider('TAG Internet', usedGb: 35, totalGb: 100),
+          proxyProvider('SmallA', usedGb: 12, totalGb: 100),
+          proxyProvider('SmallB', usedGb: 8, totalGb: 100),
+        ]);
+        expect(fiveHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
+        expect(find.text('FlowerCloud'), findsOneWidget);
+        expect(find.text('DlerCloud'), findsOneWidget);
+        expect(find.text('TAG Internet'), findsOneWidget);
+        expect(find.text('${l.other} (+2)'), findsOneWidget);
+        expect(find.text('SmallA'), findsNothing);
+        expect(find.text('SmallB'), findsNothing);
+
+        // Custom profile also activates provider traffic bar with identical height.
+        final customHeight = await pumpAndMeasure(custom, [
+          proxyProvider('CustomOne', usedGb: 50, totalGb: 100),
+          proxyProvider('CustomTwo', usedGb: 25, totalGb: 100),
+        ]);
+        expect(customHeight, moreOrLessEquals(remoteHeight, epsilon: 0.5));
+        expect(find.text('CustomOne'), findsOneWidget);
+        expect(find.text('CustomTwo'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'landscape profiles stay equal-height and overflow-free at 720dp and 1100dp across 0 to 5 providers',
+      (tester) async {
+        final remote = urlProfile('Remote Sub');
+        final local = Profile.normal(label: 'Local YAML');
+        final providers5 = [
+          proxyProvider('FlowerCloud Enterprise', usedGb: 120, totalGb: 200),
+          proxyProvider('DlerCloud Pro', usedGb: 75, totalGb: 100),
+          proxyProvider('TAG Internet', usedGb: 35, totalGb: 100),
+          proxyProvider('BackupOne', usedGb: 12, totalGb: 100),
+          proxyProvider('BackupTwo', usedGb: 8, totalGb: 100),
+        ];
+
+        for (final size in [const Size(720, 430), const Size(1100, 700)]) {
+          Future<double> pumpWide(
+            Profile active,
+            List<ExternalProvider> providers,
+          ) async {
+            await pumpProfiles(
+              tester,
+              profiles: [active],
+              currentProfileId: active.id,
+              size: size,
+              overrides: [
+                providersProvider.overrideWithBuild((_, _) => providers),
+              ],
+            );
+            expect(tester.takeException(), isNull);
+            return tester.getSize(find.byType(ProfileBoardingPass)).height;
+          }
+
+          final hRemote = await pumpWide(remote, const []);
+          final h0 = await pumpWide(local, const []);
+          final h1 = await pumpWide(local, providers5.take(1).toList());
+          final h2 = await pumpWide(local, providers5.take(2).toList());
+          final h3 = await pumpWide(local, providers5.take(3).toList());
+          final h5 = await pumpWide(local, providers5);
+
+          expect(h0, moreOrLessEquals(hRemote, epsilon: 0.5));
+          expect(h1, moreOrLessEquals(hRemote, epsilon: 0.5));
+          expect(h2, moreOrLessEquals(hRemote, epsilon: 0.5));
+          expect(h3, moreOrLessEquals(hRemote, epsilon: 0.5));
+          expect(h5, moreOrLessEquals(hRemote, epsilon: 0.5));
+        }
+      },
+    );
+  });
 }
