@@ -668,4 +668,108 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'delay text fades in via text alpha without OpacityLayer at scaled text sizes',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const proxy = Proxy(name: 'HK 01', type: 'Shadowsocks');
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          proxiesActionProvider.overrideWith(_RecordingProxiesAction.new),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      globalState.container = scoped;
+      scoped.read(viewSizeProvider.notifier).value = const Size(900, 720);
+
+      final key = delayTestKey(_testUrl, proxy.name);
+      scoped
+          .read(pendingDelayTestsProvider.notifier)
+          .apply(acquired: [key], started: [key]);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scoped,
+          child: TestApp(
+            textScale: 1.05,
+            homeBuilder: (child) => HostScaffold(body: child),
+            child: Builder(
+              builder: (context) {
+                final measure = MeasureScope.of(context);
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 175,
+                    height: getItemHeight(ProxyCardType.standard, measure),
+                    child: const ProxyCard(
+                      key: ValueKey('hk-delay-fade'),
+                      groupName: 'Proxy',
+                      testUrl: _testUrl,
+                      proxy: proxy,
+                      groupType: GroupType.Selector,
+                      type: ProxyCardType.standard,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final root = find.byKey(const ValueKey('hk-delay-fade'));
+      expect(
+        find.descendant(of: root, matching: find.byType(ActivityIndicator)),
+        findsOneWidget,
+      );
+
+      scoped
+          .read(delayDataSourceProvider.notifier)
+          .setDelay(Delay(url: _testUrl, name: proxy.name, value: 88));
+      scoped
+          .read(pendingDelayTestsProvider.notifier)
+          .apply(finished: [key]);
+
+      // Mid-fade: delay text appears via color alpha, never FadeTransition/Opacity.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final delayFinder = find.descendant(
+        of: root,
+        matching: find.text('88 ms'),
+      );
+      expect(delayFinder, findsOneWidget);
+
+      final midFadeText = tester.widget<Text>(delayFinder);
+      final midAlpha = midFadeText.style!.color!.a;
+      expect(midAlpha, greaterThan(0));
+      expect(midAlpha, lessThan(1));
+
+      expect(
+        find.ancestor(of: delayFinder, matching: find.byType(FadeTransition)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(of: delayFinder, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+      final switcherStack = tester.widget<Stack>(
+        find.ancestor(of: delayFinder, matching: find.byType(Stack)).first,
+      );
+      expect(switcherStack.clipBehavior, Clip.none);
+
+      await tester.pumpAndSettle();
+      final settledAlpha = tester.widget<Text>(delayFinder).style!.color!.a;
+      expect(settledAlpha, closeTo(1.0, 0.001));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

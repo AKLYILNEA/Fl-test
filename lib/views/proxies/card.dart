@@ -605,33 +605,6 @@ class _DelayTextState extends ConsumerState<_DelayText> {
         .proxyDelayTest(widget.proxy, widget.testUrl);
   }
 
-  Widget _withFocusRing(BuildContext context, Widget child) {
-    if (!_isFocused) {
-      return child;
-    }
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        child,
-        Positioned(
-          top: -2,
-          right: -3,
-          bottom: -2,
-          left: -3,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: AppShape.xs.copyWith(
-                  side: focusRingSide(context.colorScheme),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final slot = MeasureScope.of(context).textHeight(AppTextStyle.footnote);
@@ -657,29 +630,52 @@ class _DelayTextState extends ConsumerState<_DelayText> {
         focusNode: _focusNode,
         child: SizedBox(
           height: slot,
-          child: FadeBox(
-            alignment: widget.alignment,
+          // Fade the delay label via TextStyle color alpha rather than
+          // FadeBox's FadeTransition: on Android Impeller, OpacityLayer computes
+          // a tight saveLayer bounds rect around glyphs and clips the top 1-2px
+          // during the transition at fractional text scales.
+          child: AnimatedSwitcher(
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            duration: context.motionDuration(commonDuration),
+            layoutBuilder: (currentChild, previousChildren) => Align(
+              alignment: widget.alignment,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: widget.alignment,
+                children: <Widget>[...previousChildren, ?currentChild],
+              ),
+            ),
+            transitionBuilder: (child, animation) {
+              if (child.key == const ValueKey('delay')) {
+                return _DelayTextOpacity(animation: animation, child: child);
+              }
+              return FadeTransition(opacity: animation, child: child);
+            },
             child: phase != null || delay == null
                 ? SizedBox(
                     key: const ValueKey('phase'),
                     height: slot,
                     width: slot,
-                    child: _withFocusRing(context, switch (phase) {
-                      DelayTestPhase.running => ActivityIndicator(size: slot),
-                      DelayTestPhase.queued => GlyphIcon(
-                        AppGlyphs.clock,
-                        size: slot,
-                        color: context.colorScheme.onSurfaceVariant.opacity38,
-                      ),
-                      null => HoverTooltip(
-                        message: context.appLocalizations.delayTest,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _handleTestCurrentDelay,
-                          child: GlyphIcon(AppGlyphs.bolt, size: slot),
+                    child: _DelayTextFocusRing(
+                      focused: _isFocused,
+                      child: switch (phase) {
+                        DelayTestPhase.running => ActivityIndicator(size: slot),
+                        DelayTestPhase.queued => GlyphIcon(
+                          AppGlyphs.clock,
+                          size: slot,
+                          color: context.colorScheme.onSurfaceVariant.opacity38,
                         ),
-                      ),
-                    }),
+                        null => HoverTooltip(
+                          message: context.appLocalizations.delayTest,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _handleTestCurrentDelay,
+                            child: GlyphIcon(AppGlyphs.bolt, size: slot),
+                          ),
+                        ),
+                      },
+                    ),
                   )
                 : SizedBox(
                     key: const ValueKey('delay'),
@@ -690,34 +686,104 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: _handleTestCurrentDelay,
-                        child: _withFocusRing(
-                          context,
-                          _CapCentered(
-                            fontSize: AppTextStyle.caption2.size,
-                            child: Text(
-                              delay > 0
-                                  ? '$delay ms'
-                                  : delayFailureText(
-                                      delay,
-                                      context.appLocalizations,
-                                    ),
-                              maxLines: 1,
-                              style: AppTextStyle.caption2
-                                  .of(context, emphasized: true)
-                                  .toTabular
-                                  .copyWith(
-                                    height: 15 / 11,
-                                    overflow: TextOverflow.ellipsis,
-                                    color: context.colorScheme.delayColor(
-                                      delay,
-                                    ),
-                                  ),
-                            ),
-                          ),
-                        ),
+                        child: _DelayLabel(delay: delay, focused: _isFocused),
                       ),
                     ),
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DelayTextOpacity extends InheritedNotifier<Animation<double>> {
+  const _DelayTextOpacity({
+    required Animation<double> animation,
+    required super.child,
+  }) : super(notifier: animation);
+
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_DelayTextOpacity>()
+          ?.notifier
+          ?.value ??
+      1.0;
+}
+
+class _DelayTextFocusRing extends StatelessWidget {
+  const _DelayTextFocusRing({
+    required this.focused,
+    this.opacity = 1.0,
+    required this.child,
+  });
+
+  final bool focused;
+  final double opacity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!focused) {
+      return child;
+    }
+    final side = focusRingSide(context.colorScheme);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          top: -2,
+          right: -3,
+          bottom: -2,
+          left: -3,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: AppShape.xs.copyWith(
+                  side: side.copyWith(
+                    color: side.color.withValues(alpha: side.color.a * opacity),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DelayLabel extends StatelessWidget {
+  const _DelayLabel({required this.delay, required this.focused});
+
+  final int delay;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final opacity = _DelayTextOpacity.of(context);
+    final baseStyle = AppTextStyle.caption2
+        .of(context, emphasized: true)
+        .toTabular;
+    final baseColor =
+        context.colorScheme.delayColor(delay) ??
+        baseStyle.color ??
+        context.colorScheme.onSurface;
+    return _DelayTextFocusRing(
+      focused: focused,
+      opacity: opacity,
+      child: _CapCentered(
+        fontSize: AppTextStyle.caption2.size,
+        child: Text(
+          delay > 0
+              ? '$delay ms'
+              : delayFailureText(delay, context.appLocalizations),
+          maxLines: 1,
+          style: baseStyle.copyWith(
+            height: 15 / 11,
+            overflow: TextOverflow.ellipsis,
+            color: baseColor.withValues(alpha: baseColor.a * opacity),
           ),
         ),
       ),
