@@ -1,8 +1,5 @@
-import 'dart:async';
-
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/about/miuix_bg_effect.dart';
 import 'package:fl_clash/features/ip_quality/ip_lookup_view.dart';
 import 'package:fl_clash/features/speed_test/view.dart';
 import 'package:fl_clash/features/traffic_stats/view.dart';
@@ -17,7 +14,6 @@ import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/connection/requests.dart';
 import 'package:fl_clash/views/hotkey.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -48,15 +44,6 @@ class _ToolViewState extends ConsumerState<ToolsView> {
               ?.initialScrollOffset ??
           0,
     );
-    unawaited(_warmUpAboutShaders());
-  }
-
-  Future<void> _warmUpAboutShaders() async {
-    await SchedulerBinding.instance.endOfFrame;
-    await whenNothingAnimates();
-    if (mounted) {
-      await MiuixBgEffectController.warmUp();
-    }
   }
 
   @override

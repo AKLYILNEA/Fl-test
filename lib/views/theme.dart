@@ -81,7 +81,7 @@ class _ThemeModeItem extends ConsumerWidget {
       liquidGlass: liquidGlass,
     );
     return PreviewChoiceGroup<ThemeMode>(
-      info: Info(label: appLocalizations.themeMode, glyph: AppGlyphs.sun),
+      info: Info(label: appLocalizations.themeMode, glyph: AppGlyphs.sunnyLow),
       value: themeMode,
       choices: [
         PreviewChoice(
@@ -170,7 +170,7 @@ class _NavigationBarItem extends ConsumerWidget {
     return PreviewChoiceGroup<bool>(
       info: Info(
         label: appLocalizations.navigationBarStyle,
-        glyph: AppGlyphs.layers,
+        glyph: AppGlyphs.dock,
       ),
       value: floatingBar,
       choices: [

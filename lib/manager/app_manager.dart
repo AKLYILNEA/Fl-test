@@ -119,7 +119,6 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     return [
       for (final group in groups)
         resolveProxyGroupIcon(group.name, group.icon, rules),
-      for (final rule in rules) rule.icon,
     ];
   }
 
@@ -130,8 +129,13 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
     _updateVisible(state);
+    if (system.isAndroid &&
+        (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
+      releaseIconMemoryCaches();
+      return;
+    }
     if (state == AppLifecycleState.resumed) {
-      _precacheProxyIcons();
       unawaited(ref.read(locationPermissionsProvider.notifier).refresh());
       // A certificate removed meanwhile stops decryption before the next start.
       if (ref.read(patchClashConfigProvider).mitm.enable) {
@@ -296,56 +300,48 @@ class AppSidebarContainer extends ConsumerWidget {
 
     final hasSidebar = viewMode != ViewMode.mobile;
     final isLtr = Directionality.of(context) == TextDirection.ltr;
-    return Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.none,
-      children: [
-        RepaintBoundary(
-          child: ColoredBox(
-            color: backdropOpacity != null ? Colors.transparent : page,
+    return Container(
+      color: backdropOpacity != null ? Colors.transparent : page,
+      child: Row(
+        children: [
+          AnimatedVisibility.sidebar(
+            visible: hasSidebar,
+            child: Surface(
+              color: backdropOpacity != null
+                  ? chrome.withValues(alpha: backdropOpacity)
+                  : chrome,
+              shape: BorderDirectional(
+                end: Divider.createBorderSide(context),
+              ),
+              child: _SidePaddingRemoved(
+                left: !isLtr,
+                right: isLtr,
+                child: _Sidebar(
+                  items: navigationItems,
+                  currentIndex: currentIndex,
+                  viewMode: viewMode,
+                  onSelected: onSelected,
+                ),
+              ),
+            ),
           ),
-        ),
-        Row(
-          children: [
-            AnimatedVisibility.sidebar(
-              visible: hasSidebar,
-              child: Surface(
-                color: backdropOpacity != null
-                    ? chrome.withValues(alpha: backdropOpacity)
-                    : chrome,
-                shape: BorderDirectional(
-                  end: Divider.createBorderSide(context),
-                ),
-                child: _SidePaddingRemoved(
-                  left: !isLtr,
-                  right: isLtr,
-                  child: _Sidebar(
-                    items: navigationItems,
-                    currentIndex: currentIndex,
-                    viewMode: viewMode,
-                    onSelected: onSelected,
-                  ),
-                ),
+          Expanded(
+            flex: 1,
+            child: ClipRect(
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  _updateSideBarWidth(ref, constraints.maxWidth);
+                  return _SidePaddingRemoved(
+                    left: hasSidebar && isLtr,
+                    right: hasSidebar && !isLtr,
+                    child: child,
+                  );
+                },
               ),
             ),
-            Expanded(
-              flex: 1,
-              child: ClipRect(
-                child: LayoutBuilder(
-                  builder: (_, constraints) {
-                    _updateSideBarWidth(ref, constraints.maxWidth);
-                    return _SidePaddingRemoved(
-                      left: hasSidebar && isLtr,
-                      right: hasSidebar && !isLtr,
-                      child: child,
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }
