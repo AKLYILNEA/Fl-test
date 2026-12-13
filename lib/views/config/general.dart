@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
+import 'package:fl_clash/features/traffic_stats/store.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
@@ -56,7 +57,7 @@ class FindProcessItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final forced = ref.watch(
-      appSettingProvider.select((state) => state.trafficStatistics),
+      trafficStatsStoreProvider.select((state) => state.value?.enable ?? false),
     );
     return ConfigToggleItem(
       title: (l) => l.alwaysFindProcess,
@@ -351,10 +352,14 @@ class GeneralView extends ConsumerWidget {
   List<Widget> _connectionItems() {
     return [
       const DelayTestTimeoutItem(),
-      _appSettingToggle(
+      ConfigToggleItem(
         title: (l) => l.trafficUsage,
-        select: (state) => state.trafficStatistics,
-        update: (state, value) => state.copyWith(trafficStatistics: value),
+        selector: trafficStatsStoreProvider.select(
+          (state) => state.value?.enable ?? false,
+        ),
+        onChanged: (ref, value) => ref
+            .read(trafficStatsStoreProvider.notifier)
+            .updateSettings((s) => s.copyWith(enable: value)),
       ),
       const FindProcessItem(),
       _appSettingToggle(

@@ -1745,10 +1745,10 @@ index 1c311045..50aa60e1 100644
          if *retired {
 diff --git a/crates/tunnel/src/traffic_stats.rs b/crates/tunnel/src/traffic_stats.rs
 new file mode 100644
-index 00000000..9015aa77
+index 00000000..e1ba3e57
 --- /dev/null
 +++ b/crates/tunnel/src/traffic_stats.rs
-@@ -0,0 +1,536 @@
+@@ -0,0 +1,537 @@
 +use std::collections::{BTreeMap, HashMap};
 +use std::sync::Arc;
 +use std::sync::atomic::Ordering;
@@ -2225,7 +2225,8 @@ index 00000000..9015aa77
 +                }
 +            } else {
 +                let bytes = day.map_or(Bytes::default(), |day| day.total);
-+                series.push(json!({"label":key,"up":bytes.up,"down":bytes.down}));
++                let proxy = day.map_or(Bytes::default(), |day| day.proxy);
++                series.push(json!({"label":key,"up":bytes.up,"down":bytes.down,"proxy":proxy.up + proxy.down}));
 +            }
 +            let Some(next) = date.next_day() else { break };
 +            date = next;

@@ -621,7 +621,6 @@ class ProxyGroupsSummaryCard extends ConsumerWidget {
             _GroupsHeader(groups: groups),
             const Spacer(),
             if (isEmpty) const _GroupsEmptySummary() else figure,
-            const Spacer(),
           ],
         ),
       );

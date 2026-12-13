@@ -647,7 +647,8 @@ class SetupAction extends _$SetupAction
     if (mixedPort != null && !refusedPort && mixedPort != keptPort) {
       commonPrint.log('mixed-port $keptPort -> $mixedPort from the Core');
     }
-    final lookupForced = ref.read(appSettingProvider).trafficStatistics;
+    final lookupForced =
+        ref.read(trafficStatsStoreProvider).value?.enable ?? false;
     ref.read(patchClashConfigProvider.notifier).update((state) {
       final overrides = state.generalOverrideKeys;
       return state.copyWith(

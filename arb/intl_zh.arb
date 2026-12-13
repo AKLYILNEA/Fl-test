@@ -163,7 +163,7 @@
   "core": "内核",
   "ui": "UI",
   "tabAnimation": "选项卡动画",
-  "desc": "基于 ClashMeta 的多平台代理客户端，简单易用，开源无广告。",
+  "desc": "基于 Concord 内核的多平台代理客户端，简单易用，开源无广告。",
   "startVpn": "正在启动 VPN…",
   "stopVpn": "正在停止 VPN…",
   "compatible": "兼容模式",

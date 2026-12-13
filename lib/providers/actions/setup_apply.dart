@@ -86,7 +86,8 @@ class _SetupConfigApplier {
     DesktopCoreSession? session,
   ) => effectiveConfigOf(
     config,
-    trafficStatistics: _ref.read(appSettingProvider).trafficStatistics,
+    trafficStatistics:
+        _ref.read(trafficStatsStoreProvider).value?.enable ?? false,
     tunAllowed: _admitsTun(session),
     safeMode: _ref.read(safeModeProvider),
   );

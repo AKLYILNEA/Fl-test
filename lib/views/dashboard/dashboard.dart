@@ -106,13 +106,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             )
           : null,
       iconActions: [
-        if (!editing && desktopPlatforms.contains(platform))
-          IconButtonData(
-            glyph: AppGlyphs.sun,
-            tooltip: appLocalizations.wakelock,
-            isSelected: ref.watch(wakelockProvider),
-            onPressed: () => ref.read(wakelockProvider.notifier).toggle(),
-          ),
         if (!editing)
           IconButtonData(
             glyph: AppGlyphs.edit,

@@ -590,43 +590,48 @@ class SpeedTestWaveform extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            spacing: 8,
-            children: [
-              if (upload != null)
-                GlyphIcon(
-                  upload ? AppGlyphs.arrowUp : AppGlyphs.arrowDown,
-                  color: upload ? up : down,
-                  size: 20,
-                ),
-              Expanded(
-                child: Text(
-                  upload == null
-                      ? l.speedTestRealtime
-                      : upload
-                      ? l.upload
-                      : l.download,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.headline.of(context, emphasized: true),
-                ),
-              ),
-              if (upload != null)
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Text(
-                      _peakLabel(context, upload ? upPeak : downPeak),
-                      maxLines: 1,
-                      style: AppTextStyle.footnote
-                          .of(context, emphasized: true)
-                          .toTabular
-                          .copyWith(color: cs.onSurfaceVariant),
-                    ),
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              spacing: 8,
+              children: [
+                if (upload != null)
+                  GlyphIcon(
+                    upload ? AppGlyphs.arrowUp : AppGlyphs.arrowDown,
+                    color: upload ? up : down,
+                    size: 20,
+                  ),
+                Expanded(
+                  child: Text(
+                    upload == null
+                        ? l.speedTestRealtime
+                        : upload
+                        ? l.upload
+                        : l.download,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.headline.of(context, emphasized: true),
                   ),
                 ),
-            ],
+                if (upload != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.55,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        _peakLabel(context, upload ? upPeak : downPeak),
+                        maxLines: 1,
+                        style: AppTextStyle.footnote
+                            .of(context, emphasized: true)
+                            .toTabular
+                            .copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 20),
           RepaintBoundary(

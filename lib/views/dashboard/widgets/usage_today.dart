@@ -3,14 +3,16 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/usage.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/traffic_stats/client.dart';
 import 'package:fl_clash/features/traffic_stats/store.dart';
 import 'package:fl_clash/features/traffic_stats/view.dart';
-import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/features/traffic_stats/widgets.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
-import 'package:fl_clash/views/usage/usage.dart';
 import 'package:fl_clash/views/usage/usage_summary.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -19,6 +21,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import 'card.dart';
+import 'traffic_beat.dart';
 
 class UsageTodayCard extends ConsumerWidget {
   const UsageTodayCard({super.key});
@@ -33,7 +36,7 @@ class UsageTodayCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.appLocalizations;
     final recording = ref.watch(
-      appSettingProvider.select((state) => state.trafficStatistics),
+      trafficStatsStoreProvider.select((state) => state.value?.enable ?? false),
     );
     final density = DashboardDensityScope.of(context);
     if (density.isDesktop) {
@@ -116,7 +119,6 @@ class _Off extends ConsumerWidget {
           child: TonalButton(
             label: l.turnOn,
             onPressed: () {
-              turnOnUsage(ref);
               unawaited(
                 ref
                     .read(trafficStatsStoreProvider.notifier)
@@ -160,7 +162,6 @@ class _CellOff extends ConsumerWidget {
           child: TonalButton(
             label: l.turnOn,
             onPressed: () {
-              turnOnUsage(ref);
               unawaited(
                 ref
                     .read(trafficStatsStoreProvider.notifier)
@@ -181,7 +182,19 @@ class _Recent extends ConsumerStatefulWidget {
   ConsumerState<_Recent> createState() => _RecentState();
 }
 
-class _RecentState extends ConsumerState<_Recent> {
+class _RecentState extends ConsumerState<_Recent>
+    with
+        WidgetsBindingObserver,
+        ActivePollingMixin<_Recent>,
+        TrafficBeatMixin<_Recent> {
+  static const _dayCount = 7;
+
+  UsageRecent? _recent;
+  var _failed = false;
+
+  @override
+  Duration get pollInterval => const Duration(seconds: 5);
+
   @override
   void initState() {
     super.initState();
@@ -189,14 +202,80 @@ class _RecentState extends ConsumerState<_Recent> {
     unawaited(initializeDateFormatting());
   }
 
+  UsageRecent _emptyRecent() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return (
+      today: today,
+      days: List<UsageSum>.filled(_dayCount, const UsageSum()),
+    );
+  }
+
+  @override
+  Future<void> poll(PollGuard isCurrent) async {
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      if (_recent == null && isCurrent()) {
+        setState(() {
+          _recent = _emptyRecent();
+          _failed = false;
+        });
+      }
+      return;
+    }
+    try {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final start = today.subtract(const Duration(days: _dayCount - 1));
+      final result = await ref
+          .read(trafficStatsClientProvider)
+          .getStats(
+            start: trafficStatsDayKey(start),
+            end: trafficStatsDayKey(today),
+            top: 1,
+          );
+      if (!isCurrent()) {
+        return;
+      }
+      final byDay = <String, UsageSum>{
+        for (final point in result.series)
+          point.label: UsageSum(
+            proxyDown: point.proxy.clamp(0, point.total),
+            directDown: math.max(0, point.total - point.proxy),
+          ),
+      };
+      final days = [
+        for (var i = 0; i < _dayCount; i++)
+          byDay[trafficStatsDayKey(start.add(Duration(days: i)))] ??
+              const UsageSum(),
+      ];
+      final next = (today: today, days: days);
+      showOnBeat(() {
+        if (!mounted) return;
+        setState(() {
+          _recent = next;
+          _failed = false;
+        });
+      });
+    } catch (_) {
+      if (!isCurrent()) return;
+      if (_recent == null) {
+        setState(() => _failed = true);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final state = ref.watch(usageRecentProvider);
-    if (state.hasError) {
+    ref.listen(coreStatusProvider, (prev, next) {
+      if (next == CoreStatus.connected && prev != CoreStatus.connected) {
+        restartPolling();
+      }
+    });
+    if (_failed && _recent == null) {
       return Text(l.error, style: DashboardText.label(context));
     }
-    final recent = state.value;
+    final recent = _recent;
     if (recent == null) {
       return const SizedBox.shrink();
     }

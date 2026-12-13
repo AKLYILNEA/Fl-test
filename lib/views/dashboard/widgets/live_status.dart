@@ -128,6 +128,10 @@ const liveStatusSources = <LiveStatusSource>[
 bool _isRunningCore(LiveStatus status) =>
     status is CoreLiveStatus && status.phase == CoreStatus.connected;
 
+bool _isQuietStatus(LiveStatus status) =>
+    _isRunningCore(status) ||
+    (status is WakelockLiveStatus && !status.enabled);
+
 /// [separateCore] is a core in its own process, which the user can watch
 /// start and restart; one inside the app only ever shows having stopped.
 List<LiveStatus> watchLiveStatuses(
@@ -135,11 +139,15 @@ List<LiveStatus> watchLiveStatuses(
   required bool separateCore,
 }) {
   final core = ref.watch(heldCoreStatusProvider);
+  final showWakelock = separateCore && system.isDesktop;
+  final wakelock = showWakelock && ref.watch(wakelockProvider);
   return [
     for (final source in liveStatusSources)
       ...source.watch(ref, separateCore: separateCore),
+    if (showWakelock && wakelock) const WakelockLiveStatus(enabled: true),
     if (separateCore && core == CoreStatus.connected)
       const CoreLiveStatus(CoreStatus.connected),
+    if (showWakelock && !wakelock) const WakelockLiveStatus(enabled: false),
   ];
 }
 
@@ -208,7 +216,7 @@ class LiveStatusButton extends ConsumerWidget {
         _ => _LiveStatusPill(
           key: ValueKey(top.pillKind),
           status: top,
-          count: statuses.where((it) => !_isRunningCore(it)).length,
+          count: statuses.where((it) => !_isQuietStatus(it)).length,
           onPressed: () => _open(context, separateCore: isSeparateCore),
         ),
       },

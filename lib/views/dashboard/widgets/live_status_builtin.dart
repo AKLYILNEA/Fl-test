@@ -148,6 +148,70 @@ const coreStatusPreviews = <LiveStatus>[
   CoreLiveStatus(CoreStatus.connecting, preview: 'starting'),
 ];
 
+/// Desktop screen wakelock toggle shown inside the live status popup deck so
+/// the dashboard header stays uncluttered.
+final class WakelockLiveStatus extends LiveStatus {
+  const WakelockLiveStatus({required this.enabled, super.preview});
+
+  final bool enabled;
+
+  @override
+  Object get pillKind => (WakelockLiveStatus, enabled);
+
+  @override
+  LiveStatusPill pillOf(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final appLocalizations = context.appLocalizations;
+    return (
+      fill: colorScheme.primary,
+      content: colorScheme.onPrimary,
+      label: appLocalizations.wakelock,
+      glyph: const GlyphIcon(AppGlyphs.sun, fill: 1),
+    );
+  }
+
+  @override
+  LiveStatusCard cardOf(
+    BuildContext context,
+    WidgetRef ref,
+    LiveStatusCardScope scope,
+  ) {
+    final colorScheme = context.colorScheme;
+    final appLocalizations = context.appLocalizations;
+    final active = preview == null ? ref.watch(wakelockProvider) : enabled;
+    final toggle = scope.effect(
+      () => ref.read(wakelockProvider.notifier).toggle(),
+    );
+    return (
+      tint: active ? colorScheme.primaryContainer : scope.neutral,
+      hero: LiveStatusBadgeHero(
+        color: active ? colorScheme.primary : colorScheme.surfaceContainerHigh,
+        glyph: AppGlyphs.sun,
+        glyphColor: active
+            ? colorScheme.onPrimary
+            : colorScheme.onSurfaceVariant,
+        fill: active ? 1 : 0,
+        chips: [
+          LiveStatusHeroChip(
+            active ? appLocalizations.enabled : appLocalizations.disabled,
+            color: active ? colorScheme.primary : colorScheme.onSurfaceVariant,
+            emphasized: active,
+          ),
+        ],
+      ),
+      title: appLocalizations.wakelock,
+      body: active ? appLocalizations.enabled : appLocalizations.disabled,
+      action: (
+        label: active ? appLocalizations.turnOff : appLocalizations.turnOn,
+        onPressed: toggle,
+        background: active ? colorScheme.primary : scope.neutral,
+        foreground: active ? colorScheme.onPrimary : colorScheme.onSurface,
+      ),
+      ask: null,
+    );
+  }
+}
+
 final class UpdateStatus extends LiveStatus {
   const UpdateStatus(this.download, {super.preview});
 

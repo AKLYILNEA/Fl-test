@@ -5,7 +5,6 @@ import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/traffic_stats/store.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -35,10 +34,6 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
   StreamSubscription<String>? _crashes;
   bool _away = false;
   var _shownSince = 0;
-  bool _usageOn = false;
-  Timer? _usageTimer;
-
-  static const _usageInterval = Duration(minutes: 1);
 
   static const _pausedAway = ['connections', 'counters', 'dns', 'logs'];
 
@@ -103,26 +98,13 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     });
     ref.listenManual(appVisibleProvider, (_, visible) {
       _setAway(!visible);
-      if (visible && _usageOn) {
-        _collectUsage();
-      }
-      _syncUsage();
     }, fireImmediately: true);
-    ref.listenManual(
-      appSettingProvider.select((state) => state.trafficStatistics),
-      (_, enabled) {
-        _syncUsage();
-        if (!enabled) {
-          unawaited(ref.read(usageActionProvider.notifier).end());
-        }
-      },
-    );
     ref.listenManual(coreStatusProvider, (prev, next) {
       if (next == CoreStatus.connected && prev != CoreStatus.connected) {
         _openFeeds();
-        if (!ref.read(appSettingProvider).trafficStatistics) {
-          unawaited(ref.read(usageActionProvider.notifier).stop());
-        }
+        // Keep upstream UsageDatabase recorder off; custom traffic_stats is
+        // the single source of truth.
+        unawaited(ref.read(usageActionProvider.notifier).stop());
         unawaited(_syncTrafficStats());
       } else if (next != CoreStatus.connected) {
         _closeFeeds();
@@ -131,7 +113,6 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
       if (prev == CoreStatus.connected && next != CoreStatus.connected) {
         ref.read(requestsProvider.notifier).closeAll();
       }
-      _syncUsage();
     }, fireImmediately: true);
     ref.listenManual(trafficStatsStoreProvider, (prev, next) {
       if (next.hasValue && prev?.value != next.value) {
@@ -182,31 +163,6 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
         logLevel: coreFailureLogLevel(error),
       );
     }
-  }
-
-  /// The Android service takes by its own clock, so the app runs no timer
-  /// there.
-  void _syncUsage() {
-    final android = service != null;
-    final on =
-        ref.read(coreStatusProvider) == CoreStatus.connected &&
-        ref.read(appSettingProvider).trafficStatistics &&
-        (!android || ref.read(appVisibleProvider));
-    if (on == _usageOn) {
-      return;
-    }
-    _usageOn = on;
-    _usageTimer?.cancel();
-    _usageTimer = on && !android
-        ? Timer.periodic(_usageInterval, (_) => _collectUsage())
-        : null;
-    if (on) {
-      _collectUsage();
-    }
-  }
-
-  void _collectUsage() {
-    unawaited(ref.read(usageActionProvider.notifier).collect());
   }
 
   void _feed<T>(String name, Stream<T> stream, void Function(T value) onData) {
@@ -324,7 +280,6 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     _demand.removeListener(_syncConnectionCounters);
     unawaited(_crashes?.cancel());
     _closeFeeds();
-    _usageTimer?.cancel();
     debouncer.cancel(FunctionTag.configWarnings);
     super.dispose();
   }
