@@ -122,6 +122,33 @@ jobs:
       - name: Setup Gradle
         if: matrix.platform == 'android'
         uses: gradle/actions/setup-gradle@v6
+      - name: Configure Gradle Maven Central mirror
+        if: matrix.platform == 'android'
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat <<'EOF' > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.gradle"
+          def mirrorUri = URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
+          def redirectCentral = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+                      def u = repo.url?.toString() ?: ""
+                      if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                          repo.url = mirrorUri
+                      }
+                  }
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              redirectCentral(settings.pluginManagement.repositories)
+              redirectCentral(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.beforeProject { proj ->
+              redirectCentral(proj.buildscript.repositories)
+              redirectCentral(proj.repositories)
+          }
+          EOF
       - name: Get Flutter Dependency
         run: |
           flutter --version
