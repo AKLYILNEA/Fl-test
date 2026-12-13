@@ -12,6 +12,7 @@ class FlClashApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        UsageCollector.launch()
+        // Upstream UsageCollector/UsageDatabase is replaced by our Concord
+        // traffic_stats store, so skip the 60s background JNI wakeup loop.
     }
 }
