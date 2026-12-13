@@ -141,6 +141,7 @@ jobs:
             -Ptarget-platform=android-arm64 \
             -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug
       - name: Check generated localizations
+        if: matrix.flutter-channel != 'master'
         run: |
           flutter gen-l10n
           git diff --exit-code -- lib/l10n

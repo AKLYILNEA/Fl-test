@@ -105,10 +105,6 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         }
     }
 
-    suspend fun awaitRunningService(): ServiceRuntime? = transitionLock.withLock {
-        host.runtime?.takeIf { isRunRequested }
-    }
-
     suspend fun awaitRunTime(): Long = transitionLock.withLock {
         liveRuntime()?.startedAtMillis?.takeIf { isRunRequested } ?: 0L
     }
