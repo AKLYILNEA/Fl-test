@@ -1637,9 +1637,9 @@
   "clockCardAuthor": "署名",
   "clockCardDefaultText": "一緒に頑張ろう",
   "clockCardDefaultAuthor": "古河渚",
-  "clockCardPortraitImage": "竖屏横卡图片（4:3）",
-  "clockCardLandscapeImage": "横屏竖卡图片（3:4）",
-  "clockCardLandscapeImageHint": "未单独设置时自动复用竖屏图片",
-  "clockCardSelectImage": "选择",
+  "clockCardPortraitImage": "竖屏横卡",
+  "clockCardLandscapeImage": "横屏竖卡",
+  "clockCardLandscapeImageHint": "横屏未单独设置时自动复用竖屏图片",
+  "clockCardSelectImage": "更换图片",
   "clockCardResetImage": "重置"
 }

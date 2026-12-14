@@ -1636,9 +1636,9 @@
   "clockCardAuthor": "Автор",
   "clockCardDefaultText": "一緒に頑張ろう",
   "clockCardDefaultAuthor": "古河渚",
-  "clockCardPortraitImage": "Изображение (портрет, 4:3)",
-  "clockCardLandscapeImage": "Изображение (альбом, 3:4)",
-  "clockCardLandscapeImageHint": "Если не задано, используется портретное",
-  "clockCardSelectImage": "Выбрать",
+  "clockCardPortraitImage": "Портрет",
+  "clockCardLandscapeImage": "Альбом",
+  "clockCardLandscapeImageHint": "Если альбомное не задано, используется портретное",
+  "clockCardSelectImage": "Изменить",
   "clockCardResetImage": "Сброс"
 }

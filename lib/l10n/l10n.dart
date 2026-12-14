@@ -9926,25 +9926,25 @@ abstract class AppLocalizations {
   /// No description provided for @clockCardPortraitImage.
   ///
   /// In en, this message translates to:
-  /// **'Portrait card image (4:3)'**
+  /// **'Portrait'**
   String get clockCardPortraitImage;
 
   /// No description provided for @clockCardLandscapeImage.
   ///
   /// In en, this message translates to:
-  /// **'Landscape card image (3:4)'**
+  /// **'Landscape'**
   String get clockCardLandscapeImage;
 
   /// No description provided for @clockCardLandscapeImageHint.
   ///
   /// In en, this message translates to:
-  /// **'Reuses portrait image when unset'**
+  /// **'Landscape reuses portrait image when unset'**
   String get clockCardLandscapeImageHint;
 
   /// No description provided for @clockCardSelectImage.
   ///
   /// In en, this message translates to:
-  /// **'Choose'**
+  /// **'Change'**
   String get clockCardSelectImage;
 
   /// No description provided for @clockCardResetImage.

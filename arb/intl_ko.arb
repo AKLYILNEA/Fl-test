@@ -1636,9 +1636,9 @@
   "clockCardAuthor": "작성자",
   "clockCardDefaultText": "一緒に頑張ろう",
   "clockCardDefaultAuthor": "古河渚",
-  "clockCardPortraitImage": "세로 화면 카드 이미지 (4:3)",
-  "clockCardLandscapeImage": "가로 화면 카드 이미지 (3:4)",
-  "clockCardLandscapeImageHint": "미설정 시 세로 화면 이미지 자동 사용",
-  "clockCardSelectImage": "선택",
+  "clockCardPortraitImage": "세로 카드",
+  "clockCardLandscapeImage": "가로 카드",
+  "clockCardLandscapeImageHint": "가로 미설정 시 세로 화면 이미지 자동 사용",
+  "clockCardSelectImage": "이미지 변경",
   "clockCardResetImage": "초기화"
 }

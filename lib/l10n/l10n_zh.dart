@@ -5344,16 +5344,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clockCardDefaultAuthor => '古河渚';
 
   @override
-  String get clockCardPortraitImage => '竖屏横卡图片（4:3）';
+  String get clockCardPortraitImage => '竖屏横卡';
 
   @override
-  String get clockCardLandscapeImage => '横屏竖卡图片（3:4）';
+  String get clockCardLandscapeImage => '横屏竖卡';
 
   @override
-  String get clockCardLandscapeImageHint => '未单独设置时自动复用竖屏图片';
+  String get clockCardLandscapeImageHint => '横屏未单独设置时自动复用竖屏图片';
 
   @override
-  String get clockCardSelectImage => '选择';
+  String get clockCardSelectImage => '更换图片';
 
   @override
   String get clockCardResetImage => '重置';

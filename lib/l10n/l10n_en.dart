@@ -5661,16 +5661,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clockCardDefaultAuthor => '古河渚';
 
   @override
-  String get clockCardPortraitImage => 'Portrait card image (4:3)';
+  String get clockCardPortraitImage => 'Portrait';
 
   @override
-  String get clockCardLandscapeImage => 'Landscape card image (3:4)';
+  String get clockCardLandscapeImage => 'Landscape';
 
   @override
-  String get clockCardLandscapeImageHint => 'Reuses portrait image when unset';
+  String get clockCardLandscapeImageHint =>
+      'Landscape reuses portrait image when unset';
 
   @override
-  String get clockCardSelectImage => 'Choose';
+  String get clockCardSelectImage => 'Change';
 
   @override
   String get clockCardResetImage => 'Reset';

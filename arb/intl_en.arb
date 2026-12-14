@@ -1859,9 +1859,9 @@
   "clockCardAuthor": "Author",
   "clockCardDefaultText": "一緒に頑張ろう",
   "clockCardDefaultAuthor": "古河渚",
-  "clockCardPortraitImage": "Portrait card image (4:3)",
-  "clockCardLandscapeImage": "Landscape card image (3:4)",
-  "clockCardLandscapeImageHint": "Reuses portrait image when unset",
-  "clockCardSelectImage": "Choose",
+  "clockCardPortraitImage": "Portrait",
+  "clockCardLandscapeImage": "Landscape",
+  "clockCardLandscapeImageHint": "Landscape reuses portrait image when unset",
+  "clockCardSelectImage": "Change",
   "clockCardResetImage": "Reset"
 }

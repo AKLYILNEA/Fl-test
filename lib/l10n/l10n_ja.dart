@@ -5401,16 +5401,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get clockCardDefaultAuthor => '古河渚';
 
   @override
-  String get clockCardPortraitImage => '縦画面カード画像（4:3）';
+  String get clockCardPortraitImage => '縦画面カード';
 
   @override
-  String get clockCardLandscapeImage => '横画面カード画像（3:4）';
+  String get clockCardLandscapeImage => '横画面カード';
 
   @override
-  String get clockCardLandscapeImageHint => '未設定時は縦画面画像を自動使用';
+  String get clockCardLandscapeImageHint => '横画面が未設定の時は縦画面画像を自動使用';
 
   @override
-  String get clockCardSelectImage => '選択';
+  String get clockCardSelectImage => '画像を変更';
 
   @override
   String get clockCardResetImage => 'リセット';

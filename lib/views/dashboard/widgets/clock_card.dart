@@ -524,52 +524,179 @@ class _ClockCardSettingsSheetState
         .clearImage(isLandscape: isLandscape);
   }
 
-  Widget _buildImageItem({
+  Widget _buildImageSlot({
     required String title,
-    String? subtitle,
+    required String ratioLabel,
+    required double aspectRatio,
     required String? ownPath,
     required String? effectivePath,
-    required double previewWidth,
-    required double previewHeight,
     required Alignment alignment,
     required bool isLandscape,
   }) {
-    final appLocalizations = context.appLocalizations;
-    return DecorationListItem(
-      onPressed: () => _pickImage(isLandscape: isLandscape),
-      leading: SizedBox(
-        width: previewWidth,
-        height: previewHeight,
-        child: _SuperellipsePhotoFrame(
-          imagePath: effectivePath,
-          radius: 10,
-          alignment: alignment,
-        ),
-      ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: subtitle == null
-          ? null
-          : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MinIconButtonTheme(
-            child: IconButton(
-              tooltip: appLocalizations.clockCardSelectImage,
-              icon: const GlyphIcon(AppGlyphs.photos, size: 20),
-              onPressed: () => _pickImage(isLandscape: isLandscape),
-            ),
-          ),
-          if (ownPath != null)
-            MinIconButtonTheme(
-              child: IconButton(
-                tooltip: appLocalizations.clockCardResetImage,
-                icon: const GlyphIcon(AppGlyphs.reset, size: 20),
-                onPressed: () => _resetImage(isLandscape: isLandscape),
+    final l = context.appLocalizations;
+    final cs = context.colorScheme;
+    final colors = DashboardColors.of(context);
+    final isDark = cs.brightness == Brightness.dark;
+    final primarySoft = cs.primary.withValues(alpha: isDark ? 0.16 : 0.12);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Stack(
+          children: [
+            PressRegion(
+              onTap: () => _pickImage(isLandscape: isLandscape),
+              shape: AppShape.lg,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.tone,
+                  shape: AppShape.lg,
+                ),
+                child: SizedBox(
+                  height: 128,
+                  width: double.infinity,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: aspectRatio,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: AppShape.all(13),
+                            shadows: [
+                              BoxShadow(
+                                color: Color.fromARGB(
+                                  isDark ? 72 : 36,
+                                  0,
+                                  0,
+                                  0,
+                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: _SuperellipsePhotoFrame(
+                            imagePath: effectivePath,
+                            radius: 13,
+                            alignment: alignment,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-        ],
-      ),
+            if (ownPath != null)
+              PositionedDirectional(
+                top: 8,
+                end: 8,
+                child: Tooltip(
+                  message: l.clockCardResetImage,
+                  child: PressRegion(
+                    onTap: () => _resetImage(isLandscape: isLandscape),
+                    shape: AppShape.full,
+                    child: const DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: Color(0x8C14141A),
+                        shape: AppShape.full,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 26,
+                        child: Center(
+                          child: GlyphIcon(
+                            AppGlyphs.reset,
+                            size: 13,
+                            color: Color(0xFFFFFFFF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.subheadline.of(context, emphasized: true),
+                ),
+              ),
+              const SizedBox(width: 6),
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.tone,
+                  shape: AppShape.xs,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    ratioLabel,
+                    maxLines: 1,
+                    style: AppTextStyle.caption2
+                        .of(context, emphasized: true)
+                        .toTabular
+                        .copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        PressRegion(
+          onTap: () => _pickImage(isLandscape: isLandscape),
+          shape: AppShape.full,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: primarySoft,
+              shape: AppShape.full,
+            ),
+            child: SizedBox(
+              height: 32,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.photos,
+                        size: 14,
+                        color: cs.primary,
+                      ),
+                      Flexible(
+                        child: Text(
+                          l.clockCardSelectImage,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.caption1
+                              .of(context, emphasized: true)
+                              .copyWith(color: cs.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -620,31 +747,43 @@ class _ClockCardSettingsSheetState
             ),
             generateSection(
               items: [
-                _buildImageItem(
-                  title: appLocalizations.clockCardPortraitImage,
-                  ownPath: data.portraitImagePath,
-                  effectivePath:
-                      data.portraitImagePath ?? data.landscapeImagePath,
-                  previewWidth: 52,
-                  previewHeight: 39,
-                  alignment: const Alignment(0, -0.35),
-                  isLandscape: false,
-                ),
-                _buildImageItem(
-                  title: appLocalizations.clockCardLandscapeImage,
-                  subtitle: data.landscapeImagePath == null
-                      ? appLocalizations.clockCardLandscapeImageHint
-                      : null,
-                  ownPath: data.landscapeImagePath,
-                  effectivePath:
-                      data.landscapeImagePath ?? data.portraitImagePath,
-                  previewWidth: 36,
-                  previewHeight: 48,
-                  alignment: const Alignment(0, -0.45),
-                  isLandscape: true,
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 12,
+                    children: [
+                      Expanded(
+                        child: _buildImageSlot(
+                          title: appLocalizations.clockCardPortraitImage,
+                          ratioLabel: '4:3',
+                          aspectRatio: 4 / 3,
+                          ownPath: data.portraitImagePath,
+                          effectivePath:
+                              data.portraitImagePath ?? data.landscapeImagePath,
+                          alignment: const Alignment(0, -0.35),
+                          isLandscape: false,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildImageSlot(
+                          title: appLocalizations.clockCardLandscapeImage,
+                          ratioLabel: '3:4',
+                          aspectRatio: 3 / 4,
+                          ownPath: data.landscapeImagePath,
+                          effectivePath:
+                              data.landscapeImagePath ?? data.portraitImagePath,
+                          alignment: const Alignment(0, -0.45),
+                          isLandscape: true,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
+            if (data.landscapeImagePath == null)
+              ListFooter(text: appLocalizations.clockCardLandscapeImageHint),
           ],
         ),
       ),

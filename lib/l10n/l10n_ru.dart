@@ -5676,17 +5676,17 @@ class AppLocalizationsRu extends AppLocalizations {
   String get clockCardDefaultAuthor => '古河渚';
 
   @override
-  String get clockCardPortraitImage => 'Изображение (портрет, 4:3)';
+  String get clockCardPortraitImage => 'Портрет';
 
   @override
-  String get clockCardLandscapeImage => 'Изображение (альбом, 3:4)';
+  String get clockCardLandscapeImage => 'Альбом';
 
   @override
   String get clockCardLandscapeImageHint =>
-      'Если не задано, используется портретное';
+      'Если альбомное не задано, используется портретное';
 
   @override
-  String get clockCardSelectImage => 'Выбрать';
+  String get clockCardSelectImage => 'Изменить';
 
   @override
   String get clockCardResetImage => 'Сброс';

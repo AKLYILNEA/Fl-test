@@ -5482,16 +5482,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get clockCardDefaultAuthor => '古河渚';
 
   @override
-  String get clockCardPortraitImage => '세로 화면 카드 이미지 (4:3)';
+  String get clockCardPortraitImage => '세로 카드';
 
   @override
-  String get clockCardLandscapeImage => '가로 화면 카드 이미지 (3:4)';
+  String get clockCardLandscapeImage => '가로 카드';
 
   @override
-  String get clockCardLandscapeImageHint => '미설정 시 세로 화면 이미지 자동 사용';
+  String get clockCardLandscapeImageHint => '가로 미설정 시 세로 화면 이미지 자동 사용';
 
   @override
-  String get clockCardSelectImage => '선택';
+  String get clockCardSelectImage => '이미지 변경';
 
   @override
   String get clockCardResetImage => '초기화';
