@@ -5172,6 +5172,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ipRiskCheck => 'Check IP purity';
 
   @override
+  String get ipPurityExcellent => 'Excellent';
+
+  @override
+  String get ipPurityGood => 'Good';
+
+  @override
+  String get ipPurityNormal => 'Normal';
+
+  @override
+  String get ipPurityRisky => 'Risky';
+
+  @override
+  String get ipPurityGarbage => 'Terrible';
+
+  @override
+  String get ipPurityNoteTitle => 'About IP purity';
+
+  @override
+  String get ipPurityNoteIntro =>
+      'Purity (0–100) is calculated from Scamalytics risk flags and fraud score. Higher means cleaner (90+ Excellent · 75–89 Good · 50–74 Normal · 20–49 Risky · <20 Terrible).';
+
+  @override
   String get ipRiskScore => 'Fraud score';
 
   @override

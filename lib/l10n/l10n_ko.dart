@@ -5003,6 +5003,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ipRiskCheck => 'IP 순도 확인';
 
   @override
+  String get ipPurityExcellent => '최상';
+
+  @override
+  String get ipPurityGood => '양호';
+
+  @override
+  String get ipPurityNormal => '보통';
+
+  @override
+  String get ipPurityRisky => '위험';
+
+  @override
+  String get ipPurityGarbage => '최악';
+
+  @override
+  String get ipPurityNoteTitle => '순도 안내';
+
+  @override
+  String get ipPurityNoteIntro =>
+      '순도(0–100)는 Scamalytics 위험 항목과 사기 점수를 종합해 계산합니다. 높을수록 깨끗합니다(90+ 최상 · 75–89 양호 · 50–74 보통 · 20–49 위험 · 20 미만 최악).';
+
+  @override
   String get ipRiskScore => '사기 점수';
 
   @override

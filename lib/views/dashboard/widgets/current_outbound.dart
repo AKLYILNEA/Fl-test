@@ -2,13 +2,10 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/ip_quality/labels.dart';
 import 'package:fl_clash/features/ip_quality/risk_model.dart';
 import 'package:fl_clash/features/ip_quality/risk_provider.dart';
 import 'package:fl_clash/features/ip_quality/risk_view.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
@@ -59,13 +56,8 @@ class _ExitStatusContentState extends ConsumerState<ExitStatusContent> {
 
   void _refresh(String? ip) {
     _probe.refresh(const [routedOutbound]);
-    if (ip != null) {
-      if (ref.read(ipQualityProvider(ip)).hasError) {
-        ref.invalidate(ipQualityProvider(ip));
-      }
-      if (ref.read(ipRiskProvider(ip)).hasError) {
-        ref.invalidate(ipRiskProvider(ip));
-      }
+    if (ip != null && ref.read(ipRiskProvider(ip)).hasError) {
+      ref.invalidate(ipRiskProvider(ip));
     }
   }
 
@@ -82,13 +74,7 @@ class _ExitStatusContentState extends ConsumerState<ExitStatusContent> {
         ? null
         : ref.watch(ipRiskProvider(ipInfo.ip));
     final risk = riskState?.value;
-    final purityState = ipInfo == null
-        ? null
-        : ref.watch(ipQualityProvider(ipInfo.ip));
-    final purity = purityState?.value;
     final riskLoading = riskState != null && risk == null && riskState.isLoading;
-    final purityLoading =
-        purityState != null && purity == null && purityState.isLoading;
     final countryCode = (risk?.countryCode.trim().isNotEmpty ?? false)
         ? risk!.countryCode.trim()
         : (ipInfo?.countryCode.trim() ?? '');
@@ -104,10 +90,8 @@ class _ExitStatusContentState extends ConsumerState<ExitStatusContent> {
           : const UnknownFlag(),
       failed: failed,
       loading: awaitingExit || riskLoading,
-      purityLoading: awaitingExit || purityLoading,
-      checking: phase == ProbePhase.probing || purityLoading,
+      checking: phase == ProbePhase.probing || riskLoading,
       risk: risk,
-      purity: purity,
       onRefresh: () => _refresh(ipInfo?.ip),
     );
   }
@@ -140,10 +124,8 @@ class ExitStatusPreview extends StatelessWidget {
       flag: const UnknownFlag(),
       failed: false,
       loading: false,
-      purityLoading: false,
       checking: false,
       risk: null,
-      purity: null,
       onRefresh: () {},
     );
   }
@@ -158,10 +140,8 @@ class _ExitColumn extends StatelessWidget {
     required this.flag,
     required this.failed,
     required this.loading,
-    required this.purityLoading,
     required this.checking,
     required this.risk,
-    required this.purity,
     required this.onRefresh,
   });
 
@@ -172,10 +152,8 @@ class _ExitColumn extends StatelessWidget {
   final ExitFlag flag;
   final bool failed;
   final bool loading;
-  final bool purityLoading;
   final bool checking;
   final IpRisk? risk;
-  final IpQuality? purity;
   final VoidCallback onRefresh;
 
   @override
@@ -208,8 +186,8 @@ class _ExitColumn extends StatelessWidget {
           ),
           if (density.isDesktop) const Spacer() else const SizedBox(height: 16),
           _Cells(
-            purity: purity,
-            loading: purityLoading,
+            risk: risk,
+            loading: loading,
             active: active,
             gap: metrics.cellGap,
           ),
@@ -221,13 +199,13 @@ class _ExitColumn extends StatelessWidget {
 
 class _Cells extends StatelessWidget {
   const _Cells({
-    required this.purity,
+    required this.risk,
     required this.loading,
     required this.active,
     required this.gap,
   });
 
-  final IpQuality? purity;
+  final IpRisk? risk;
   final bool loading;
   final bool active;
   final double gap;
@@ -235,10 +213,11 @@ class _Cells extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final score = purity?.score;
-    final level = purity?.level;
-    final Widget scoreValue = score != null && level != null
-        ? _PurityScoreValue(score: score, level: level)
+    final Widget scoreValue = risk != null
+        ? _PurityScoreValue(
+            score: risk!.purityScore,
+            level: risk!.purityLevel,
+          )
         : loading
         ? SkeletonText(width: 56, style: _cellStyle(context))
         : const _Placeholder();
@@ -260,7 +239,7 @@ class _PurityScoreValue extends StatelessWidget {
   const _PurityScoreValue({required this.score, required this.level});
 
   final int score;
-  final IpQualityLevel level;
+  final IpPurityLevel level;
 
   @override
   Widget build(BuildContext context) {

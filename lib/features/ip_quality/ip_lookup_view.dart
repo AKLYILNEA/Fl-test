@@ -4,9 +4,7 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/ip.dart';
 import 'package:fl_clash/common/service_probe.dart';
-import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -194,7 +192,6 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
     String activeIp, {
     required bool riskFailed,
     required bool attributionFailed,
-    required bool purityFailed,
   }) {
     if (_retryHold) return;
     _startRetryHold();
@@ -208,9 +205,6 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
     }
     if (attributionFailed) {
       ref.invalidate(ipLocateProvider(activeIp));
-    }
-    if (purityFailed) {
-      ref.invalidate(ipQualityProvider(activeIp));
     }
   }
 
@@ -242,9 +236,6 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
     final locateState = routeSettled && activeIp.isNotEmpty
         ? ref.watch(ipLocateProvider(activeIp))
         : null;
-    final purityState = routeSettled && activeIp.isNotEmpty
-        ? ref.watch(ipQualityProvider(activeIp))
-        : null;
 
     final risk = riskState == null || riskState.hasError
         ? null
@@ -252,18 +243,11 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
     final attribution = locateState == null || locateState.hasError
         ? null
         : locateState.value;
-    final purity = purityState == null || purityState.hasError
-        ? null
-        : purityState.value;
 
     final riskFailed =
         riskState != null && !riskState.isLoading && risk == null;
     final attributionFailed =
         locateState != null && !locateState.isLoading && attribution == null;
-    final purityFailed =
-        purityState != null && !purityState.isLoading && purity == null;
-    final purityLoading =
-        purityState != null && purityState.isLoading && purity == null;
 
     final isLoading =
         !routeSettled ||
@@ -365,13 +349,10 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
                             outboundFailed: outboundFailed,
                             risk: risk,
                             attribution: attribution,
-                            purity: purity,
-                            purityLoading: purityLoading,
                             onRetry: () => _retryFailed(
                               activeIp,
                               riskFailed: riskFailed,
                               attributionFailed: attributionFailed,
-                              purityFailed: purityFailed,
                             ),
                           ),
                         ),
@@ -431,8 +412,6 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
     required bool outboundFailed,
     required IpRisk? risk,
     required IpLocateInfo? attribution,
-    required IpQuality? purity,
-    required bool purityLoading,
     required VoidCallback onRetry,
   }) {
     final l = context.appLocalizations;
@@ -449,8 +428,6 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
         child: _IpRiskHeroCard(
           ip: activeIp,
           risk: risk,
-          purity: purity,
-          purityLoading: purityLoading,
           hidden: hidden,
           isOutbound: isOutbound,
           fillHeight: isWide && hasChecks,
@@ -500,11 +477,7 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
             attributionCard,
             if (flagsCard != null) ...[const SizedBox(height: 12), flagsCard],
           ],
-          ListFooter(
-            text: purity != null
-                ? '${l.ipRiskSource} IPLocate · IPQuery · ProxyCheck · Scamalytics'
-                : '${l.ipRiskSource} ${l.ipRiskSources}',
-          ),
+          ListFooter(text: '${l.ipRiskSource} ${l.ipRiskSources}'),
         ],
       );
     }
@@ -635,8 +608,6 @@ class _IpRiskHeroCard extends StatelessWidget {
   const _IpRiskHeroCard({
     required this.ip,
     required this.risk,
-    this.purity,
-    this.purityLoading = false,
     required this.hidden,
     required this.isOutbound,
     this.fillHeight = false,
@@ -644,8 +615,6 @@ class _IpRiskHeroCard extends StatelessWidget {
 
   final String ip;
   final IpRisk risk;
-  final IpQuality? purity;
-  final bool purityLoading;
   final bool hidden;
   final bool isOutbound;
   final bool fillHeight;
@@ -654,15 +623,9 @@ class _IpRiskHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final cs = context.colorScheme;
-    final purityScore = purity?.score;
-    final purityLevel = purity?.level;
-    final showPurity = purityScore != null && purityLevel != null;
-    final showPurityPending = !showPurity && purityLoading;
-    final scoreColor = showPurity
-        ? purityScoreColor(purityScore)
-        : showPurityPending
-        ? cs.onSurfaceVariant
-        : riskScoreColor(risk.displayScore);
+    final purityScore = risk.purityScore;
+    final purityLevel = risk.purityLevel;
+    final scoreColor = purityScoreColor(purityScore);
 
     final header = Row(
       children: [
@@ -673,7 +636,7 @@ class _IpRiskHeroCard extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  showPurity || showPurityPending ? l.ipScore : l.ipRiskScore,
+                  l.ipScore,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.headline.of(context, emphasized: true),
@@ -682,10 +645,10 @@ class _IpRiskHeroCard extends StatelessWidget {
               const SizedBox(width: 2),
               MinIconButtonTheme(
                 child: IconButton(
-                  tooltip: l.ipRiskNoteTitle,
+                  tooltip: l.ipPurityNoteTitle,
                   onPressed: () => dialogs.showAlert(
-                    title: l.ipRiskNoteTitle,
-                    message: riskNoteMessage(context, risk),
+                    title: l.ipPurityNoteTitle,
+                    message: purityNoteMessage(context, risk),
                   ),
                   icon: const GlyphIcon(AppGlyphs.info, size: 16),
                 ),
@@ -694,47 +657,34 @@ class _IpRiskHeroCard extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        if (showPurity)
-          PurityLevelBadge(score: purityScore, level: purityLevel)
-        else if (!showPurityPending)
-          RiskLevelBadge(risk: risk),
+        PurityLevelBadge(score: purityScore, level: purityLevel),
       ],
     );
 
-    final scoreBlock = showPurityPending
-        ? Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: SkeletonText(
-              width: 96,
-              style: AppTextStyle.display
-                  .of(context, emphasized: true)
-                  .copyWith(fontSize: 38, height: 1.0),
-            ),
-          )
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                '${showPurity ? purityScore : risk.displayScore}',
-                maxLines: 1,
-                style: AppTextStyle.display
-                    .of(context, emphasized: true)
-                    .toTabular
-                    .copyWith(fontSize: 44, height: 1.0, color: scoreColor),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                '/ 100',
-                maxLines: 1,
-                style: AppTextStyle.callout
-                    .of(context, emphasized: true)
-                    .toTabular
-                    .copyWith(color: cs.onSurfaceVariant),
-              ),
-            ],
-          );
+    final scoreBlock = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          '$purityScore',
+          maxLines: 1,
+          style: AppTextStyle.display
+              .of(context, emphasized: true)
+              .toTabular
+              .copyWith(fontSize: 44, height: 1.0, color: scoreColor),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          '/ 100',
+          maxLines: 1,
+          style: AppTextStyle.callout
+              .of(context, emphasized: true)
+              .toTabular
+              .copyWith(color: cs.onSurfaceVariant),
+        ),
+      ],
+    );
 
     final ipColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -775,26 +725,19 @@ class _IpRiskHeroCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        if (showPurity)
-          PurityInlineMetrics(risk: risk, purity: purity!)
-        else
-          RiskInlineMetrics(risk: risk),
+        PurityInlineMetrics(risk: risk),
       ],
     );
 
-    final bottomSection = showPurity
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PurityScaleSection(score: purityScore, animate: true),
-              const SizedBox(height: 10),
-              FraudSummaryStrip(risk: risk),
-            ],
-          )
-        : showPurityPending
-        ? FraudSummaryStrip(risk: risk)
-        : RiskScaleSection(risk: risk, animate: true);
+    final bottomSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PurityScaleSection(score: purityScore, animate: true),
+        const SizedBox(height: 10),
+        FraudSummaryStrip(risk: risk),
+      ],
+    );
 
     return Card(
       radius: AppCorner.xl,

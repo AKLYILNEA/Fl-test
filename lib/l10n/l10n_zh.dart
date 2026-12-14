@@ -4870,6 +4870,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ipRiskCheck => '纯净度检测';
 
   @override
+  String get ipPurityExcellent => '优质';
+
+  @override
+  String get ipPurityGood => '良好';
+
+  @override
+  String get ipPurityNormal => '普通';
+
+  @override
+  String get ipPurityRisky => '风险';
+
+  @override
+  String get ipPurityGarbage => '狗屎';
+
+  @override
+  String get ipPurityNoteTitle => '纯净度说明';
+
+  @override
+  String get ipPurityNoteIntro =>
+      '纯净度（0–100）基于 Scamalytics 的风险标记与欺诈值综合计算，满分 100，分数越高越干净（90+ 优质 · 75–89 良好 · 50–74 普通 · 20–49 风险 · <20 狗屎）。';
+
+  @override
   String get ipRiskScore => '欺诈值';
 
   @override

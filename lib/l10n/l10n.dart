@@ -9017,6 +9017,48 @@ abstract class AppLocalizations {
   /// **'Check IP purity'**
   String get ipRiskCheck;
 
+  /// No description provided for @ipPurityExcellent.
+  ///
+  /// In en, this message translates to:
+  /// **'Excellent'**
+  String get ipPurityExcellent;
+
+  /// No description provided for @ipPurityGood.
+  ///
+  /// In en, this message translates to:
+  /// **'Good'**
+  String get ipPurityGood;
+
+  /// No description provided for @ipPurityNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get ipPurityNormal;
+
+  /// No description provided for @ipPurityRisky.
+  ///
+  /// In en, this message translates to:
+  /// **'Risky'**
+  String get ipPurityRisky;
+
+  /// No description provided for @ipPurityGarbage.
+  ///
+  /// In en, this message translates to:
+  /// **'Terrible'**
+  String get ipPurityGarbage;
+
+  /// No description provided for @ipPurityNoteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About IP purity'**
+  String get ipPurityNoteTitle;
+
+  /// No description provided for @ipPurityNoteIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Purity (0–100) is calculated from Scamalytics risk flags and fraud score. Higher means cleaner (90+ Excellent · 75–89 Good · 50–74 Normal · 20–49 Risky · <20 Terrible).'**
+  String get ipPurityNoteIntro;
+
   /// No description provided for @ipRiskScore.
   ///
   /// In en, this message translates to:

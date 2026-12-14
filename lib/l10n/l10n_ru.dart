@@ -5179,6 +5179,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ipRiskCheck => 'Проверить чистоту IP';
 
   @override
+  String get ipPurityExcellent => 'Отличный';
+
+  @override
+  String get ipPurityGood => 'Хороший';
+
+  @override
+  String get ipPurityNormal => 'Обычный';
+
+  @override
+  String get ipPurityRisky => 'Рискованный';
+
+  @override
+  String get ipPurityGarbage => 'Ужасный';
+
+  @override
+  String get ipPurityNoteTitle => 'О чистоте IP';
+
+  @override
+  String get ipPurityNoteIntro =>
+      'Чистота (0–100) рассчитывается по меткам риска и оценке мошенничества Scamalytics. Чем выше, тем чище IP (90+ Отличный · 75–89 Хороший · 50–74 Обычный · 20–49 Рискованный · <20 Ужасный).';
+
+  @override
   String get ipRiskScore => 'Оценка мошенничества';
 
   @override

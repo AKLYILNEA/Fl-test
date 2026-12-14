@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/vertical_ticket_perforation.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
@@ -10,7 +8,6 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
 import 'ip_locate.dart';
-import 'labels.dart';
 import 'risk_model.dart';
 
 const riskGradient = [Color(0xFF4CAF50), Color(0xFFC57F0A), Color(0xFFEF5350)];
@@ -85,6 +82,16 @@ extension RiskLevelView on IpRiskLevel {
   };
 }
 
+extension PurityLevelView on IpPurityLevel {
+  String label(BuildContext context) => switch (this) {
+    IpPurityLevel.excellent => context.appLocalizations.ipPurityExcellent,
+    IpPurityLevel.good => context.appLocalizations.ipPurityGood,
+    IpPurityLevel.normal => context.appLocalizations.ipPurityNormal,
+    IpPurityLevel.risky => context.appLocalizations.ipPurityRisky,
+    IpPurityLevel.garbage => context.appLocalizations.ipPurityGarbage,
+  };
+}
+
 String riskCheckLabel(BuildContext context, String name) {
   final l = context.appLocalizations;
   return switch (name) {
@@ -145,7 +152,7 @@ class PurityLevelBadge extends StatelessWidget {
   const PurityLevelBadge({super.key, required this.score, required this.level});
 
   final int score;
-  final IpQualityLevel level;
+  final IpPurityLevel level;
 
   @override
   Widget build(BuildContext context) {
@@ -160,28 +167,29 @@ class PurityLevelBadge extends StatelessWidget {
 }
 
 class PurityInlineMetrics extends StatelessWidget {
-  const PurityInlineMetrics({
-    super.key,
-    required this.risk,
-    required this.purity,
-  });
+  const PurityInlineMetrics({super.key, required this.risk});
 
   final IpRisk risk;
-  final IpQuality purity;
 
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final resolvedType = risk.typeLabel(context) ?? purity.type.label(context);
-    final typeColor = risk.isHomeBroadband ? riskGradient.first : null;
+    final cs = context.colorScheme;
+    final resolvedType = risk.typeLabel(context);
+    final typeText = resolvedType ?? l.unknown;
+    final typeColor = risk.isHomeBroadband
+        ? riskGradient.first
+        : resolvedType == null
+        ? cs.onSurfaceVariant
+        : null;
 
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: _InlineMetric(
         label: l.ipType,
-        value: resolvedType,
+        value: typeText,
         valueColor: typeColor,
-        emphasized: true,
+        emphasized: resolvedType != null,
       ),
     );
   }
@@ -309,13 +317,13 @@ class PurityScaleSection extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              l.ipQualityRisky,
+              l.ipPurityGarbage,
               style: AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: cs.onSurfaceVariant),
             ),
             Text(
-              l.ipQualityGood,
+              l.ipPurityExcellent,
               style: AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: cs.onSurfaceVariant),
@@ -627,30 +635,17 @@ class RiskScaleBarPainter extends CustomPainter {
 }
 
 class RiskScoreCard extends StatelessWidget {
-  const RiskScoreCard({
-    super.key,
-    required this.risk,
-    this.purity,
-    this.purityLoading = false,
-  });
+  const RiskScoreCard({super.key, required this.risk});
 
   final IpRisk risk;
-  final IpQuality? purity;
-  final bool purityLoading;
 
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final cs = context.colorScheme;
-    final purityScore = purity?.score;
-    final purityLevel = purity?.level;
-    final showPurity = purityScore != null && purityLevel != null;
-    final showPurityPending = !showPurity && purityLoading;
-    final scoreColor = showPurity
-        ? purityScoreColor(purityScore)
-        : showPurityPending
-        ? cs.onSurfaceVariant
-        : riskScoreColor(risk.displayScore);
+    final purityScore = risk.purityScore;
+    final purityLevel = risk.purityLevel;
+    final scoreColor = purityScoreColor(purityScore);
 
     return Card(
       radius: AppCorner.xl,
@@ -667,9 +662,7 @@ class RiskScoreCard extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        showPurity || showPurityPending
-                            ? l.ipScore
-                            : l.ipRiskScore,
+                        l.ipScore,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.headline.of(
@@ -681,10 +674,10 @@ class RiskScoreCard extends StatelessWidget {
                     const SizedBox(width: 2),
                     MinIconButtonTheme(
                       child: IconButton(
-                        tooltip: l.ipRiskNoteTitle,
+                        tooltip: l.ipPurityNoteTitle,
                         onPressed: () => dialogs.showAlert(
-                          title: l.ipRiskNoteTitle,
-                          message: riskNoteMessage(context, risk),
+                          title: l.ipPurityNoteTitle,
+                          message: purityNoteMessage(context, risk),
                         ),
                         icon: const GlyphIcon(AppGlyphs.info, size: 16),
                       ),
@@ -693,62 +686,40 @@ class RiskScoreCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (showPurity)
-                PurityLevelBadge(score: purityScore, level: purityLevel)
-              else if (!showPurityPending)
-                RiskLevelBadge(risk: risk),
+              PurityLevelBadge(score: purityScore, level: purityLevel),
             ],
           ),
           const SizedBox(height: 8),
-          if (showPurityPending)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: SkeletonText(
-                width: 96,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                '$purityScore',
+                maxLines: 1,
                 style: AppTextStyle.display
                     .of(context, emphasized: true)
-                    .copyWith(fontSize: 38, height: 1.0),
+                    .toTabular
+                    .copyWith(fontSize: 44, height: 1.0, color: scoreColor),
               ),
-            )
-          else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  '${showPurity ? purityScore : risk.displayScore}',
-                  maxLines: 1,
-                  style: AppTextStyle.display
-                      .of(context, emphasized: true)
-                      .toTabular
-                      .copyWith(fontSize: 44, height: 1.0, color: scoreColor),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  '/ 100',
-                  maxLines: 1,
-                  style: AppTextStyle.callout
-                      .of(context, emphasized: true)
-                      .toTabular
-                      .copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
+              const SizedBox(width: 5),
+              Text(
+                '/ 100',
+                maxLines: 1,
+                style: AppTextStyle.callout
+                    .of(context, emphasized: true)
+                    .toTabular
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
-          if (showPurity)
-            PurityInlineMetrics(risk: risk, purity: purity!)
-          else
-            RiskInlineMetrics(risk: risk),
+          PurityInlineMetrics(risk: risk),
           const SizedBox(height: 12),
-          if (showPurity) ...[
-            PurityScaleSection(score: purityScore),
-            const SizedBox(height: 12),
-            FraudSummaryStrip(risk: risk),
-          ] else if (showPurityPending) ...[
-            FraudSummaryStrip(risk: risk),
-          ] else
-            RiskScaleSection(risk: risk),
+          PurityScaleSection(score: purityScore),
+          const SizedBox(height: 12),
+          FraudSummaryStrip(risk: risk),
         ],
       ),
     );
@@ -1322,6 +1293,16 @@ class IpAttributionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+InlineSpan purityNoteMessage(BuildContext context, IpRisk risk) {
+  final l = context.appLocalizations;
+  return TextSpan(
+    children: [
+      TextSpan(text: '${l.ipPurityNoteIntro}\n\n'),
+      riskNoteMessage(context, risk),
+    ],
+  );
 }
 
 InlineSpan riskNoteMessage(BuildContext context, IpRisk risk) {

@@ -4920,6 +4920,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ipRiskCheck => 'IP の純度を確認';
 
   @override
+  String get ipPurityExcellent => '最良';
+
+  @override
+  String get ipPurityGood => '良好';
+
+  @override
+  String get ipPurityNormal => '普通';
+
+  @override
+  String get ipPurityRisky => 'リスクあり';
+
+  @override
+  String get ipPurityGarbage => '最悪';
+
+  @override
+  String get ipPurityNoteTitle => 'クリーン度について';
+
+  @override
+  String get ipPurityNoteIntro =>
+      'クリーン度（0〜100）は Scamalytics のリスク判定と不正スコアから算出されます。高いほどクリーンです（90+ 最良・75〜89 良好・50〜74 普通・20〜49 リスクあり・20未満 最悪）。';
+
+  @override
   String get ipRiskScore => '不正スコア';
 
   @override
