@@ -5362,4 +5362,34 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get wakelockInactiveDesc => 'オンにすると画面の消灯やスリープを防止できます';
+
+  @override
+  String get clockCard => '時計';
+
+  @override
+  String get clockCardText => 'カスタムテキスト';
+
+  @override
+  String get clockCardAuthor => '作者';
+
+  @override
+  String get clockCardDefaultText => '一緒に頑張ろう';
+
+  @override
+  String get clockCardDefaultAuthor => '古河渚';
+
+  @override
+  String get clockCardPortraitImage => '縦画面カード画像（4:3）';
+
+  @override
+  String get clockCardLandscapeImage => '横画面カード画像（3:4）';
+
+  @override
+  String get clockCardLandscapeImageHint => '未設定時は縦画面画像を自動使用';
+
+  @override
+  String get clockCardSelectImage => '選択';
+
+  @override
+  String get clockCardResetImage => 'リセット';
 }

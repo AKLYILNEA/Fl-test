@@ -1623,5 +1623,15 @@
   "wakelockActiveChip": "화면 유지 중",
   "wakelockInactiveChip": "시스템 절전",
   "wakelockActiveDesc": "화면이 꺼지거나 절전 모드로 전환되지 않도록 유지합니다",
-  "wakelockInactiveDesc": "켜면 화면이 꺼지거나 절전 모드로 전환되지 않습니다"
+  "wakelockInactiveDesc": "켜면 화면이 꺼지거나 절전 모드로 전환되지 않습니다",
+  "clockCard": "시계",
+  "clockCardText": "사용자 지정 문구",
+  "clockCardAuthor": "작성자",
+  "clockCardDefaultText": "一緒に頑張ろう",
+  "clockCardDefaultAuthor": "古河渚",
+  "clockCardPortraitImage": "세로 화면 카드 이미지 (4:3)",
+  "clockCardLandscapeImage": "가로 화면 카드 이미지 (3:4)",
+  "clockCardLandscapeImageHint": "미설정 시 세로 화면 이미지 자동 사용",
+  "clockCardSelectImage": "선택",
+  "clockCardResetImage": "초기화"
 }

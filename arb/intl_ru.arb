@@ -1623,5 +1623,15 @@
   "wakelockActiveChip": "Активен",
   "wakelockInactiveChip": "По системе",
   "wakelockActiveDesc": "Экран и система не перейдут в спящий режим",
-  "wakelockInactiveDesc": "Включите, чтобы экран не выключался автоматически"
+  "wakelockInactiveDesc": "Включите, чтобы экран не выключался автоматически",
+  "clockCard": "Часы",
+  "clockCardText": "Текст",
+  "clockCardAuthor": "Автор",
+  "clockCardDefaultText": "一緒に頑張ろう",
+  "clockCardDefaultAuthor": "古河渚",
+  "clockCardPortraitImage": "Изображение (портрет, 4:3)",
+  "clockCardLandscapeImage": "Изображение (альбом, 3:4)",
+  "clockCardLandscapeImageHint": "Если не задано, используется портретное",
+  "clockCardSelectImage": "Выбрать",
+  "clockCardResetImage": "Сброс"
 }

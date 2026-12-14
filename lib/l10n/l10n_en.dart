@@ -5622,4 +5622,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wakelockInactiveDesc => 'Keep the display awake while running.';
+
+  @override
+  String get clockCard => 'Clock';
+
+  @override
+  String get clockCardText => 'Quote';
+
+  @override
+  String get clockCardAuthor => 'Author';
+
+  @override
+  String get clockCardDefaultText => '一緒に頑張ろう';
+
+  @override
+  String get clockCardDefaultAuthor => '古河渚';
+
+  @override
+  String get clockCardPortraitImage => 'Portrait card image (4:3)';
+
+  @override
+  String get clockCardLandscapeImage => 'Landscape card image (3:4)';
+
+  @override
+  String get clockCardLandscapeImageHint => 'Reuses portrait image when unset';
+
+  @override
+  String get clockCardSelectImage => 'Choose';
+
+  @override
+  String get clockCardResetImage => 'Reset';
 }

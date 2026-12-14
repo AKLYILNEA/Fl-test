@@ -1846,5 +1846,15 @@
   "wakelockActiveChip": "Awake",
   "wakelockInactiveChip": "System sleep",
   "wakelockActiveDesc": "Preventing the display from dimming or sleeping.",
-  "wakelockInactiveDesc": "Keep the display awake while running."
+  "wakelockInactiveDesc": "Keep the display awake while running.",
+  "clockCard": "Clock",
+  "clockCardText": "Quote",
+  "clockCardAuthor": "Author",
+  "clockCardDefaultText": "一緒に頑張ろう",
+  "clockCardDefaultAuthor": "古河渚",
+  "clockCardPortraitImage": "Portrait card image (4:3)",
+  "clockCardLandscapeImage": "Landscape card image (3:4)",
+  "clockCardLandscapeImageHint": "Reuses portrait image when unset",
+  "clockCardSelectImage": "Choose",
+  "clockCardResetImage": "Reset"
 }

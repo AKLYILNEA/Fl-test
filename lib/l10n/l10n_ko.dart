@@ -5443,4 +5443,34 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get wakelockInactiveDesc => '켜면 화면이 꺼지거나 절전 모드로 전환되지 않습니다';
+
+  @override
+  String get clockCard => '시계';
+
+  @override
+  String get clockCardText => '사용자 지정 문구';
+
+  @override
+  String get clockCardAuthor => '작성자';
+
+  @override
+  String get clockCardDefaultText => '一緒に頑張ろう';
+
+  @override
+  String get clockCardDefaultAuthor => '古河渚';
+
+  @override
+  String get clockCardPortraitImage => '세로 화면 카드 이미지 (4:3)';
+
+  @override
+  String get clockCardLandscapeImage => '가로 화면 카드 이미지 (3:4)';
+
+  @override
+  String get clockCardLandscapeImageHint => '미설정 시 세로 화면 이미지 자동 사용';
+
+  @override
+  String get clockCardSelectImage => '선택';
+
+  @override
+  String get clockCardResetImage => '초기화';
 }

@@ -1624,5 +1624,15 @@
   "wakelockActiveChip": "常亮锁定",
   "wakelockInactiveChip": "跟随系统",
   "wakelockActiveDesc": "已阻止系统自动熄屏与休眠",
-  "wakelockInactiveDesc": "开启后可阻止系统自动熄屏与休眠"
+  "wakelockInactiveDesc": "开启后可阻止系统自动熄屏与休眠",
+  "clockCard": "时钟",
+  "clockCardText": "自定义文案",
+  "clockCardAuthor": "署名",
+  "clockCardDefaultText": "一緒に頑張ろう",
+  "clockCardDefaultAuthor": "古河渚",
+  "clockCardPortraitImage": "竖屏横卡图片（4:3）",
+  "clockCardLandscapeImage": "横屏竖卡图片（3:4）",
+  "clockCardLandscapeImageHint": "未单独设置时自动复用竖屏图片",
+  "clockCardSelectImage": "选择",
+  "clockCardResetImage": "重置"
 }

@@ -5305,4 +5305,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get wakelockInactiveDesc => '开启后可阻止系统自动熄屏与休眠';
+
+  @override
+  String get clockCard => '时钟';
+
+  @override
+  String get clockCardText => '自定义文案';
+
+  @override
+  String get clockCardAuthor => '署名';
+
+  @override
+  String get clockCardDefaultText => '一緒に頑張ろう';
+
+  @override
+  String get clockCardDefaultAuthor => '古河渚';
+
+  @override
+  String get clockCardPortraitImage => '竖屏横卡图片（4:3）';
+
+  @override
+  String get clockCardLandscapeImage => '横屏竖卡图片（3:4）';
+
+  @override
+  String get clockCardLandscapeImageHint => '未单独设置时自动复用竖屏图片';
+
+  @override
+  String get clockCardSelectImage => '选择';
+
+  @override
+  String get clockCardResetImage => '重置';
 }

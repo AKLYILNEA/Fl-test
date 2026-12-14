@@ -44,6 +44,17 @@ class Picker {
     return uri;
   }
 
+  Future<String?> pickImage() async {
+    if (!system.isDesktop) {
+      final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
+      return xFile?.path;
+    }
+    final file = await pickerFile(
+      allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+    );
+    return file?.path;
+  }
+
   Future<String?> pickerConfigQRCode() async {
     final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (xFile == null) {

@@ -9850,6 +9850,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep the display awake while running.'**
   String get wakelockInactiveDesc;
+
+  /// No description provided for @clockCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock'**
+  String get clockCard;
+
+  /// No description provided for @clockCardText.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get clockCardText;
+
+  /// No description provided for @clockCardAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Author'**
+  String get clockCardAuthor;
+
+  /// No description provided for @clockCardDefaultText.
+  ///
+  /// In en, this message translates to:
+  /// **'一緒に頑張ろう'**
+  String get clockCardDefaultText;
+
+  /// No description provided for @clockCardDefaultAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'古河渚'**
+  String get clockCardDefaultAuthor;
+
+  /// No description provided for @clockCardPortraitImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait card image (4:3)'**
+  String get clockCardPortraitImage;
+
+  /// No description provided for @clockCardLandscapeImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape card image (3:4)'**
+  String get clockCardLandscapeImage;
+
+  /// No description provided for @clockCardLandscapeImageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reuses portrait image when unset'**
+  String get clockCardLandscapeImageHint;
+
+  /// No description provided for @clockCardSelectImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get clockCardSelectImage;
+
+  /// No description provided for @clockCardResetImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get clockCardResetImage;
 }
 
 class _AppLocalizationsDelegate

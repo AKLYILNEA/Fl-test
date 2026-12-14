@@ -1623,5 +1623,15 @@
   "wakelockActiveChip": "点灯ロック",
   "wakelockInactiveChip": "システム設定",
   "wakelockActiveDesc": "画面の消灯とスリープを防止しています",
-  "wakelockInactiveDesc": "オンにすると画面の消灯やスリープを防止できます"
+  "wakelockInactiveDesc": "オンにすると画面の消灯やスリープを防止できます",
+  "clockCard": "時計",
+  "clockCardText": "カスタムテキスト",
+  "clockCardAuthor": "作者",
+  "clockCardDefaultText": "一緒に頑張ろう",
+  "clockCardDefaultAuthor": "古河渚",
+  "clockCardPortraitImage": "縦画面カード画像（4:3）",
+  "clockCardLandscapeImage": "横画面カード画像（3:4）",
+  "clockCardLandscapeImageHint": "未設定時は縦画面画像を自動使用",
+  "clockCardSelectImage": "選択",
+  "clockCardResetImage": "リセット"
 }

@@ -5637,4 +5637,35 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get wakelockInactiveDesc =>
       'Включите, чтобы экран не выключался автоматически';
+
+  @override
+  String get clockCard => 'Часы';
+
+  @override
+  String get clockCardText => 'Текст';
+
+  @override
+  String get clockCardAuthor => 'Автор';
+
+  @override
+  String get clockCardDefaultText => '一緒に頑張ろう';
+
+  @override
+  String get clockCardDefaultAuthor => '古河渚';
+
+  @override
+  String get clockCardPortraitImage => 'Изображение (портрет, 4:3)';
+
+  @override
+  String get clockCardLandscapeImage => 'Изображение (альбом, 3:4)';
+
+  @override
+  String get clockCardLandscapeImageHint =>
+      'Если не задано, используется портретное';
+
+  @override
+  String get clockCardSelectImage => 'Выбрать';
+
+  @override
+  String get clockCardResetImage => 'Сброс';
 }
