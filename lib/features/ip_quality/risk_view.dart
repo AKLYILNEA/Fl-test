@@ -38,20 +38,6 @@ Color purityScoreColor(int score) {
       : Color.lerp(purityGradient[1], purityGradient[2], (t - .5) * 2)!;
 }
 
-String purityDeductionsLabel(BuildContext context, IpQuality quality) {
-  final l = context.appLocalizations;
-  final deductions = quality.deductions;
-  if (deductions.isEmpty) {
-    return l.ipScoreNoDeductions;
-  }
-  return deductions
-      .map((d) {
-        final name = d.flag?.label(context) ?? quality.type.label(context);
-        return '$name -${d.points}';
-      })
-      .join(' · ');
-}
-
 extension RiskView on IpRisk {
   String? get countryLabel {
     final text = [
@@ -186,31 +172,17 @@ class PurityInlineMetrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final cs = context.colorScheme;
     final resolvedType = risk.typeLabel(context) ?? purity.type.label(context);
     final typeColor = risk.isHomeBroadband ? riskGradient.first : null;
-    final deductionsText = purityDeductionsLabel(context, purity);
 
-    return Wrap(
-      spacing: 16,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _InlineMetric(
-          label: l.ipType,
-          value: resolvedType,
-          valueColor: typeColor,
-          emphasized: true,
-        ),
-        _InlineMetric(
-          label: l.ipScoreBreakdown,
-          value: deductionsText,
-          valueColor: purity.deductions.isEmpty
-              ? cs.onSurfaceVariant
-              : cs.onSurface,
-          emphasized: purity.deductions.isNotEmpty,
-        ),
-      ],
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: _InlineMetric(
+        label: l.ipType,
+        value: resolvedType,
+        valueColor: typeColor,
+        emphasized: true,
+      ),
     );
   }
 }
