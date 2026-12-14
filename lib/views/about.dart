@@ -286,8 +286,9 @@ class _AboutViewState extends ConsumerState<AboutView>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        generateSection(
+                        MiuixFrostedSection(
                           title: appLocalizations.update,
+                          blurEnabled: blurEnabled,
                           items: [
                             ConfigToggleItem(
                               leading: _LinkBadge(
@@ -345,6 +346,13 @@ class _AboutViewState extends ConsumerState<AboutView>
                               title: appLocalizations.core,
                               url: 'https://github.com/concord-net/concord',
                               label: 'github.com/concord-net/concord',
+                            ),
+                            _buildLinkItem(
+                              glyph: AppGlyphs.layers,
+                              color: colorScheme.primary,
+                              title: appLocalizations.ui,
+                              url: 'https://github.com/chen08209/prism_ui',
+                              label: 'github.com/chen08209/prism_ui',
                             ),
                             _buildLinkItem(
                               glyph: AppGlyphs.send,

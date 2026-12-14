@@ -121,14 +121,19 @@ class _TrafficStatsViewState extends ConsumerState<TrafficStatsView>
   }
 
   Future<void> _openSettings() async {
-    await showFormSheet<void>(
-      context: context,
-      props: nestedPagedSheetProps,
-      builder: (_) => NestedPagedSheet(
-        builder: (_) =>
-            TrafficStatsSettingsView(onCleared: () => unawaited(_refresh())),
-      ),
-    );
+    Widget buildSettings(BuildContext _) =>
+        TrafficStatsSettingsView(onCleared: () => unawaited(_refresh()));
+    if (isSheetPage(context)) {
+      await Navigator.of(
+        context,
+      ).push(PagedSheetRoute<void>(builder: buildSettings));
+    } else {
+      await showFormSheet<void>(
+        context: context,
+        props: nestedPagedSheetProps,
+        builder: (_) => NestedPagedSheet(builder: buildSettings),
+      );
+    }
     if (mounted) {
       unawaited(_refresh());
     }

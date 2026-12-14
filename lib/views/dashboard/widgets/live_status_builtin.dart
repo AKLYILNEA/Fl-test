@@ -204,6 +204,10 @@ final class WakelockLiveStatus extends LiveStatus {
 class _WakelockHero extends StatelessWidget {
   const _WakelockHero({required this.active, required this.cutoutColor});
 
+  static const _computerWidth = 72.0;
+  static const _computerHeight = 86.0;
+  static const _screenCenterY = 36.0;
+
   final bool active;
   final Color cutoutColor;
 
@@ -220,18 +224,17 @@ class _WakelockHero extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (context, t, _) {
         final screenFill = Color.lerp(
-          floatingSurface.withValues(alpha: 0.72),
           floatingSurface,
+          colorScheme.primaryContainer,
           t,
         )!;
-        final bezelColor = Color.lerp(
-          colorScheme.outlineVariant.withValues(alpha: 0.7),
-          colorScheme.primary.withValues(alpha: 0.55),
-          t,
-        )!;
-        final standColor = Color.lerp(
-          colorScheme.onSurfaceVariant.withValues(alpha: 0.28),
-          colorScheme.primary.withValues(alpha: 0.5),
+        final screenGlow = Color.alphaBlend(
+          colorScheme.primary.withValues(alpha: 0.14 * t),
+          screenFill,
+        );
+        final lineColor = Color.lerp(
+          colorScheme.onSurfaceVariant,
+          colorScheme.onPrimaryContainer,
           t,
         )!;
         final badgeFill = Color.lerp(
@@ -250,57 +253,52 @@ class _WakelockHero extends StatelessWidget {
           t,
         )!;
 
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _WakelockHaloPainter(
-                  progress: t,
-                  activeColor: colorScheme.primary,
-                  inactiveColor: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            Column(
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 8,
               children: [
-                const SizedBox(height: 6),
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 78,
-                          height: 48,
-                          decoration: ShapeDecoration(
-                            color: t > 0.01 ? null : screenFill,
-                            gradient: t > 0.01
-                                ? RadialGradient(
-                                    center: Alignment.center,
-                                    radius: 0.85,
-                                    colors: [
-                                      Color.alphaBlend(
-                                        colorScheme.primary.withValues(
-                                          alpha: 0.16 * t,
-                                        ),
-                                        screenFill,
-                                      ),
-                                      screenFill,
-                                    ],
-                                  )
-                                : null,
-                            shape: AppShape.all(12).copyWith(
-                              side: BorderSide(color: bezelColor, width: 1.5),
-                            ),
+                SizedBox(
+                  width: 148,
+                  height: _computerHeight,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _WakelockHaloPainter(
+                            progress: t,
+                            centerY: _screenCenterY,
+                            activeColor: colorScheme.primary,
+                            inactiveColor: colorScheme.onSurfaceVariant,
                           ),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 3),
+                        ),
+                      ),
+                      SizedBox(
+                        width: _computerWidth,
+                        height: _computerHeight,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _WakelockComputerPainter(
+                                  centerY: _screenCenterY,
+                                  fill: screenFill,
+                                  glow: t > 0.01 ? screenGlow : null,
+                                  line: lineColor,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: _screenCenterY - 47.5 / 2,
+                              left: (_computerWidth - 68.0) / 2,
+                              width: 68.0,
+                              height: 47.5,
+                              child: Center(
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 220),
                                   transitionBuilder: (child, anim) =>
@@ -318,79 +316,53 @@ class _WakelockHero extends StatelessWidget {
                                       ? GlyphIcon(
                                           AppGlyphs.sun,
                                           key: const ValueKey(true),
-                                          size: 23,
+                                          size: 22,
                                           fill: 1,
                                           color: colorScheme.primary,
                                         )
                                       : GlyphIcon(
                                           AppGlyphs.sunnyLow,
                                           key: const ValueKey(false),
-                                          size: 21,
+                                          size: 20,
                                           fill: 0,
                                           color: colorScheme.onSurfaceVariant,
                                         ),
                                 ),
                               ),
-                              Positioned(
-                                bottom: 5,
-                                child: Container(
-                                  width: 10 + 4 * t,
-                                  height: 2,
-                                  decoration: ShapeDecoration(
-                                    color: Color.lerp(
-                                      colorScheme.onSurfaceVariant.withValues(
-                                        alpha: 0.25,
-                                      ),
-                                      colorScheme.primary,
-                                      t,
+                            ),
+                            PositionedDirectional(
+                              top: _screenCenterY - 47.5 / 2 - 9,
+                              end: -7,
+                              child: Container(
+                                width: 24,
+                                height: 24,
+                                decoration: ShapeDecoration(
+                                  color: badgeFill,
+                                  shape: AppShape.circle.copyWith(
+                                    side: BorderSide(
+                                      color: cutoutColor,
+                                      width: 2.2,
                                     ),
-                                    shape: AppShape.full,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: GlyphIcon(
+                                    active
+                                        ? AppGlyphs.lock
+                                        : AppGlyphs.lockOpen,
+                                    size: 12,
+                                    fill: active ? 1 : 0,
+                                    color: badgeIconColor,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 12,
-                          height: 6,
-                          color: standColor,
-                        ),
-                        Container(
-                          width: 34,
-                          height: 3.5,
-                          decoration: ShapeDecoration(
-                            color: standColor,
-                            shape: AppShape.full,
-                          ),
-                        ),
-                      ],
-                    ),
-                    PositionedDirectional(
-                      top: -7,
-                      end: -7,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: ShapeDecoration(
-                          color: badgeFill,
-                          shape: AppShape.circle.copyWith(
-                            side: BorderSide(color: cutoutColor, width: 2.2),
-                          ),
-                        ),
-                        child: Center(
-                          child: GlyphIcon(
-                            active ? AppGlyphs.lock : AppGlyphs.lockOpen,
-                            size: 12,
-                            fill: active ? 1 : 0,
-                            color: badgeIconColor,
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
                 DecoratedBox(
                   decoration: ShapeDecoration(
                     color: floatingSurface,
@@ -435,16 +407,68 @@ class _WakelockHero extends StatelessWidget {
                 ),
               ],
             ),
-          ],
+          ),
         );
       },
     );
   }
 }
 
+/// Matches Tailnet's computer silhouette: a 68x47.5 rounded superellipse screen
+/// with a 4.2px outline and floating horizontal base line.
+class _WakelockComputerPainter extends CustomPainter {
+  const _WakelockComputerPainter({
+    required this.centerY,
+    required this.fill,
+    required this.glow,
+    required this.line,
+  });
+
+  final double centerY;
+  final Color fill;
+  final Color? glow;
+  final Color line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, centerY);
+    final rect = Rect.fromCenter(center: center, width: 68, height: 47.5);
+    final screen = AppRadius.all(9.5).toRSuperellipse(rect);
+    final fillPaint = Paint()..color = fill;
+    if (glow case final glowColor?) {
+      fillPaint.shader = RadialGradient(
+        center: Alignment.center,
+        radius: 0.85,
+        colors: [glowColor, fill],
+      ).createShader(rect);
+    }
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeCap = StrokeCap.round
+      ..color = line;
+    canvas
+      ..drawRSuperellipse(screen, fillPaint)
+      ..drawRSuperellipse(screen, stroke)
+      ..drawLine(
+        center + const Offset(-13.3, 37),
+        center + const Offset(13.3, 37),
+        stroke,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_WakelockComputerPainter oldDelegate) =>
+      oldDelegate.centerY != centerY ||
+      oldDelegate.fill != fill ||
+      oldDelegate.glow != glow ||
+      oldDelegate.line != line;
+}
+
 class _WakelockHaloPainter extends CustomPainter {
   const _WakelockHaloPainter({
     required this.progress,
+    required this.centerY,
     required this.activeColor,
     required this.inactiveColor,
   });
@@ -452,26 +476,27 @@ class _WakelockHaloPainter extends CustomPainter {
   static const _rayCount = 24;
 
   final double progress;
+  final double centerY;
   final Color activeColor;
   final Color inactiveColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 - 14);
+    final center = Offset(size.width / 2, centerY);
     final t = progress.clamp(0.0, 1.0);
     if (t > 0.01) {
-      final glowRadius = 64.0 + 10.0 * t;
+      final glowRadius = 52.0 + 8.0 * t;
       final glowPaint = Paint()
         ..shader = RadialGradient(
           colors: [
-            activeColor.withValues(alpha: 0.22 * t),
+            activeColor.withValues(alpha: 0.2 * t),
             activeColor.withValues(alpha: 0.0),
           ],
         ).createShader(Rect.fromCircle(center: center, radius: glowRadius));
       canvas.drawCircle(center, glowRadius, glowPaint);
     }
 
-    final innerBase = 48.0 + 4.0 * t;
+    final innerBase = 44.0 + 3.0 * t;
     final tickPaint = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 2.0;
@@ -479,12 +504,12 @@ class _WakelockHaloPainter extends CustomPainter {
     for (var i = 0; i < _rayCount; i++) {
       final angle = i / _rayCount * math.pi * 2 - math.pi / 2;
       final isMajor = i % 2 == 0;
-      final tickLen = (isMajor ? 7.5 : 4.0) * (0.55 + 0.45 * t);
+      final tickLen = (isMajor ? 6.5 : 3.5) * (0.55 + 0.45 * t);
       final outer = innerBase + tickLen;
       final dir = Offset(math.cos(angle), math.sin(angle));
       tickPaint.color = Color.lerp(
         inactiveColor.withValues(alpha: isMajor ? 0.16 : 0.08),
-        activeColor.withValues(alpha: isMajor ? 0.46 : 0.24),
+        activeColor.withValues(alpha: isMajor ? 0.44 : 0.22),
         t,
       )!;
       canvas.drawLine(
@@ -498,6 +523,7 @@ class _WakelockHaloPainter extends CustomPainter {
   @override
   bool shouldRepaint(_WakelockHaloPainter oldDelegate) =>
       oldDelegate.progress != progress ||
+      oldDelegate.centerY != centerY ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.inactiveColor != inactiveColor;
 }
