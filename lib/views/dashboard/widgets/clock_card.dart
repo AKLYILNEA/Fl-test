@@ -328,11 +328,18 @@ class _ClockCardState extends ConsumerState<ClockCard>
         ? (data.landscapeImagePath ?? data.portraitImagePath)
         : (data.portraitImagePath ?? data.landscapeImagePath);
 
-    final padding = isDesktop
-        ? EdgeInsetsDirectional.fromSTEB(isCompact ? 16 : 20, 14, 12, 14)
-        : const EdgeInsetsDirectional.fromSTEB(20, 14, 14, 14);
+    final outerRadius = dashboardCardRadius(density);
+    final photoInset = isDesktop ? (isCompact ? 12.0 : 14.0) : 14.0;
+    final leftInset = isDesktop ? (isCompact ? 20.0 : 22.0) : 20.0;
+    final textExtraV = isDesktop ? (isCompact ? 4.0 : 6.0) : 4.0;
+    final padding = EdgeInsetsDirectional.fromSTEB(
+      leftInset,
+      photoInset,
+      photoInset,
+      photoInset,
+    );
     final gap = isCompact ? 10.0 : 12.0;
-    final photoRadius = isCompact ? 14.0 : 16.0;
+    final photoRadius = outerRadius - photoInset;
     final quoteFontSize = isDesktop ? (isCompact ? 13.5 : 15.0) : 16.5;
     final quoteStyle = AppTextStyle.body
         .of(context, emphasized: true)
@@ -368,35 +375,38 @@ class _ClockCardState extends ConsumerState<ClockCard>
             spacing: gap,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DashboardCardHeader(
-                      glyph: AppGlyphs.clock,
-                      title: _timeText,
-                    ),
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          quote,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: quoteStyle,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: textExtraV),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DashboardCardHeader(
+                        glyph: AppGlyphs.clock,
+                        title: _timeText,
+                      ),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            quote,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: quoteStyle,
+                          ),
                         ),
                       ),
-                    ),
-                    if (author.isNotEmpty)
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Text(
-                          author,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: authorStyle,
+                      if (author.isNotEmpty)
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Text(
+                            author,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: authorStyle,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               SizedBox(
@@ -462,44 +472,40 @@ class _BlurredSuperellipseFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.colorScheme.brightness == Brightness.dark;
-    final outerShape = AppShape.all(radius);
     final innerRadius = math.max(2.0, radius - borderWidth);
     final innerShape = AppShape.all(innerRadius);
     final tint = isDark
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.white.withValues(alpha: 0.24);
     final highlight = isDark
-        ? Colors.white.withValues(alpha: 0.20)
-        : Colors.white.withValues(alpha: 0.42);
-    final subtleRim = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.05);
+        ? Colors.white.withValues(alpha: 0.22)
+        : Colors.white.withValues(alpha: 0.48);
+    final photo = _buildImage();
 
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: ShapeDecoration(
-        shape: outerShape.copyWith(side: BorderSide(color: subtleRim, width: 0.6)),
-      ),
-      child: ClipPath(
-        clipper: ShapeBorderClipper(shape: outerShape),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _buildImage(),
-            Positioned.fill(
-              child: ClipPath(
-                clipper: _SuperellipseRingClipper(
-                  outerShape: outerShape,
-                  innerShape: innerShape,
-                  inset: borderWidth,
-                ),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
-                  child: ColoredBox(color: tint),
-                ),
-              ),
+    return ClipRSuperellipse(
+      borderRadius: AppRadius.all(radius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Clamped blur keeps pure photo edge colors with zero dark border bleed.
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: 4.5,
+              sigmaY: 4.5,
+              tileMode: TileMode.clamp,
             ),
-            Positioned.fill(
+            child: photo,
+          ),
+          ColoredBox(color: tint),
+          Padding(
+            padding: EdgeInsets.all(borderWidth),
+            child: ClipRSuperellipse(
+              borderRadius: AppRadius.all(innerRadius),
+              child: photo,
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
               child: Padding(
                 padding: EdgeInsets.all(borderWidth),
                 child: DecoratedBox(
@@ -511,44 +517,11 @@ class _BlurredSuperellipseFrame extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _SuperellipseRingClipper extends CustomClipper<Path> {
-  const _SuperellipseRingClipper({
-    required this.outerShape,
-    required this.innerShape,
-    required this.inset,
-  });
-
-  final ShapeBorder outerShape;
-  final ShapeBorder innerShape;
-  final double inset;
-
-  @override
-  Path getClip(Size size) {
-    final outerRect = Offset.zero & size;
-    final innerRect = outerRect.deflate(inset);
-    if (innerRect.isEmpty) {
-      return outerShape.getOuterPath(outerRect);
-    }
-    final outerPath = outerShape.getOuterPath(outerRect);
-    final innerPath = innerShape.getOuterPath(innerRect);
-    return Path()
-      ..fillType = PathFillType.evenOdd
-      ..addPath(outerPath, Offset.zero)
-      ..addPath(innerPath, Offset.zero);
-  }
-
-  @override
-  bool shouldReclip(_SuperellipseRingClipper oldClipper) =>
-      oldClipper.outerShape != outerShape ||
-      oldClipper.innerShape != innerShape ||
-      oldClipper.inset != inset;
 }
 
 class _ClockCardSettingsSheet extends ConsumerStatefulWidget {
