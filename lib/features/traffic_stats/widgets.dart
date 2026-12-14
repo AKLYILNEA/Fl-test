@@ -909,26 +909,68 @@ class TrafficStatsTrendCard extends StatefulWidget {
 
 class _TrafficStatsTrendCardState extends State<TrafficStatsTrendCard> {
   int? _selectedIndex;
+  int? _tappedAlreadySelectedIndex;
+  ScrollPosition? _scrollPosition;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != _scrollPosition) {
+      _scrollPosition?.isScrollingNotifier.removeListener(_onScrollChanged);
+      _scrollPosition = position;
+      _scrollPosition?.isScrollingNotifier.addListener(_onScrollChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollPosition?.isScrollingNotifier.removeListener(_onScrollChanged);
+    super.dispose();
+  }
+
+  void _onScrollChanged() {
+    if (_scrollPosition?.isScrollingNotifier.value == true) {
+      _clearSelection();
+    }
+  }
+
+  void _clearSelection() {
+    _tappedAlreadySelectedIndex = null;
+    if (_selectedIndex != null && mounted) {
+      setState(() => _selectedIndex = null);
+    }
+  }
 
   @override
   void didUpdateWidget(covariant TrafficStatsTrendCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.points != widget.points &&
-        _selectedIndex != null &&
-        _selectedIndex! >= widget.points.length) {
+    final rangeChanged =
+        oldWidget.period != widget.period ||
+        oldWidget.points.length != widget.points.length ||
+        (oldWidget.points.isNotEmpty &&
+            widget.points.isNotEmpty &&
+            oldWidget.points.first.label != widget.points.first.label);
+    if (rangeChanged ||
+        (_selectedIndex != null && _selectedIndex! >= widget.points.length)) {
       _selectedIndex = null;
+      _tappedAlreadySelectedIndex = null;
     }
   }
 
-  void _updateIndexFromDx(double dx, double width, double rightPad) {
+  int? _indexFromDx(double dx, double width, double rightPad) {
     final count = widget.points.length;
-    if (count == 0) return;
+    if (count == 0) return null;
     const leftPad = _TrendBarPainter._leftPad;
     final chartWidth = width - leftPad - rightPad;
-    if (chartWidth <= 0) return;
+    if (chartWidth <= 0) return null;
     final rel = ((dx - leftPad) / chartWidth).clamp(0.0, 0.9999);
-    final idx = (rel * count).floor().clamp(0, count - 1);
-    if (idx != _selectedIndex) {
+    return (rel * count).floor().clamp(0, count - 1);
+  }
+
+  void _updateIndexFromDx(double dx, double width, double rightPad) {
+    final idx = _indexFromDx(dx, width, rightPad);
+    if (idx != null && idx != _selectedIndex) {
       setState(() => _selectedIndex = idx);
     }
   }
@@ -983,46 +1025,73 @@ class _TrafficStatsTrendCardState extends State<TrafficStatsTrendCard> {
                     (chartCtx.findRenderObject() as RenderBox?)?.size.width ??
                     0;
 
-                return MouseRegion(
-                  onHover: (e) => _updateIndexFromDx(
-                    e.localPosition.dx,
-                    chartWidth(),
-                    rightPad,
-                  ),
-                  onExit: (_) {
-                    if (_selectedIndex != null) {
-                      setState(() => _selectedIndex = null);
-                    }
-                  },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _updateIndexFromDx(
-                      d.localPosition.dx,
+                return TapRegion(
+                  onTapOutside: (_) => _clearSelection(),
+                  child: MouseRegion(
+                    onHover: (e) => _updateIndexFromDx(
+                      e.localPosition.dx,
                       chartWidth(),
                       rightPad,
                     ),
-                    onHorizontalDragUpdate: (d) => _updateIndexFromDx(
-                      d.localPosition.dx,
-                      chartWidth(),
-                      rightPad,
-                    ),
-                    child: CustomPaint(
-                      size: const Size(double.infinity, 136),
-                      painter: _TrendBarPainter(
-                        points: widget.points,
-                        period: widget.period,
-                        selectedIndex: _selectedIndex,
-                        rightPad: rightPad,
-                        downloadColor: downColor,
-                        uploadColor: upColor,
-                        gridColor: Divider.colorOf(context),
-                        gridThickness: Divider.separatorThicknessOf(context),
-                        highlightColor: cs.primary.withValues(alpha: 0.08),
-                        labelStyle: labelStyle,
-                        activeLabelStyle: AppTextStyle.caption2
-                            .of(context, emphasized: true)
-                            .toTabular
-                            .copyWith(color: cs.primary),
+                    onExit: (_) => _clearSelection(),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) {
+                        final idx = _indexFromDx(
+                          d.localPosition.dx,
+                          chartWidth(),
+                          rightPad,
+                        );
+                        if (idx == null) return;
+                        if (idx == _selectedIndex) {
+                          _tappedAlreadySelectedIndex = idx;
+                        } else {
+                          _tappedAlreadySelectedIndex = null;
+                          setState(() => _selectedIndex = idx);
+                        }
+                      },
+                      onTap: () {
+                        if (_tappedAlreadySelectedIndex != null) {
+                          _clearSelection();
+                        }
+                      },
+                      onTapCancel: () {
+                        _tappedAlreadySelectedIndex = null;
+                      },
+                      onHorizontalDragStart: (d) {
+                        _tappedAlreadySelectedIndex = null;
+                        _updateIndexFromDx(
+                          d.localPosition.dx,
+                          chartWidth(),
+                          rightPad,
+                        );
+                      },
+                      onHorizontalDragUpdate: (d) {
+                        _tappedAlreadySelectedIndex = null;
+                        _updateIndexFromDx(
+                          d.localPosition.dx,
+                          chartWidth(),
+                          rightPad,
+                        );
+                      },
+                      child: CustomPaint(
+                        size: const Size(double.infinity, 136),
+                        painter: _TrendBarPainter(
+                          points: widget.points,
+                          period: widget.period,
+                          selectedIndex: _selectedIndex,
+                          rightPad: rightPad,
+                          downloadColor: downColor,
+                          uploadColor: upColor,
+                          gridColor: Divider.colorOf(context),
+                          gridThickness: Divider.separatorThicknessOf(context),
+                          highlightColor: cs.primary.withValues(alpha: 0.08),
+                          labelStyle: labelStyle,
+                          activeLabelStyle: AppTextStyle.caption2
+                              .of(context, emphasized: true)
+                              .toTabular
+                              .copyWith(color: cs.primary),
+                        ),
                       ),
                     ),
                   ),

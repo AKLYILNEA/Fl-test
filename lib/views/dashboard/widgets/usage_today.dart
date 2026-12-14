@@ -42,19 +42,24 @@ class UsageTodayCard extends ConsumerWidget {
     if (density.isDesktop) {
       return DashboardCard(
         semanticLabel: l.trafficUsage,
-        onTap: () => _openTrafficStats(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: density.isCompact ? 8 : 10,
           children: [
             DashboardCardHeader(
               glyph: AppGlyphs.dataUsage,
               title: l.trafficUsage,
               trailing: [
-                if (recording)
-                  Text(l.usageToday, style: DashboardText.label(context)),
+                Transform.translate(
+                  offset: const Offset(8, 0),
+                  child: DashboardIconButton(
+                    glyph: AppGlyphs.chevronForward,
+                    tooltip: l.details(l.trafficUsage),
+                    onPressed: () => _openTrafficStats(context),
+                  ),
+                ),
               ],
             ),
+            SizedBox(height: density.isCompact ? 6 : 8),
             Expanded(child: recording ? const _Recent() : const _CellOff()),
           ],
         ),
@@ -341,47 +346,66 @@ class _Today extends StatelessWidget {
 class _CellSummary extends StatelessWidget {
   const _CellSummary({required this.sum});
 
-  static const _noteShare = 0.6;
-
   final UsageSum sum;
 
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final compact = DashboardDensityScope.of(context).isCompact;
-    final note = Text(
-      sum.total > 0 ? '${l.usageProxy} ${sum.proxyPercent}%' : l.usageNoTraffic,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: DashboardText.label(context),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        spacing: 8,
+    final labelStyle = DashboardText.label(context);
+    final total = sum.total.traffic;
+    final totalText = Text.rich(
+      TextSpan(
+        text: total.value,
+        style: DashboardText.figure(context, AppTextStyle.title2),
         children: [
-          Expanded(
-            child: _Total(
-              sum: sum,
-              style: compact ? AppTextStyle.title2 : AppTextStyle.title1,
-            ),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: constraints.maxWidth * _noteShare,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 5,
-              children: [
-                if (sum.total > 0) const _ProxyDot(),
-                Flexible(child: note),
-              ],
-            ),
+          TextSpan(
+            text: ' ${total.unit}',
+            style: DashboardText.unit(context, AppTextStyle.footnote),
           ),
         ],
       ),
+      maxLines: 1,
+    );
+    final proxyNote = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        if (sum.total > 0) const _ProxyDot(),
+        Text(
+          sum.total > 0
+              ? '${l.usageProxy} ${sum.proxyPercent}%'
+              : l.usageNoTraffic,
+          maxLines: 1,
+          style: labelStyle,
+        ),
+      ],
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 8,
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: compact ? 6 : 8,
+              children: [totalText, proxyNote],
+            ),
+          ),
+        ),
+        Text(
+          l.usageToday,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: labelStyle,
+        ),
+      ],
     );
   }
 }
