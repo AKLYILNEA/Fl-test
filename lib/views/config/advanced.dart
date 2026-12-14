@@ -75,7 +75,7 @@ class AdvancedConfigView extends ConsumerWidget {
       ),
     ];
     return Scaffold(
-      title: appLocalizations.advancedConfig,
+      title: appLocalizations.config,
       isLoading: ref.watch(loadingProvider(LoadingTag.mitm)),
       body: ListView(
         padding: context.listInsets.page().copyWith(
