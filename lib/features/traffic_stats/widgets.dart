@@ -1639,7 +1639,7 @@ class _RuleHitCard extends StatelessWidget {
   }
 }
 
-const _rankingPreviewLimit = 5;
+const _rankingPreviewLimit = 8;
 
 Widget _rankingLeadingForItem(
   BuildContext context,
