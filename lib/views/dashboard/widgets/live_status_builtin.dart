@@ -204,9 +204,12 @@ final class WakelockLiveStatus extends LiveStatus {
 class _WakelockHero extends StatelessWidget {
   const _WakelockHero({required this.active, required this.cutoutColor});
 
-  static const _computerWidth = 72.0;
-  static const _computerHeight = 86.0;
-  static const _screenCenterY = 36.0;
+  static const _stageWidth = 112.0;
+  static const _stageHeight = 84.0;
+  static const _computerWidth = 60.0;
+  static const _screenWidth = 56.0;
+  static const _screenHeight = 39.0;
+  static const _screenCenterY = 42.0;
 
   final bool active;
   final Color cutoutColor;
@@ -261,11 +264,10 @@ class _WakelockHero extends StatelessWidget {
               spacing: 8,
               children: [
                 SizedBox(
-                  width: 148,
-                  height: _computerHeight,
+                  width: _stageWidth,
+                  height: _stageHeight,
                   child: Stack(
                     alignment: Alignment.center,
-                    clipBehavior: Clip.none,
                     children: [
                       Positioned.fill(
                         child: CustomPaint(
@@ -279,7 +281,7 @@ class _WakelockHero extends StatelessWidget {
                       ),
                       SizedBox(
                         width: _computerWidth,
-                        height: _computerHeight,
+                        height: _stageHeight,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -287,6 +289,8 @@ class _WakelockHero extends StatelessWidget {
                               child: CustomPaint(
                                 painter: _WakelockComputerPainter(
                                   centerY: _screenCenterY,
+                                  screenWidth: _screenWidth,
+                                  screenHeight: _screenHeight,
                                   fill: screenFill,
                                   glow: t > 0.01 ? screenGlow : null,
                                   line: lineColor,
@@ -294,10 +298,10 @@ class _WakelockHero extends StatelessWidget {
                               ),
                             ),
                             Positioned(
-                              top: _screenCenterY - 47.5 / 2,
-                              left: (_computerWidth - 68.0) / 2,
-                              width: 68.0,
-                              height: 47.5,
+                              top: _screenCenterY - _screenHeight / 2,
+                              left: (_computerWidth - _screenWidth) / 2,
+                              width: _screenWidth,
+                              height: _screenHeight,
                               child: Center(
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 220),
@@ -316,14 +320,14 @@ class _WakelockHero extends StatelessWidget {
                                       ? GlyphIcon(
                                           AppGlyphs.sun,
                                           key: const ValueKey(true),
-                                          size: 22,
+                                          size: 18,
                                           fill: 1,
                                           color: colorScheme.primary,
                                         )
                                       : GlyphIcon(
                                           AppGlyphs.sunnyLow,
                                           key: const ValueKey(false),
-                                          size: 20,
+                                          size: 16,
                                           fill: 0,
                                           color: colorScheme.onSurfaceVariant,
                                         ),
@@ -331,17 +335,17 @@ class _WakelockHero extends StatelessWidget {
                               ),
                             ),
                             PositionedDirectional(
-                              top: _screenCenterY - 47.5 / 2 - 9,
-                              end: -7,
+                              top: _screenCenterY - _screenHeight / 2 - 7,
+                              end: -6,
                               child: Container(
-                                width: 24,
-                                height: 24,
+                                width: 20,
+                                height: 20,
                                 decoration: ShapeDecoration(
                                   color: badgeFill,
                                   shape: AppShape.circle.copyWith(
                                     side: BorderSide(
                                       color: cutoutColor,
-                                      width: 2.2,
+                                      width: 2.0,
                                     ),
                                   ),
                                 ),
@@ -350,7 +354,7 @@ class _WakelockHero extends StatelessWidget {
                                     active
                                         ? AppGlyphs.lock
                                         : AppGlyphs.lockOpen,
-                                    size: 12,
+                                    size: 10,
                                     fill: active ? 1 : 0,
                                     color: badgeIconColor,
                                   ),
@@ -414,17 +418,21 @@ class _WakelockHero extends StatelessWidget {
   }
 }
 
-/// Matches Tailnet's computer silhouette: a 68x47.5 rounded superellipse screen
-/// with a 4.2px outline and floating horizontal base line.
+/// Matches Tailnet's computer silhouette at a compact hero scale: a rounded
+/// superellipse screen with a round-capped outline and floating horizontal base.
 class _WakelockComputerPainter extends CustomPainter {
   const _WakelockComputerPainter({
     required this.centerY,
+    required this.screenWidth,
+    required this.screenHeight,
     required this.fill,
     required this.glow,
     required this.line,
   });
 
   final double centerY;
+  final double screenWidth;
+  final double screenHeight;
   final Color fill;
   final Color? glow;
   final Color line;
@@ -432,8 +440,12 @@ class _WakelockComputerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, centerY);
-    final rect = Rect.fromCenter(center: center, width: 68, height: 47.5);
-    final screen = AppRadius.all(9.5).toRSuperellipse(rect);
+    final rect = Rect.fromCenter(
+      center: center,
+      width: screenWidth,
+      height: screenHeight,
+    );
+    final screen = AppRadius.all(8.0).toRSuperellipse(rect);
     final fillPaint = Paint()..color = fill;
     if (glow case final glowColor?) {
       fillPaint.shader = RadialGradient(
@@ -444,15 +456,15 @@ class _WakelockComputerPainter extends CustomPainter {
     }
     final stroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.2
+      ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.round
       ..color = line;
     canvas
       ..drawRSuperellipse(screen, fillPaint)
       ..drawRSuperellipse(screen, stroke)
       ..drawLine(
-        center + const Offset(-13.3, 37),
-        center + const Offset(13.3, 37),
+        center + const Offset(-11.0, 29.0),
+        center + const Offset(11.0, 29.0),
         stroke,
       );
   }
@@ -460,6 +472,8 @@ class _WakelockComputerPainter extends CustomPainter {
   @override
   bool shouldRepaint(_WakelockComputerPainter oldDelegate) =>
       oldDelegate.centerY != centerY ||
+      oldDelegate.screenWidth != screenWidth ||
+      oldDelegate.screenHeight != screenHeight ||
       oldDelegate.fill != fill ||
       oldDelegate.glow != glow ||
       oldDelegate.line != line;
@@ -485,7 +499,7 @@ class _WakelockHaloPainter extends CustomPainter {
     final center = Offset(size.width / 2, centerY);
     final t = progress.clamp(0.0, 1.0);
     if (t > 0.01) {
-      final glowRadius = 52.0 + 8.0 * t;
+      final glowRadius = 42.0 + 6.0 * t;
       final glowPaint = Paint()
         ..shader = RadialGradient(
           colors: [
@@ -496,20 +510,20 @@ class _WakelockHaloPainter extends CustomPainter {
       canvas.drawCircle(center, glowRadius, glowPaint);
     }
 
-    final innerBase = 44.0 + 3.0 * t;
+    final innerBase = 34.5 + 2.0 * t;
     final tickPaint = Paint()
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 2.0;
+      ..strokeWidth = 1.8;
 
     for (var i = 0; i < _rayCount; i++) {
       final angle = i / _rayCount * math.pi * 2 - math.pi / 2;
       final isMajor = i % 2 == 0;
-      final tickLen = (isMajor ? 6.5 : 3.5) * (0.55 + 0.45 * t);
+      final tickLen = (isMajor ? 5.0 : 2.8) * (0.55 + 0.45 * t);
       final outer = innerBase + tickLen;
       final dir = Offset(math.cos(angle), math.sin(angle));
       tickPaint.color = Color.lerp(
         inactiveColor.withValues(alpha: isMajor ? 0.16 : 0.08),
-        activeColor.withValues(alpha: isMajor ? 0.44 : 0.22),
+        activeColor.withValues(alpha: isMajor ? 0.42 : 0.20),
         t,
       )!;
       canvas.drawLine(

@@ -278,6 +278,7 @@ class _TrafficStatsViewState extends ConsumerState<TrafficStatsView>
                         result: result,
                         settings: settings,
                         tab: _rankTab,
+                        scope: trafficStatsPeriodLabel(_period, _anchor),
                         onTabChanged: (tab) => setState(() => _rankTab = tab),
                       ),
                     ),

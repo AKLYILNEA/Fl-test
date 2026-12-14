@@ -1639,18 +1639,177 @@ class _RuleHitCard extends StatelessWidget {
   }
 }
 
+const _rankingPreviewLimit = 5;
+
+Widget _rankingLeadingForItem(
+  BuildContext context,
+  TrafficStatsRankTab tab,
+  TrafficStatsSettings settings,
+  TrafficStatsItem item,
+) {
+  final cs = context.colorScheme;
+  switch (tab) {
+    case TrafficStatsRankTab.domain:
+      return SiteIcon(
+        domain: item.name,
+        enabled: settings.siteIcon,
+        size: 28,
+      );
+    case TrafficStatsRankTab.process:
+      if (system.isAndroid && item.name.contains('.')) {
+        return ClipRRect(
+          borderRadius: AppRadius.all(AppCorner.sm),
+          child: PackageIcon(packageName: item.name, size: 28),
+        );
+      }
+      return _GlyphBadge(glyph: AppGlyphs.appsList, color: cs.primary);
+    case TrafficStatsRankTab.node:
+      return _GlyphBadge(glyph: AppGlyphs.connections, color: cs.primary);
+    case TrafficStatsRankTab.profile:
+      return _GlyphBadge(glyph: AppGlyphs.profiles, color: cs.primary);
+  }
+}
+
+String _rankingTabTitle(BuildContext context, TrafficStatsRankTab tab) {
+  final l = context.appLocalizations;
+  return switch (tab) {
+    TrafficStatsRankTab.domain => l.domain,
+    TrafficStatsRankTab.process => l.process,
+    TrafficStatsRankTab.node => l.trafficStatsNode,
+    TrafficStatsRankTab.profile => l.profile,
+  };
+}
+
+String _rankingAllLabel(BuildContext context, TrafficStatsRankTab tab) {
+  final l = context.appLocalizations;
+  return switch (tab) {
+    TrafficStatsRankTab.domain => l.usageAllDomains,
+    TrafficStatsRankTab.process => l.usageAllApps,
+    TrafficStatsRankTab.node => l.usageAllNodes,
+    TrafficStatsRankTab.profile => l.profiles,
+  };
+}
+
+class _TrafficStatsRankRow extends StatelessWidget {
+  const _TrafficStatsRankRow({
+    super.key,
+    required this.tab,
+    required this.settings,
+    required this.item,
+    required this.sumTotal,
+  });
+
+  final TrafficStatsRankTab tab;
+  final TrafficStatsSettings settings;
+  final TrafficStatsItem item;
+  final int sumTotal;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.colorScheme;
+    return DecorationListItem(
+      leading: _rankingLeadingForItem(context, tab, settings, item),
+      title: Row(
+        children: [
+          Expanded(
+            child:
+                tab == TrafficStatsRankTab.node ||
+                    tab == TrafficStatsRankTab.profile
+                ? EmojiText(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            trafficStatsFormatBytes(item.total),
+            style: AppTextStyle.subheadline
+                .of(context, emphasized: true)
+                .toTabular,
+          ),
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: AppRadius.full,
+            child: SizedBox(
+              height: 4,
+              width: double.infinity,
+              child: ColoredBox(
+                color: DashboardColors.of(context).tone2,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FractionallySizedBox(
+                    heightFactor: 1,
+                    widthFactor: sumTotal > 0 && item.total > 0
+                        ? (item.total / sumTotal).clamp(0.02, 1.0).toDouble()
+                        : 0,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: cs.primary,
+                        shape: AppShape.full,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '\u2193 ${trafficStatsFormatBytes(item.down)}   \u2191 ${trafficStatsFormatBytes(item.up)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .toTabular
+                      .copyWith(color: cs.onSurfaceVariant),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                sumTotal > 0
+                    ? '${(item.total * 100 / sumTotal).toStringAsFixed(1)}%'
+                    : '0.0%',
+                style: AppTextStyle.caption2
+                    .of(context)
+                    .toTabular
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class TrafficStatsRankingSection extends StatelessWidget {
   const TrafficStatsRankingSection({
     super.key,
     required this.result,
     required this.settings,
     required this.tab,
+    required this.scope,
     required this.onTabChanged,
   });
 
   final TrafficStatsResult result;
   final TrafficStatsSettings settings;
   final TrafficStatsRankTab tab;
+  final String scope;
   final ValueChanged<TrafficStatsRankTab> onTabChanged;
 
   List<TrafficStatsItem> _itemsForTab() {
@@ -1666,35 +1825,14 @@ class TrafficStatsRankingSection extends StatelessWidget {
     }
   }
 
-  Widget _leadingForItem(BuildContext context, TrafficStatsItem item) {
-    final cs = context.colorScheme;
-    switch (tab) {
-      case TrafficStatsRankTab.domain:
-        return SiteIcon(
-          domain: item.name,
-          enabled: settings.siteIcon,
-          size: 28,
-        );
-      case TrafficStatsRankTab.process:
-        if (system.isAndroid && item.name.contains('.')) {
-          return ClipRRect(
-            borderRadius: AppRadius.all(AppCorner.sm),
-            child: PackageIcon(packageName: item.name, size: 28),
-          );
-        }
-        return _GlyphBadge(glyph: AppGlyphs.appsList, color: cs.primary);
-      case TrafficStatsRankTab.node:
-        return _GlyphBadge(glyph: AppGlyphs.connections, color: cs.primary);
-      case TrafficStatsRankTab.profile:
-        return _GlyphBadge(glyph: AppGlyphs.profiles, color: cs.primary);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final cs = context.colorScheme;
     final items = _itemsForTab();
+    final visible = items.length > _rankingPreviewLimit
+        ? items.sublist(0, _rankingPreviewLimit)
+        : items;
     final sumTotal = result.total > 0
         ? result.total
         : items.fold<int>(0, (prev, item) => prev + item.total);
@@ -1750,97 +1888,134 @@ class TrafficStatsRankingSection extends StatelessWidget {
           )
         else
           generateGroup([
-            for (final item in items)
+            for (final item in visible)
+              _TrafficStatsRankRow(
+                tab: tab,
+                settings: settings,
+                item: item,
+                sumTotal: sumTotal,
+              ),
+            if (items.length > _rankingPreviewLimit)
               DecorationListItem(
-                leading: _leadingForItem(context, item),
-                title: Row(
+                title: Text(_rankingAllLabel(context, tab)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child:
-                          tab == TrafficStatsRankTab.node ||
-                              tab == TrafficStatsRankTab.profile
-                          ? EmojiText(
-                              item.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            )
-                          : Text(
-                              item.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                    ),
-                    const SizedBox(width: 12),
                     Text(
-                      trafficStatsFormatBytes(item.total),
-                      style: AppTextStyle.subheadline
-                          .of(context, emphasized: true)
-                          .toTabular,
+                      '${items.length}',
+                      style: context.listValueStyle.toTabular,
+                    ),
+                    GlyphIcon(
+                      AppGlyphs.chevronForward,
+                      size: 16,
+                      color: cs.onSurfaceVariant,
                     ),
                   ],
                 ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: AppRadius.full,
-                      child: SizedBox(
-                        height: 4,
-                        width: double.infinity,
-                        child: ColoredBox(
-                          color: DashboardColors.of(context).tone2,
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: FractionallySizedBox(
-                              heightFactor: 1,
-                              widthFactor: sumTotal > 0 && item.total > 0
-                                  ? (item.total / sumTotal)
-                                        .clamp(0.02, 1.0)
-                                        .toDouble()
-                                  : 0,
-                              child: DecoratedBox(
-                                decoration: ShapeDecoration(
-                                  color: cs.primary,
-                                  shape: AppShape.full,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '\u2193 ${trafficStatsFormatBytes(item.down)}   \u2191 ${trafficStatsFormatBytes(item.up)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.caption1
-                                .of(context)
-                                .toTabular
-                                .copyWith(color: cs.onSurfaceVariant),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          sumTotal > 0
-                              ? '${(item.total * 100 / sumTotal).toStringAsFixed(1)}%'
-                              : '0.0%',
-                          style: AppTextStyle.caption2
-                              .of(context)
-                              .toTabular
-                              .copyWith(color: cs.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ],
+                onPressed: () => pushNestedPage<void>(
+                  context,
+                  TrafficStatsRankingAllView(
+                    tab: tab,
+                    items: items,
+                    sumTotal: sumTotal,
+                    settings: settings,
+                    scope: scope,
+                  ),
                 ),
               ),
           ]),
       ],
+    );
+  }
+}
+
+class TrafficStatsRankingAllView extends StatefulWidget {
+  const TrafficStatsRankingAllView({
+    super.key,
+    required this.tab,
+    required this.items,
+    required this.sumTotal,
+    required this.settings,
+    required this.scope,
+  });
+
+  final TrafficStatsRankTab tab;
+  final List<TrafficStatsItem> items;
+  final int sumTotal;
+  final TrafficStatsSettings settings;
+  final String scope;
+
+  @override
+  State<TrafficStatsRankingAllView> createState() =>
+      _TrafficStatsRankingAllViewState();
+}
+
+class _TrafficStatsRankingAllViewState
+    extends State<TrafficStatsRankingAllView> {
+  var _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    final query = _query.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? widget.items
+        : [
+            for (final item in widget.items)
+              if (item.name.toLowerCase().contains(query)) item,
+          ];
+    return TrafficStatsScope(
+      child: Scaffold(
+        title: _rankingTabTitle(context, widget.tab),
+        searchState: AppBarSearchState(
+          onSearch: (value) => setState(() => _query = value),
+        ),
+        body: NullStatusSwitcher(
+          isLoading: false,
+          isEmpty: filtered.isEmpty,
+          isSearching: query.isNotEmpty,
+          nullStatus: NullStatus(
+            label: l.noData,
+            illustration: NullStatusIllustration.data,
+          ),
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: context.listInsets.page(
+                  top: context.contentTopPadding,
+                  bottom: 20 + context.bottomInset,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: ListHeader(
+                        atTop: true,
+                        title: widget.scope,
+                        trailing: Text(
+                          trafficStatsFormatBytes(widget.sumTotal),
+                          style: context.listCaptionStyle.toTabular,
+                        ),
+                      ),
+                    ),
+                    generateSliverSection<TrafficStatsItem>(
+                      atTop: true,
+                      items: filtered,
+                      itemBuilder: (item) => _TrafficStatsRankRow(
+                        key: ValueKey(item.name),
+                        tab: widget.tab,
+                        settings: widget.settings,
+                        item: item,
+                        sumTotal: widget.sumTotal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

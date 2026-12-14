@@ -348,7 +348,7 @@ class _AboutViewState extends ConsumerState<AboutView>
                               label: 'github.com/concord-net/concord',
                             ),
                             _buildLinkItem(
-                              glyph: AppGlyphs.layers,
+                              glyph: AppGlyphs.palette,
                               color: colorScheme.primary,
                               title: appLocalizations.ui,
                               url: 'https://github.com/chen08209/prism_ui',
