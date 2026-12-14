@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/features/form/form_row.dart';
@@ -329,18 +328,12 @@ class _ClockCardState extends ConsumerState<ClockCard>
         : (data.portraitImagePath ?? data.landscapeImagePath);
 
     final outerRadius = dashboardCardRadius(density);
-    final photoInset = isDesktop ? (isCompact ? 12.0 : 14.0) : 14.0;
-    final leftInset = isDesktop ? (isCompact ? 20.0 : 22.0) : 20.0;
-    final textExtraV = isDesktop ? (isCompact ? 4.0 : 6.0) : 4.0;
-    final padding = EdgeInsetsDirectional.fromSTEB(
-      leftInset,
-      photoInset,
-      photoInset,
-      photoInset,
-    );
-    final gap = isCompact ? 10.0 : 12.0;
-    final photoRadius = outerRadius - photoInset;
-    final quoteFontSize = isDesktop ? (isCompact ? 13.5 : 15.0) : 16.5;
+    final cardPadding = dashboardCardPadding(density);
+    final gap = isDesktop ? (isCompact ? 12.0 : 14.0) : 14.0;
+    final photoRadius = isDesktop
+        ? (isCompact ? outerRadius - 16.0 : outerRadius - 18.0)
+        : outerRadius - 16.0;
+    final quoteFontSize = isDesktop ? (isCompact ? 13.5 : 14.5) : 16.0;
     final quoteStyle = AppTextStyle.body
         .of(context, emphasized: true)
         .copyWith(
@@ -357,7 +350,7 @@ class _ClockCardState extends ConsumerState<ClockCard>
         );
 
     final card = DashboardCard(
-      padding: padding,
+      padding: cardPadding,
       semanticLabel: appLocalizations.clockCard,
       onTap: () => _openSettings(context),
       child: LayoutBuilder(
@@ -365,56 +358,55 @@ class _ClockCardState extends ConsumerState<ClockCard>
           final innerWidth = constraints.maxWidth;
           final innerHeight = constraints.hasBoundedHeight
               ? constraints.maxHeight
-              : (156 * scale - padding.vertical);
+              : (162 * scale - cardPadding.vertical);
           final photoWidth = isDesktop
-              ? math.min(innerHeight * 3 / 4, innerWidth * 0.43)
-              : math.min(innerHeight * 4 / 3, innerWidth * 0.48);
+              ? math.min(
+                  innerHeight * 3 / 4,
+                  innerWidth * (isCompact ? 0.41 : 0.42),
+                )
+              : math.min(innerHeight * 4 / 3, innerWidth * 0.47);
 
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: gap,
             children: [
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: textExtraV),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DashboardCardHeader(
-                        glyph: AppGlyphs.clock,
-                        title: _timeText,
-                      ),
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            quote,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: quoteStyle,
-                          ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DashboardCardHeader(
+                      glyph: AppGlyphs.clock,
+                      title: _timeText,
+                    ),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          quote,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: quoteStyle,
                         ),
                       ),
-                      if (author.isNotEmpty)
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Text(
-                            author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: authorStyle,
-                          ),
+                    ),
+                    if (author.isNotEmpty)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: authorStyle,
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
               SizedBox(
                 width: math.max(0, photoWidth),
-                child: _BlurredSuperellipseFrame(
+                child: _SuperellipsePhotoFrame(
                   imagePath: activeImagePath,
                   radius: photoRadius,
-                  borderWidth: 3.5,
                   alignment: isDesktop
                       ? const Alignment(0, -0.45)
                       : const Alignment(0, -0.35),
@@ -429,21 +421,19 @@ class _ClockCardState extends ConsumerState<ClockCard>
     if (isDesktop) {
       return card;
     }
-    return SizedBox(height: 156 * scale, child: card);
+    return SizedBox(height: 162 * scale, child: card);
   }
 }
 
-class _BlurredSuperellipseFrame extends StatelessWidget {
-  const _BlurredSuperellipseFrame({
+class _SuperellipsePhotoFrame extends StatelessWidget {
+  const _SuperellipsePhotoFrame({
     required this.imagePath,
     required this.radius,
-    required this.borderWidth,
     required this.alignment,
   });
 
   final String? imagePath;
   final double radius;
-  final double borderWidth;
   final Alignment alignment;
 
   Widget _buildImage() {
@@ -471,55 +461,9 @@ class _BlurredSuperellipseFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.colorScheme.brightness == Brightness.dark;
-    final innerRadius = math.max(2.0, radius - borderWidth);
-    final innerShape = AppShape.all(innerRadius);
-    final tint = isDark
-        ? Colors.white.withValues(alpha: 0.14)
-        : Colors.white.withValues(alpha: 0.24);
-    final highlight = isDark
-        ? Colors.white.withValues(alpha: 0.22)
-        : Colors.white.withValues(alpha: 0.48);
-    final photo = _buildImage();
-
     return ClipRSuperellipse(
       borderRadius: AppRadius.all(radius),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Clamped blur keeps pure photo edge colors with zero dark border bleed.
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: 4.5,
-              sigmaY: 4.5,
-              tileMode: TileMode.clamp,
-            ),
-            child: photo,
-          ),
-          ColoredBox(color: tint),
-          Padding(
-            padding: EdgeInsets.all(borderWidth),
-            child: ClipRSuperellipse(
-              borderRadius: AppRadius.all(innerRadius),
-              child: photo,
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Padding(
-                padding: EdgeInsets.all(borderWidth),
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: innerShape.copyWith(
-                      side: BorderSide(color: highlight, width: 1.0),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      child: _buildImage(),
     );
   }
 }
@@ -596,10 +540,9 @@ class _ClockCardSettingsSheetState
       leading: SizedBox(
         width: previewWidth,
         height: previewHeight,
-        child: _BlurredSuperellipseFrame(
+        child: _SuperellipsePhotoFrame(
           imagePath: effectivePath,
           radius: 10,
-          borderWidth: 2.0,
           alignment: alignment,
         ),
       ),
