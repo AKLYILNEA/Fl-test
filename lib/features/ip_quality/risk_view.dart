@@ -647,6 +647,14 @@ class RiskScoreCard extends StatelessWidget {
     final purityLevel = risk.purityLevel;
     final scoreColor = purityScoreColor(purityScore);
 
+    final resolvedType = risk.typeLabel(context);
+    final typeText = resolvedType ?? l.unknown;
+    final typeColor = risk.isHomeBroadband
+        ? riskGradient.first
+        : resolvedType == null
+        ? cs.onSurfaceVariant
+        : cs.onSurface;
+
     return Card(
       radius: AppCorner.xl,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
@@ -689,34 +697,66 @@ class RiskScoreCard extends StatelessWidget {
               PurityLevelBadge(score: purityScore, level: purityLevel),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                '$purityScore',
-                maxLines: 1,
-                style: AppTextStyle.display
-                    .of(context, emphasized: true)
-                    .toTabular
-                    .copyWith(fontSize: 44, height: 1.0, color: scoreColor),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    '$purityScore',
+                    maxLines: 1,
+                    style: AppTextStyle.display
+                        .of(context, emphasized: true)
+                        .toTabular
+                        .copyWith(fontSize: 44, height: 1.0, color: scoreColor),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '/ 100',
+                    maxLines: 1,
+                    style: AppTextStyle.callout
+                        .of(context, emphasized: true)
+                        .toTabular
+                        .copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
               ),
-              const SizedBox(width: 5),
-              Text(
-                '/ 100',
-                maxLines: 1,
-                style: AppTextStyle.callout
-                    .of(context, emphasized: true)
-                    .toTabular
-                    .copyWith(color: cs.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      l.ipType,
+                      maxLines: 1,
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        typeText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.footnote
+                            .of(context, emphasized: resolvedType != null)
+                            .copyWith(color: typeColor),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          PurityInlineMetrics(risk: risk),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           PurityScaleSection(score: purityScore),
           const SizedBox(height: 12),
           FraudSummaryStrip(risk: risk),

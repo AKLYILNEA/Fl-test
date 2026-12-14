@@ -542,8 +542,8 @@ class _CircleFlag extends ConsumerWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+              begin: Alignment(-dual.gradientTilt, -1.0),
+              end: Alignment(dual.gradientTilt, 1.0),
               colors: [ringStart, ringEnd],
             ),
           ),
