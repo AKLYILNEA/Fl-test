@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -63,6 +65,7 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
     String effectiveIp, {
     required bool riskFailed,
     required bool attributionFailed,
+    required bool purityFailed,
   }) {
     if (_retryHold) return;
     _retryTimer?.cancel();
@@ -79,6 +82,7 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
     } else if (effectiveIp.isNotEmpty) {
       if (riskFailed) refreshIpRisk(ref, effectiveIp);
       if (attributionFailed) ref.invalidate(ipLocateProvider(effectiveIp));
+      if (purityFailed) ref.invalidate(ipQualityProvider(effectiveIp));
     }
   }
 
@@ -104,15 +108,25 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
     final attributionState = routeSettled && effectiveIp.isNotEmpty
         ? ref.watch(ipLocateProvider(effectiveIp))
         : null;
+    final purityState = routeSettled && effectiveIp.isNotEmpty
+        ? ref.watch(ipQualityProvider(effectiveIp))
+        : null;
     final risk = state == null || state.hasError ? null : state.value;
     final attribution = attributionState == null || attributionState.hasError
         ? null
         : attributionState.value;
+    final purity = purityState == null || purityState.hasError
+        ? null
+        : purityState.value;
     final riskFailed = state != null && !state.isLoading && risk == null;
     final attributionFailed =
         attributionState != null &&
         !attributionState.isLoading &&
         attribution == null;
+    final purityFailed =
+        purityState != null && !purityState.isLoading && purity == null;
+    final purityLoading =
+        purityState != null && purityState.isLoading && purity == null;
     final isLoading =
         !routeSettled ||
         resolvingIp ||
@@ -222,11 +236,14 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
                     isLoading: isLoading,
                     risk: risk,
                     attribution: attribution,
+                    purity: purity,
+                    purityLoading: purityLoading,
                     hidden: hidden,
                     onRetry: () => _retry(
                       effectiveIp,
                       riskFailed: riskFailed,
                       attributionFailed: attributionFailed,
+                      purityFailed: purityFailed,
                     ),
                   ),
                 ),
@@ -243,6 +260,8 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
     required bool isLoading,
     required IpRisk? risk,
     required IpLocateInfo? attribution,
+    required IpQuality? purity,
+    required bool purityLoading,
     required bool hidden,
     required VoidCallback onRetry,
   }) {
@@ -252,7 +271,13 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
         key: const ValueKey('data'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RepaintBoundary(child: RiskScoreCard(risk: risk)),
+          RepaintBoundary(
+            child: RiskScoreCard(
+              risk: risk,
+              purity: purity,
+              purityLoading: purityLoading,
+            ),
+          ),
           const SizedBox(height: 12),
           RepaintBoundary(
             child: IpAttributionCard(
@@ -265,7 +290,11 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
             const SizedBox(height: 12),
             RepaintBoundary(child: RiskChecksCard(risk: risk)),
           ],
-          ListFooter(text: '${l.ipRiskSource} ${l.ipRiskSources}'),
+          ListFooter(
+            text: purity != null
+                ? '${l.ipRiskSource} IPLocate · IPQuery · ProxyCheck · Scamalytics'
+                : '${l.ipRiskSource} ${l.ipRiskSources}',
+          ),
         ],
       );
     }
