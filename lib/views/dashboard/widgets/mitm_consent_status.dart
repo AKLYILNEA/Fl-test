@@ -73,7 +73,10 @@ Future<void> _reviewModules(BuildContext context, WidgetRef ref) async {
   }
 }
 
-List<LiveStatus> watchMitmConsentStatuses(WidgetRef ref) {
+List<LiveStatus> watchMitmConsentStatuses(
+  WidgetRef ref, {
+  required bool separateCore,
+}) {
   final awaitingConsent = ref.watch(mitmModulesToAgreeProvider);
   return [
     if (awaitingConsent.isNotEmpty)

@@ -7,6 +7,7 @@ import 'package:fl_clash/common/future.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/common/system_dns.dart';
+import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';

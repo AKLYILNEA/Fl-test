@@ -37,72 +37,11 @@ class SetupAction extends _$SetupAction
   Future<void>? _initialRun;
   var _resumeOnRestart = false;
   var _pendingForceApply = false;
-  var _switchDebouncePending = false;
 
   @override
-  void build() {
-    ref.onDispose(() {
-      _runtime.stop();
-      debouncer.cancel(FunctionTag.switchProfile);
-    });
-    ref.listen(trafficsProvider, (_, _) => _runtime.tickWithTraffic());
-    ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
-    ref.listen(screensSeenProvider, (_, _) => _syncRuntimeTicker());
-    ref.listen(
-      appSettingProvider.select((state) => state.showTrayTitle),
-      (_, _) => _syncRuntimeTicker(),
-    );
-  }
-
-  /// The clock and the chart move with every sample; the macOS menu bar title,
-  /// all a hidden window shows, needs only the samples that change it.
-  TrafficFeed get _trafficFeed {
-    if (_exiting ||
-        _runtime.startTime == null ||
-        !ref.read(screensSeenProvider)) {
-      return TrafficFeed.off;
-    }
-    if (ref.read(appVisibleProvider)) {
-      return TrafficFeed.everySecond;
-    }
-    final titled =
-        system.isMacOS &&
-        !ref.read(safeModeProvider) &&
-        ref.read(appSettingProvider).showTrayTitle;
-    return titled ? TrafficFeed.changesOnly : TrafficFeed.off;
-  }
-
-  /// Short debounce that coalesces rapid profile taps before pushing to Core,
-  /// flushed immediately when navigating away or starting the VPN.
-  @protected
-  Duration get switchProfileDebounceDuration =>
-      const Duration(milliseconds: 250);
-
-  void switchProfileDebounce() {
-    if (!ref.read(initProvider)) return;
-    _switchDebouncePending = true;
-    debouncer.cancel(FunctionTag.applyProfile);
-    _pendingForceApply = false;
-    ref.read(proxiesActionProvider.notifier).cancelDelayTests();
-    debouncer.call(FunctionTag.switchProfile, () {
-      _switchDebouncePending = false;
-      unawaited(fullSetup());
-    }, duration: switchProfileDebounceDuration);
-  }
-
-  /// Immediately runs a pending profile switch when the user navigates away
-  /// from the profiles list or starts the VPN before the debounce fires.
-  void flushPendingProfileSwitch() {
-    if (!_switchDebouncePending) return;
-    _switchDebouncePending = false;
-    debouncer.cancel(FunctionTag.switchProfile);
-    if (!ref.read(initProvider)) return;
-    unawaited(fullSetup());
-  }
+  void build() {}
 
   Future<bool> fullSetup() async {
-    _switchDebouncePending = false;
-    debouncer.cancel(FunctionTag.switchProfile);
     ref.read(proxiesActionProvider.notifier).cancelDelayTests();
     ref.read(delayDataSourceProvider.notifier).value = {};
     final setupResult = applyProfile(force: true);
@@ -279,10 +218,10 @@ class SetupAction extends _$SetupAction
   });
 
   Future<bool> setRunning(bool running, {bool initialize = false}) {
-    if (running) {
-      flushPendingProfileSwitch();
-    }
-    if (running && !initialize && !ref.read(initProvider)) {
+    if (running &&
+        !initialize &&
+        !ref.read(initProvider) &&
+        _preparing == null) {
       return Future.value(true);
     }
     return _run(
@@ -629,47 +568,6 @@ class SetupAction extends _$SetupAction
         ),
       ),
     );
-  }
-
-  void adoptCoreGeneral(GeneralChange change) {
-    if (Mode.values.asNameMap()[change.mode] case final mode?
-        when mode != ref.read(patchClashConfigProvider).mode) {
-      changeMode(mode);
-    }
-    final mixedPort = change.mixedPort;
-    final refusedPort = mixedPort != null && !isUsableMixedPort(mixedPort);
-    final keptPort = ref.read(patchClashConfigProvider).mixedPort;
-    if (mixedPort != null && !refusedPort && mixedPort != keptPort) {
-      commonPrint.log('mixed-port $keptPort -> $mixedPort from the Core');
-    }
-    final lookupForced =
-        ref.read(trafficStatsStoreProvider).value?.enable ?? false;
-    ref.read(patchClashConfigProvider.notifier).update((state) {
-      final overrides = state.generalOverrideKeys;
-      return state.copyWith(
-        logLevel:
-            LogLevel.values.asNameMap()[change.logLevel] ?? state.logLevel,
-        allowLan: change.allowLan ?? state.allowLan,
-        mixedPort: refusedPort ? state.mixedPort : mixedPort ?? state.mixedPort,
-        findProcessMode: switch (change.findProcessMode) {
-          // The Core echoes the forced mode, which is not the user's pick.
-          _ when lookupForced => state.findProcessMode,
-          null => state.findProcessMode,
-          final name =>
-            FindProcessMode.values.asNameMap()[name] ?? FindProcessMode.strict,
-        },
-        ipv6: overrides.contains(GeneralOverrideKey.ipv6)
-            ? change.ipv6 ?? state.ipv6
-            : state.ipv6,
-        tcpConcurrent: overrides.contains(GeneralOverrideKey.tcpConcurrent)
-            ? change.tcpConcurrent ?? state.tcpConcurrent
-            : state.tcpConcurrent,
-      );
-    });
-    if (refusedPort) {
-      dialogs.showMixedPortReset(mixedPort, keptPort);
-      updateConfigDebounce();
-    }
   }
 
   void changeMode(Mode mode) {

@@ -6,7 +6,7 @@ ButtonStyle statusBadgeStyle(
   BuildContext context, {
   Color? background,
   Color? foreground,
-  required double glyphSize,
+  double? glyphSize,
 }) {
   final scheme = context.colorScheme;
   final glass = TonalButtonTheme.glassOf(context);

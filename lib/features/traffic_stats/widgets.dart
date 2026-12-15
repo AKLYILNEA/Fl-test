@@ -8,6 +8,7 @@ import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/widgets/text_ink.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/material.dart' show VisualDensity;
 import 'package:flutter/widgets.dart';
 
 import 'ring_chart.dart';

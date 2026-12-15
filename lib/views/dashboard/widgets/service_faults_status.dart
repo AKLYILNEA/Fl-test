@@ -68,7 +68,10 @@ final class ServiceFaultsStatus extends LiveStatus {
   }
 }
 
-List<LiveStatus> watchServiceFaultStatuses(WidgetRef ref) {
+List<LiveStatus> watchServiceFaultStatuses(
+  WidgetRef ref, {
+  required bool separateCore,
+}) {
   final faults = ref.watch(serviceFaultsProvider);
   return [if (faults.isNotEmpty) ServiceFaultsStatus(faults)];
 }

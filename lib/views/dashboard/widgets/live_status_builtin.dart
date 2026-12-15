@@ -588,7 +588,7 @@ final class UpdateStatus extends LiveStatus {
   ) {
     final colorScheme = context.colorScheme;
     final appLocalizations = context.appLocalizations;
-    final action = ref.read(commonActionProvider.notifier);
+    final action = ref.read(updateActionProvider.notifier);
     return switch (download) {
       final UpdateDownloading download => (
         tint: colorScheme.primaryContainer,
@@ -605,14 +605,14 @@ final class UpdateStatus extends LiveStatus {
           title: appLocalizations.stopUpdateDownloadTip,
           body: appLocalizations.stopUpdateDownloadDesc,
           label: appLocalizations.stopDownload,
-          run: scope.effect(action.cancelUpdateDownload),
+          run: scope.effect(action.cancelDownload),
         ),
       ),
       final UpdateReady download => (
         tint: colorScheme.successContainer,
         hero: _ReadyHero(
           tag: download.tag,
-          onDiscard: scope.effect(() => unawaited(action.discardUpdate())),
+          onDiscard: scope.effect(() => unawaited(action.discard())),
         ),
         title: appLocalizations.updateReady,
         body: _readyTip(appLocalizations),
@@ -620,7 +620,7 @@ final class UpdateStatus extends LiveStatus {
           label: appLocalizations.installUpdate,
           onPressed: scope.effect(() {
             Navigator.of(context).pop();
-            unawaited(action.installUpdate());
+            unawaited(action.install());
           }),
           background: colorScheme.successFill,
           foreground: colorScheme.onSuccessFill,
@@ -635,8 +635,8 @@ List<LiveStatus> watchUpdateStatuses(
   WidgetRef ref, {
   required bool separateCore,
 }) {
-  final download = ref.watch(updateDownloadStateProvider);
-  return [if (download != null) UpdateStatus(download)];
+  final state = ref.watch(appUpdateStateProvider);
+  return [if (state is UpdateDownload) UpdateStatus(state)];
 }
 
 const updateStatusPreviews = <LiveStatus>[

@@ -205,7 +205,11 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   /// [ifMissing] leaves a profile alone that has its config by now.
-  Future<void> updateProfile(Profile profile, {bool ifMissing = false}) async {
+  Future<void> updateProfile(
+    Profile profile, {
+    bool ifMissing = false,
+    bool showLoading = false,
+  }) async {
     final newProfile = await _refresh(profile, ifMissing: ifMissing);
     if (newProfile == null) return;
     if (profile.id == ref.read(currentProfileIdProvider)) {

@@ -10,6 +10,7 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/headers.dart';
 import 'package:fl_clash/common/print.dart';
+import 'package:fl_clash/common/provider_reader.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/string.dart';

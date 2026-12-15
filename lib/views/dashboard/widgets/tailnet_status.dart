@@ -145,7 +145,10 @@ final class TailnetLiveStatus extends LiveStatus {
   }
 }
 
-List<LiveStatus> watchTailnetStatuses(WidgetRef ref) {
+List<LiveStatus> watchTailnetStatuses(
+  WidgetRef ref, {
+  required bool separateCore,
+}) {
   if (!ref.watch(tailnetLiveProvider)) return const [];
   return [
     TailnetLiveStatus(

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -22,7 +24,13 @@ class ScriptsView extends ConsumerStatefulWidget {
 }
 
 class _ScriptsViewState extends ConsumerState<ScriptsView> {
-  late final _scriptsAction = ref.read(scriptsActionProvider.notifier);
+  late final ScriptsAction _scriptsAction;
+
+  @override
+  void initState() {
+    super.initState();
+    _scriptsAction = ref.read(scriptsActionProvider.notifier);
+  }
 
   Future<void> _handleDelete(Script script) async {
     final appLocalizations = context.appLocalizations;
@@ -37,7 +45,13 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     if (res != true || !mounted) {
       return;
     }
-    await globalState.safeRun(() => _scriptsAction.deleteScript(script.id));
+    ref.read(scriptsActionProvider.notifier).deleteScript(script.id);
+    unawaited(_clearEffect(script.id));
+  }
+
+  Future<void> _clearEffect(int id) async {
+    final path = await appPath.getScriptPath(id.toString());
+    await File(path).safeDelete();
   }
 
   Widget _buildContent(List<Script> scripts, {required bool isLoading}) {
@@ -76,25 +90,33 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
       PopupMenuItem(
         glyph: AppGlyphs.edit,
         label: appLocalizations.edit,
-        onPressed: () => _handleToEditor(script),
+        onPressed: () {
+          _handleToEditor(script);
+        },
       ),
       if (script.url != null) ...[
         PopupMenuItem(
           glyph: AppGlyphs.link,
           label: appLocalizations.url,
-          onPressed: () => _handleEditUrl(script),
+          onPressed: () {
+            _handleEditUrl(script);
+          },
         ),
         PopupMenuItem(
           glyph: AppGlyphs.sync,
           label: appLocalizations.sync,
-          onPressed: () => _handleUpdate(script),
+          onPressed: () {
+            _handleUpdate(script);
+          },
         ),
       ],
       PopupMenuItem(
         danger: true,
         glyph: AppGlyphs.delete,
         label: appLocalizations.delete,
-        onPressed: () => _handleDelete(script),
+        onPressed: () {
+          _handleDelete(script);
+        },
       ),
     ];
   }
@@ -143,14 +165,10 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
       title: context.appLocalizations.url,
       value: script.url ?? '',
     );
-    if (url == null || url == script.url || !mounted) return;
-    final saved = await globalState.safeRun(
-      () => _scriptsAction.changeUrl(script, url),
-      title: script.label,
-    );
-    if (saved == false && mounted) {
-      dialogs.showBanner(context.appLocalizations.updateFailed);
+    if (url == null || url == script.url) {
+      return;
     }
+    await _handleUpdate(script.copyWith(url: url));
   }
 
   Future<void> _handleUpdate(Script script) async {
@@ -188,29 +206,56 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     return res?.trim().value;
   }
 
-  Future<EditorSaved?> _handleEditorSave(
+  Future<void> _handleEditorSave(
+    BuildContext _,
     String title,
     EditorContent content, {
     Script? script,
   }) async {
+    final appLocalizations = context.appLocalizations;
     var label = title.trim();
     if (label.isEmpty) {
       final res = await _showNameDialog(script: script);
       if (res == null) {
-        return null;
+        return;
       }
       label = res;
     }
-    if (!mounted) return null;
-    if (_validateName(label, script: script) case final error?) {
-      unawaited(dialogs.showAlert(message: TextSpan(text: error)));
-      return null;
+    if (_scripts.hasLabel(label, except: script)) {
+      unawaited(
+        dialogs.showAlert(
+          message: TextSpan(
+            text: appLocalizations.existsTip(appLocalizations.name),
+          ),
+        ),
+      );
+      return;
     }
-    final saved = await globalState.safeRun(
-      () async =>
-          _scriptsAction.save(label, await content.readText(), id: script?.id),
-    );
-    return saved == true ? const EditorSaved() : null;
+    final newScript =
+        await (script?.copyWith(label: label) ?? Script.create(label: label))
+            .save(await content.readText());
+    _scriptsAction.putScript(newScript);
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<bool> _handleEditorPop(
+    BuildContext _,
+    String title,
+    EditorContent content, {
+    Script? script,
+  }) async {
+    final res = await dialogs.showSaveChanges();
+    if (res == null) {
+      return false;
+    }
+    if (res && mounted) {
+      unawaited(_handleEditorSave(context, title, content, script: script));
+    } else {
+      return true;
+    }
+    return false;
   }
 
   void _handleToEditor([Script? script]) {
@@ -220,8 +265,11 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
         EditorPage(
           titleEditable: true,
           title: script?.label ?? '',
-          onSave: (title, content) =>
-              _handleEditorSave(title, content, script: script),
+          onSave: (context, title, content) =>
+              _handleEditorSave(context, title, content, script: script),
+          onPop: (context, title, content) {
+            return _handleEditorPop(context, title, content, script: script);
+          },
           language: Language.javaScript,
           load: () async => script == null
               ? CodeForgeDocument.fromText(scriptTemplate)
@@ -240,9 +288,8 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
       fileName.fileStem,
       fallback: context.appLocalizations.script,
     );
-    await globalState.safeRun(
-      () => _scriptsAction.save(label, content, url: url),
-    );
+    final script = await Script.create(label: label, url: url).save(content);
+    _scriptsAction.putScript(script);
   }
 
   Future<void> _handleImportFromUrl() async {
@@ -259,7 +306,12 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     if (res == null || !mounted) {
       return;
     }
-    await _handleImport(res.data ?? '', url: url, fileName: url.urlFileName);
+    final fileName =
+        Uri.tryParse(
+          url,
+        )?.pathSegments.lastWhereOrNull((it) => it.isNotEmpty) ??
+        '';
+    await _handleImport(res.data ?? '', url: url, fileName: fileName);
   }
 
   Future<void> _handleImportFromFile() async {
@@ -270,9 +322,10 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     final content = await globalState.safeRun(
       () async => utf8.decode(await file.readBytes()),
     );
-    if (content != null && mounted) {
-      await _handleImport(content, fileName: file.name);
+    if (content == null || !mounted) {
+      return;
     }
+    await _handleImport(content, fileName: file.name);
   }
 
   @override

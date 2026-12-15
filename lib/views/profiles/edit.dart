@@ -18,6 +18,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum _ProfileField { label, url, autoUpdateInterval }
 
+Future<void> showEditProfile(BuildContext context, Profile profile) =>
+    showExtend<void>(
+      context,
+      builder: (context) => SheetProvider.of(context)!.copyWith(
+        onClose: () => Navigator.maybePop(context),
+        child: EditProfileView(profile: profile),
+      ),
+    );
+
 class EditProfileView extends ConsumerStatefulWidget {
   final Profile profile;
   @visibleForTesting

@@ -585,6 +585,17 @@ class IconSets extends _$IconSets with AsyncNotifierMixin, OptimisticMixin {
     optimistic(next, () => database.iconSetsDao.reorder(next));
   }
 
+  void put(IconSet iconSet) {
+    final next = List<IconSet>.from(value);
+    final index = next.indexWhere((item) => item.id == iconSet.id);
+    if (index != -1) {
+      next[index] = iconSet;
+    } else {
+      next.add(iconSet);
+    }
+    optimistic(next, () => database.iconSets.put(iconSet.toCompanion()));
+  }
+
   @override
   bool updateShouldNotify(
     AsyncValue<List<IconSet>> previous,

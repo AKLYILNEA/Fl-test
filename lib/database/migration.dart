@@ -15,6 +15,26 @@ part 'migration_legacy.dart';
 typedef MigrationTransform =
     Future<MigrationData> Function(Map<String, Object?> configMap);
 
+Config _updateBundledGeoSources(Config config) {
+  const previousRoot =
+      'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/';
+  const previous = {
+    GeoResource.MMDB: '${previousRoot}geoip.metadb',
+    GeoResource.ASN: '${previousRoot}GeoLite2-ASN.mmdb',
+    GeoResource.GEOSITE: '${previousRoot}geosite.dat',
+  };
+  final current = _fixFormerDefaultHosts(config);
+  final geoUrls = current.patchClashConfig.geoXUrl;
+  return current.copyWith(
+    patchClashConfig: current.patchClashConfig.copyWith(
+      geoXUrl: {
+        for (final MapEntry(:key, :value) in geoUrls.entries)
+          key: value == previous[key] ? defaultGeoXUrl[key] ?? value : value,
+      },
+    ),
+  );
+}
+
 interface class MigrationStore {
   const MigrationStore();
 

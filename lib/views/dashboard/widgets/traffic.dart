@@ -87,6 +87,7 @@ class _Figure extends StatelessWidget {
 class _SpeedChart extends StatelessWidget {
   const _SpeedChart({required this.direction, required this.traffics});
 
+  final TrafficDirection direction;
   final FixedList<Traffic> traffics;
 
   @override
