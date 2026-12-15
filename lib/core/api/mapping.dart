@@ -52,7 +52,6 @@ CoreCapabilities capabilitiesOf(CapabilitiesInfo info) => CoreCapabilities(
   congestionControllers: info.congestionControllers.toSet(),
 );
 
-<<<<<<< upstream-pre4
 CoreMemoryStats memoryOf(CoreStats stats) => CoreMemoryStats(
   rss: stats.rss,
   sharedIdleBytes: stats.sharedIdleBytes,
@@ -93,10 +92,6 @@ CoreMemoryStats memoryOf(CoreStats stats) => CoreMemoryStats(
   runtime: stats.runtime,
   tun: stats.tun,
 );
-=======
-CoreMemoryStats memoryOf(CoreStats stats) =>
-    CoreMemoryStats(rss: stats.rss, heapInuse: stats.heapInuse);
->>>>>>> custom
 
 Log logOf(LogEntry entry) => Log(
   logLevel: LogLevel.values.firstWhere(

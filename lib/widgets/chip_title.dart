@@ -62,34 +62,10 @@ class ExpireChip extends StatelessWidget {
   Widget build(BuildContext context) {
     PageActivityScope.isActiveOf(context);
     final colorScheme = context.colorScheme;
-<<<<<<< upstream-pre4
-    final color = expire.isBefore(clock.now())
-        ? colorScheme.error
-        : colorScheme.primary;
-    return Tooltip(
-      message: context.appLocalizations.expireTime,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: color.opacity15,
-          shape: AppShape.full,
-        ),
-        child: Padding(
-          padding: _padding,
-          child: Text(
-            expire.show,
-            maxLines: 1,
-            style: AppTextStyle.caption1
-                .of(context, emphasized: true)
-                .copyWith(color: color),
-          ),
-        ),
-      ),
-=======
     return TitleChip(
       label: expire.show,
       color: expire.isBeforeNow ? colorScheme.error : colorScheme.primary,
       tooltip: context.appLocalizations.expireTime,
->>>>>>> custom
     );
   }
 }

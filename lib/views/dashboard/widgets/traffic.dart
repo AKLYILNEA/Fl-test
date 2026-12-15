@@ -84,32 +84,12 @@ class _Figure extends StatelessWidget {
   }
 }
 
-<<<<<<< upstream-pre4
-class _SpeedChart extends LineChart {
-  _SpeedChart(BuildContext context, TrafficDirection direction, this.traffics)
-    : super.monotone(
-        key: ValueKey(direction),
-        values: [for (final t in traffics.list) direction.of(t).toDouble()],
-        revision: traffics.revision,
-        capacity: traffics.maxLength,
-        minScale: _minSpeedScale,
-        color: direction.colorOf(context),
-      );
-=======
 class _SpeedChart extends StatelessWidget {
   const _SpeedChart({required this.direction, required this.traffics});
->>>>>>> custom
 
   final FixedList<Traffic> traffics;
 
   @override
-<<<<<<< upstream-pre4
-  int? appendedSince(_SpeedChart previous) {
-    if (revision == previous.revision && traffics != previous.traffics) {
-      return null;
-    }
-    return super.appendedSince(previous);
-=======
   Widget build(BuildContext context) {
     return TrafficBarsChart(
       samples: traffics.list,
@@ -119,7 +99,6 @@ class _SpeedChart extends StatelessWidget {
       upColor: TrafficDirection.upload.colorOf(context),
       baselineColor: Divider.colorOf(context),
     );
->>>>>>> custom
   }
 }
 
@@ -176,24 +155,10 @@ class _SpeedCardContent extends ConsumerWidget {
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-<<<<<<< upstream-pre4
-          Positioned(
-            left: -_chartBleed,
-            right: -_chartBleed,
-            bottom: -_chartBleed,
-            height: compact ? 62 : 88,
-            child: _SpeedChart(context, direction, traffics),
-          ),
-          Padding(
-            padding: padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-=======
           SizedBox(
             height: 24 * scale,
             child: Row(
               spacing: 8,
->>>>>>> custom
               children: [
                 GlyphIcon(
                   direction.glyph,
@@ -414,14 +379,6 @@ class _SpeedFigure extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-<<<<<<< upstream-pre4
-              Positioned(
-                left: -_bleed,
-                right: -_bleed,
-                top: chartTop,
-                bottom: -_bleed,
-                child: _SpeedChart(context, direction, traffics),
-=======
               BaselineAt(
                 baseline: ink.ascent,
                 child: _SpeedArrow(
@@ -430,7 +387,6 @@ class _SpeedFigure extends StatelessWidget {
                   height: ink.height,
                   opticalOffset: 0,
                 ),
->>>>>>> custom
               ),
               const SizedBox(width: 5),
               _Figure(

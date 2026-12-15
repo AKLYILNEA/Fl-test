@@ -8,14 +8,8 @@ import 'package:fl_clash/features/about/miuix_frosted_card.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-<<<<<<< upstream-pre4
-import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
-import 'package:fl_clash/views/dashboard/widgets/live_status_builtin.dart';
-import 'package:fl_clash/widgets/widgets.dart';
-=======
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/config_item.dart';
->>>>>>> custom
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -59,19 +53,6 @@ class _AboutViewState extends ConsumerState<AboutView>
     Contributor(avatar: 'assets/images/avatar/arue.jpg', name: 'Arue'),
   ];
 
-<<<<<<< upstream-pre4
-  Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
-    final outcome = await ref
-        .read(updateActionProvider.notifier)
-        .checkUpdate(user: true);
-    if (outcome == UpdateCheckOutcome.downloading && context.mounted) {
-      showLiveStatus(context, watchUpdateStatuses);
-    }
-  }
-
-  Widget _buildLinkItem({
-    required Widget leading,
-=======
   final GlobalKey _backdropKey = GlobalKey();
   final GlobalKey _heroKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
@@ -197,17 +178,12 @@ class _AboutViewState extends ConsumerState<AboutView>
   Widget _buildLinkItem({
     required Glyph glyph,
     required Color color,
->>>>>>> custom
     required String title,
     required String url,
     required String label,
   }) {
     return ListItem(
-<<<<<<< upstream-pre4
-      leading: leading,
-=======
       leading: _LinkBadge(glyph: glyph, color: color),
->>>>>>> custom
       title: Text(title),
       subtitle: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: const GlyphIcon(AppGlyphs.openExternal),
@@ -256,42 +232,6 @@ class _AboutViewState extends ConsumerState<AboutView>
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-<<<<<<< upstream-pre4
-    final isLoading = ref.watch(
-      appUpdateStateProvider.select((state) => state is UpdateChecking),
-    );
-    final filledPrefixIcons = ListLeadingStyle.maybeOf(context)?.toneOf != null;
-    final badgeRowHeight = filledPrefixIcons
-        ? null
-        : MeasureScope.of(
-            context,
-          ).listTwoLineRowHeight(ListTextScope.of(context));
-
-    Widget buildLeading(Glyph glyph) {
-      if (filledPrefixIcons) return GlyphIcon(glyph);
-      return Builder(
-        builder: (context) {
-          final colorScheme = context.colorScheme;
-          return DecoratedBox(
-            decoration: ShapeDecoration(
-              color: context.raisedSurfaceLevel.colorOf(colorScheme),
-              shape: AppShape.md,
-            ),
-            child: SizedBox.square(
-              dimension: 40,
-              child: Center(
-                child: GlyphIcon(
-                  glyph,
-                  size: 20,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    }
-=======
     final isLoading = ref.watch(loadingProvider(LoadingTag.checkUpdate));
     final badgeRowHeight = _LinkBadge.rowHeightOf(context);
     final colorScheme = context.colorScheme;
@@ -317,7 +257,6 @@ class _AboutViewState extends ConsumerState<AboutView>
     final barBackgroundColor = SurfaceLevel.page
         .colorOf(colorScheme)
         .withValues(alpha: barBgAlpha);
->>>>>>> custom
 
     return Scaffold(
       isLoading: isLoading,
@@ -326,66 +265,6 @@ class _AboutViewState extends ConsumerState<AboutView>
       backgroundColor: collapsed ? null : barBackgroundColor,
       body: Stack(
         children: [
-<<<<<<< upstream-pre4
-          _AboutHero(
-            onCheckUpdate: () {
-              _checkUpdate(context, ref);
-            },
-            onEnterDeveloperMode: () {
-              ref
-                  .read(appSettingProvider.notifier)
-                  .update((state) => state.copyWith(developerMode: true));
-              dialogs.showBanner(
-                appLocalizations.developerModeEnableTip,
-                level: BannerLevel.success,
-              );
-            },
-          ),
-          const SizedBox(height: 8),
-          generateSection(
-            title: appLocalizations.update,
-            items: [
-              ConfigToggleItem(
-                leading: buildLeading(AppGlyphs.autoCheckUpdate),
-                minHeight: badgeRowHeight,
-                title: (l) => l.autoCheckUpdate,
-                selector: appSettingProvider.select(
-                  (state) => state.autoCheckUpdate,
-                ),
-                onChanged: (ref, value) => ref
-                    .read(appSettingProvider.notifier)
-                    .update((state) => state.copyWith(autoCheckUpdate: value)),
-              ),
-              ConfigOptionsItem<UpdateChannel>(
-                leading: buildLeading(AppGlyphs.updateChannel),
-                minHeight: badgeRowHeight,
-                title: (l) => l.updateChannel,
-                options: UpdateChannel.values,
-                textBuilder: (channel) => channel.label,
-                selector: appSettingProvider.select(
-                  (state) => state.updateChannel,
-                ),
-                onChanged: (ref, value) => ref
-                    .read(appSettingProvider.notifier)
-                    .update((state) => state.copyWith(updateChannel: value)),
-              ),
-            ],
-          ),
-          _buildMoreSection(context, buildLeading),
-          generateSection(
-            title: appLocalizations.otherContributors,
-            items: [
-              for (final contributor in _contributors)
-                ListItem(
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    foregroundDecoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      image: DecorationImage(
-                        image: AssetImage(contributor.avatar),
-                        fit: BoxFit.cover,
-=======
           Positioned.fill(
             child: MiuixAboutBackdrop(
               backdropKey: _backdropKey,
@@ -428,7 +307,6 @@ class _AboutViewState extends ConsumerState<AboutView>
                             );
                           },
                         ),
->>>>>>> custom
                       ),
                     ),
                   ),
@@ -570,26 +448,20 @@ class _AboutViewState extends ConsumerState<AboutView>
 }
 
 class _AboutHero extends StatelessWidget {
-<<<<<<< upstream-pre4
-=======
   final GlobalKey backdropKey;
   final MiuixBgEffectController controller;
   final MiuixBgConfig preset;
   final double scrollProgress;
   final bool isCheckingUpdate;
->>>>>>> custom
   final VoidCallback onCheckUpdate;
   final VoidCallback onEnterDeveloperMode;
 
   const _AboutHero({
-<<<<<<< upstream-pre4
-=======
     required this.backdropKey,
     required this.controller,
     required this.preset,
     required this.scrollProgress,
     required this.isCheckingUpdate,
->>>>>>> custom
     required this.onCheckUpdate,
     required this.onEnterDeveloperMode,
   });
@@ -642,14 +514,6 @@ class _AboutHero extends StatelessWidget {
               preset: preset,
             ),
           ),
-<<<<<<< upstream-pre4
-          const SizedBox(height: 20),
-          TonalButton(
-            size: TonalButtonSize.bar,
-            glyph: AppGlyphs.sync,
-            label: appLocalizations.checkUpdate,
-            onPressed: onCheckUpdate,
-=======
           const SizedBox(height: 2),
           _fadeScale(
             metaProgress,
@@ -705,7 +569,6 @@ class _AboutHero extends StatelessWidget {
                 ),
               ],
             ),
->>>>>>> custom
           ),
         ],
       ),
@@ -741,8 +604,6 @@ class _Pill extends StatelessWidget {
   }
 }
 
-<<<<<<< upstream-pre4
-=======
 class _LinkBadge extends StatelessWidget {
   final Glyph glyph;
   final Color color;
@@ -769,7 +630,6 @@ class _LinkBadge extends StatelessWidget {
   }
 }
 
->>>>>>> custom
 class _DeveloperModeDetector extends StatefulWidget {
   final Widget child;
   final VoidCallback onEnterDeveloperMode;

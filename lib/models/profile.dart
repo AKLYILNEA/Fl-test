@@ -161,28 +161,24 @@ extension ProfileExtension on Profile {
 
   /// Downloads a subscription that is being created.
   Future<Profile> update({required ValidateConfig validate}) async =>
-      (await _update(validate, null))!;
+      (await _update(validate, null, direct: directUpdate))!;
 
   /// Downloads a subscription that already has a row. Null, with the file
   /// left alone, when [accept] turns the download down.
   Future<Profile?> refresh({
     required ValidateConfig validate,
     required bool Function() accept,
-  }) => _update(validate, accept);
+  }) => _update(validate, accept, direct: directUpdate);
 
-<<<<<<< upstream-pre4
   Future<Profile?> _update(
     ValidateConfig validate,
     bool Function()? accept,
+    {bool direct = false}
   ) async {
-    final response = await request.getFileResponseForUrl(url);
-=======
-  Future<Profile> update({required ValidateConfig validate}) async {
     final response = await request.getFileResponseForUrl(
       url,
-      direct: directUpdate,
+      direct: direct,
     );
->>>>>>> custom
     final disposition = response.headers.firstValue('content-disposition');
     final userinfo = response.headers.firstValue('subscription-userinfo');
     return copyWith(

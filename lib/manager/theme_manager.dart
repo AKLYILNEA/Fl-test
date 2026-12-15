@@ -71,12 +71,9 @@ ThemeData watchAppTheme(WidgetRef ref, Brightness brightness) {
       fontFamily: effectiveFontFamily,
       emojiFamily: currentEmojiStyle.family,
     ),
-<<<<<<< upstream-pre4
-=======
     elevatedColorScheme: brightness == Brightness.dark
         ? (plainDark ?? colorScheme.elevated)
         : null,
->>>>>>> custom
   );
   _appThemes[brightness] = (inputs: inputs, theme: theme);
   return theme;

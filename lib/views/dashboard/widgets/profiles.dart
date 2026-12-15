@@ -273,15 +273,6 @@ class _ConfigStatsState extends ConsumerState<_ConfigStats>
             )
           : null,
     };
-<<<<<<< upstream-pre4
-    final figure = DashboardText.figure(
-      context,
-      widget.figure,
-    ).copyWith(letterSpacing: 0);
-    final label = DashboardText.label(context);
-    Widget item(int? value, String name) => Column(
-      mainAxisSize: MainAxisSize.min,
-=======
     final desktop = density.isDesktop;
     final titleStyle = DashboardText.rowTitle(context);
     // The LAN proxy row's title uses this same style, so its line height is what
@@ -369,40 +360,11 @@ class _ConfigStatsState extends ConsumerState<_ConfigStats>
 
     return Row(
       spacing: 8,
->>>>>>> custom
       children: [
         box(stats?.providers, appLocalizations.providerCount),
         box(stats?.proxies, appLocalizations.nodeCount),
       ],
     );
-<<<<<<< upstream-pre4
-    return LayoutBuilder(
-      builder: (context, constraints) => FittedBox(
-        fit: BoxFit.scaleDown,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: constraints.maxWidth),
-          child: IntrinsicWidth(
-            child: Row(
-              spacing: 4,
-              children: [
-                Expanded(
-                  child: item(stats?.groups, appLocalizations.proxyGroup),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: constraints.maxWidth / 3,
-                  ),
-                  child: item(stats?.proxies, appLocalizations.proxies),
-                ),
-                Expanded(child: item(stats?.rules, appLocalizations.rules)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-=======
->>>>>>> custom
   }
 }
 

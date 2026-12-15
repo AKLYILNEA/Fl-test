@@ -251,7 +251,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ru => '俄语';
 
   @override
-  String get zhCN => '中文简体';
+  String get zhCN => '简体中文';
 
   @override
   String get theme => '主题';
@@ -362,13 +362,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rename => '重命名';
 
   @override
-  String get profileUrlNullValidationDesc => '请输入配置URL';
+  String get profileUrlNullValidationDesc => '请输入配置 URL';
 
   @override
-  String get profileUrlInvalidValidationDesc => '请输入有效配置URL';
+  String get profileUrlInvalidValidationDesc => '请输入有效配置 URL';
 
   @override
   String get autoUpdate => '自动更新';
+
+  @override
+  String get directUpdate => '通过直连更新';
 
   @override
   String get autoUpdateInterval => '自动更新间隔';
@@ -464,10 +467,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appAccessControl => '应用访问控制';
 
   @override
-  String get accessControlAllowDesc => '只允许选中应用进入VPN';
+  String get accessControlAllowDesc => '只允许选中应用进入 VPN';
 
   @override
-  String get accessControlNotAllowDesc => '选中应用将会被排除在VPN之外';
+  String get accessControlNotAllowDesc => '选中应用将会被排除在 VPN 之外';
 
   @override
   String get accessControlDisabledDesc => '应用访问控制已关闭';
@@ -516,10 +519,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desc => '基于 Concord 内核的多平台代理客户端，简单易用，开源无广告。';
 
   @override
-  String get startVpn => '正在启动VPN…';
+  String get startVpn => '正在启动 VPN…';
 
   @override
-  String get stopVpn => '正在停止VPN…';
+  String get stopVpn => '正在停止 VPN…';
 
   @override
   String get compatible => '兼容模式';
@@ -549,7 +552,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noInfo => '暂无信息';
 
   @override
-  String get pleaseBindWebDAV => '请绑定WebDAV';
+  String get pleaseBindWebDAV => '请绑定 WebDAV';
 
   @override
   String get bind => '绑定';
@@ -558,13 +561,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectivity => '连通性：';
 
   @override
-  String get webDAVConfiguration => 'WebDAV配置';
+  String get webDAVConfiguration => 'WebDAV 配置';
 
   @override
   String get address => '地址';
 
   @override
-  String get addressTip => '请输入有效的WebDAV地址';
+  String get addressTip => '请输入有效的 WebDAV 地址';
 
   @override
   String get password => '密码';
@@ -597,7 +600,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get search => '搜索';
 
   @override
-  String get allowBypass => '允许应用绕过VPN';
+  String get allowBypass => '允许应用绕过 VPN';
 
   @override
   String get externalController => '外部控制器';
@@ -636,7 +639,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unifiedDelay => '统一延迟';
 
   @override
-  String get tcpConcurrent => 'TCP并发';
+  String get tcpConcurrent => 'TCP 并发';
 
   @override
   String get requests => '请求';
@@ -931,7 +934,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get processPath => '进程路径';
 
   @override
-  String get proxyNode => '节点';
+  String get proxyNode => '代理节点';
 
   @override
   String get closingTime => '关闭时间';
@@ -1062,7 +1065,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liquidGlass => '液态玻璃';
 
   @override
-  String get keepAliveIntervalDesc => 'TCP保持活动间隔';
+  String get keepAliveIntervalDesc => 'TCP 保持活动间隔';
 
   @override
   String get entries => '个条目';
@@ -1185,10 +1188,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get overrideDestination => '覆盖目标地址';
 
   @override
-  String get forceDnsMapping => '强制DNS映射';
+  String get forceDnsMapping => '强制 DNS 映射';
 
   @override
-  String get parsePureIp => '解析纯IP';
+  String get parsePureIp => '解析纯 IP';
 
   @override
   String get forceDomain => '强制嗅探域名';
@@ -1251,22 +1254,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get respectRulesDesc => '遵守规则需配置 Proxy Server Nameserver。';
 
   @override
-  String get dnsMode => 'DNS模式';
+  String get dnsMode => 'DNS 模式';
 
   @override
-  String get fakeipRange => 'Fake-IP范围';
+  String get fakeipRange => 'Fake-IP 范围';
 
   @override
-  String get fakeipFilter => 'Fake-IP过滤';
+  String get fakeipFilter => 'Fake-IP 过滤';
 
   @override
-  String get useHosts => '使用Hosts';
+  String get useHosts => '使用 Hosts';
 
   @override
-  String get useSystemHosts => '使用系统Hosts';
+  String get useSystemHosts => '使用系统 Hosts';
 
   @override
-  String get fallbackFilter => 'Fallback过滤';
+  String get fallbackFilter => 'Fallback 过滤';
 
   @override
   String get domain => '域名';
@@ -1278,7 +1281,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get listenRoutingMarkDesc => '监听路由标记仅在 Linux 生效。';
 
   @override
-  String get ipv6Timeout => 'IPv6超时（毫秒）';
+  String get ipv6Timeout => 'IPv6 超时（毫秒）';
 
   @override
   String get cacheAlgorithm => '缓存算法';
@@ -1287,10 +1290,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cacheMaxSize => '缓存大小';
 
   @override
-  String get fakeipRange6 => 'Fake-IP范围（IPv6）';
+  String get fakeipRange6 => 'Fake-IP 范围（IPv6）';
 
   @override
-  String get fakeipFilterMode => 'Fake-IP过滤模式';
+  String get fakeipFilterMode => 'Fake-IP 过滤模式';
 
   @override
   String get fakeipTtl => 'Fake-IP TTL';
@@ -1786,7 +1789,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cacheCorrupt => '缓存已损坏，是否清空？';
 
   @override
-  String get detectionTip => '依赖第三方api，仅供参考';
+  String get detectionTip => '依赖第三方 api，仅供参考';
 
   @override
   String get listen => '监听';
@@ -1828,7 +1831,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scriptFailed => '脚本运行失败';
 
   @override
-  String get noResolve => '不解析IP';
+  String get noResolve => '不解析 IP';
 
   @override
   String get saveChanges => '是否保存更改？';
@@ -1968,7 +1971,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String urlTip(Object label) {
-    return '$label必须为URL';
+    return '$label必须为 URL';
   }
 
   @override
@@ -2004,7 +2007,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get batchImport => '批量导入';
 
   @override
-  String get batchUrlInputTip => '每行一个URL';
+  String get batchUrlInputTip => '每行一个 URL';
 
   @override
   String get batchLinkInputTip => '每行一个链接';
@@ -2055,13 +2058,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mixedPort => '混合端口';
 
   @override
-  String get socksPort => 'Socks端口';
+  String get socksPort => 'Socks 端口';
 
   @override
-  String get redirPort => 'Redir端口';
+  String get redirPort => 'Redir 端口';
 
   @override
-  String get tproxyPort => 'Tproxy端口';
+  String get tproxyPort => 'Tproxy 端口';
 
   @override
   String portTip(Object label) {
@@ -2078,7 +2081,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importFile => '通过文件导入';
 
   @override
-  String get importUrl => '通过URL导入';
+  String get importUrl => '通过 URL 导入';
 
   @override
   String get startFromScratch => '从零开始';
@@ -2104,7 +2107,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get destinationGeoIP => '目标地理定位';
 
   @override
-  String get destinationIPASN => '目标IP ASN';
+  String get destinationIPASN => '目标 IP ASN';
 
   @override
   String get specialProxy => '特殊代理';
@@ -2140,13 +2143,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connecting => '连接中…';
 
   @override
-  String get dnsHijacking => 'DNS劫持';
+  String get dnsHijacking => 'DNS 劫持';
 
   @override
   String get coreStatus => '核心状态';
 
   @override
-  String get appendSystemDns => '追加系统DNS';
+  String get appendSystemDns => '追加系统 DNS';
 
   @override
   String get editRule => '编辑规则';
@@ -2438,7 +2441,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get testWhenUsed => '使用时测试';
 
   @override
-  String get disableUDP => '禁用UDP';
+  String get disableUDP => '禁用 UDP';
 
   @override
   String get confirmDeleteProxyGroup => '确定要删除当前策略组吗？';
@@ -2465,7 +2468,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noResolveHostname => '不解析主机名';
 
   @override
-  String get matchSourceIp => '匹配来源IP';
+  String get matchSourceIp => '匹配来源 IP';
 
   @override
   String get basicInfo => '基础信息';
@@ -2576,10 +2579,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleActionProcessPathWildcardDesc => '使用进程路径通配符匹配，仅支持*和?通配符';
 
   @override
-  String get ruleActionProcessNameDesc => '使用进程匹配，在Android平台可以匹配包名';
+  String get ruleActionProcessNameDesc => '使用进程匹配，在 Android 平台可以匹配包名';
 
   @override
-  String get ruleActionProcessNameRegexDesc => '使用进程名称正则表达式匹配，在Android平台可以匹配包名';
+  String get ruleActionProcessNameRegexDesc =>
+      '使用进程名称正则表达式匹配，在 Android 平台可以匹配包名';
 
   @override
   String get ruleActionProcessNameWildcardDesc => '使用进程名称通配符匹配，仅支持*和?通配符';
@@ -2588,13 +2592,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleActionUidDesc => '匹配 Linux USER ID';
 
   @override
-  String get ruleActionNetworkDesc => '匹配TCP或者UDP';
+  String get ruleActionNetworkDesc => '匹配 TCP 或者 UDP';
 
   @override
-  String get ruleActionDscpDesc => '匹配DSCP标记（仅限 tproxy udp 入站）';
+  String get ruleActionDscpDesc => '匹配 DSCP 标记（仅限 tproxy udp 入站）';
 
   @override
-  String get ruleActionRuleSetDesc => '引用规则集合，需配置rule-providers';
+  String get ruleActionRuleSetDesc => '引用规则集合，需配置 rule-providers';
 
   @override
   String get ruleActionAndDesc => '逻辑规则 AND';
@@ -2625,7 +2629,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String invalidSubRule(Object subRule) {
-    return '$subRule 是一个无效的SUB_RULE';
+    return '$subRule 是一个无效的 SUB_RULE';
   }
 
   @override
@@ -2688,16 +2692,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get locationPermissionDesc =>
-      '根据系统要求，获取Wi-Fi名称需要您授予位置权限。Android 上请选择“始终允许”，否则应用在后台时无法获取 Wi-Fi 名称。';
+      '根据系统要求，获取 Wi-Fi 名称需要您授予位置权限。Android 上请选择“始终允许”，否则应用在后台时无法获取 Wi-Fi 名称。';
 
   @override
-  String get excludeSsids => '排除SSIDs';
+  String get excludeSsids => '排除 SSIDs';
 
   @override
   String get excludeSsidsDesc => '连接到被排除 SSID 的 Wi-Fi 时，将会自动切换应用运行状态。';
 
   @override
-  String get ssidsEmpty => 'SSIDs为空';
+  String get ssidsEmpty => 'SSIDs 为空';
 
   @override
   String get onDemand => '按需运行';
@@ -2707,10 +2711,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '位置权限已被拒绝，无法获取当前 Wi-Fi 名称。请前往系统设置手动开启位置权限。';
 
   @override
-  String get addSsid => '添加SSID';
+  String get addSsid => '添加 SSID';
 
   @override
-  String get editSsid => '编辑SSID';
+  String get editSsid => '编辑 SSID';
 
   @override
   String get authorized => '已授权';
@@ -2725,7 +2729,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resourceUpdateInterval => '自动更新间隔';
 
   @override
-  String get resourceUpdateIntervalTip => '自动更新间隔必须大于0';
+  String get resourceUpdateIntervalTip => '自动更新间隔必须大于 0';
 
   @override
   String get hours => '小时';
@@ -3004,7 +3008,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invalidProfileQrcode => '该二维码不包含配置文件链接';
 
   @override
-  String get dnsQueries => 'DNS查询';
+  String get dnsQueries => 'DNS 查询';
 
   @override
   String get recordType => '记录类型';
@@ -3265,7 +3269,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bypassPrivateRoute => '绕过私有路由地址';
 
   @override
-  String get disableIcmpForwarding => '禁用ICMP转发';
+  String get disableIcmpForwarding => '禁用 ICMP 转发';
 
   @override
   String get disableIcmpForwardingDesc => '禁用 ICMP 转发后，ping 不再显示真实延迟。';
@@ -3802,7 +3806,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectionStats => '连接统计';
 
   @override
-  String get connectionStatsDesc => '实时连接、最近请求、DNS查询';
+  String get connectionStatsDesc => '实时连接、最近请求、DNS 查询';
 
   @override
   String get memoryInfoDesc => '应用与内核占用的内存';
@@ -3853,13 +3857,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get allReferencedProxyProviders => '全部被引用的代理集';
 
   @override
-  String get clearDnsCache => '清除DNS缓存';
+  String get clearDnsCache => '清除 DNS 缓存';
 
   @override
-  String get dnsCacheCleared => 'DNS缓存已清除';
+  String get dnsCacheCleared => 'DNS 缓存已清除';
 
   @override
-  String get clearDnsCacheFailed => '清除DNS缓存失败';
+  String get clearDnsCacheFailed => '清除 DNS 缓存失败';
 
   @override
   String get select => '选中';
@@ -5048,4 +5052,667 @@ class AppLocalizationsZh extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get outboundIpAddress => '出站 IP 地址';
+
+  @override
+  String get config => '配置';
+
+  @override
+  String get advanced => '进阶';
+
+  @override
+  String get ipDetails => 'IP 详情';
+
+  @override
+  String get silentLaunchDesc => '静默启动时不显示窗口。';
+
+  @override
+  String get accessControlDesc => '访问控制决定哪些应用使用代理。';
+
+  @override
+  String get wakelock => '亮屏锁';
+
+  @override
+  String get secondaryDevelopmentBuild => '二次开发构建';
+
+  @override
+  String get addressHelp => 'WebDAV 服务器地址';
+
+  @override
+  String get authenticationDesc => '认证开启后，使用本地代理端口需要账号密码。';
+
+  @override
+  String get autoCloseConnectionsDesc => '自动关闭连接会在切换代理后断开已有连接。';
+
+  @override
+  String get sidebarBlurDesc => '背景模糊会让侧边栏透出窗口后方的桌面。';
+
+  @override
+  String get vpnEnableDesc => 'VPN 通过 VpnService 自动路由系统所有流量。';
+
+  @override
+  String get ntpStatusDesc => '开启 NTP 后从 NTP 服务器获取时间，而非系统时钟。';
+
+  @override
+  String get dialerProxyDesc => '拨号代理为连接 NTP 服务器使用的出站。';
+
+  @override
+  String get snifferStatusDesc => '域名嗅探从 TLS、HTTP、QUIC 流量中识别域名，供规则匹配。';
+
+  @override
+  String get overrideDestinationDesc => '覆盖目标地址使用嗅探到的域名替换原目标地址发起连接。';
+
+  @override
+  String get parsePureIpDesc => '解析纯 IP 会嗅探只有 IP 地址的连接。';
+
+  @override
+  String get skipDomainDesc => '嗅探到跳过域名中的域名时不予采用。';
+
+  @override
+  String get fakeipFilterModeDesc =>
+      'Fake-IP 过滤模式中，blacklist 排除匹配项，whitelist 仅用于匹配项，rule 按规则匹配。';
+
+  @override
+  String get ipv6InboundDesc => '开启 IPv6 后，VPN 允许 IPv6 入站。';
+
+  @override
+  String get interfaceNameDesc => '网卡名称为出站连接使用的网卡。';
+
+  @override
+  String get advancedConfigDesc => '进阶配置包含网络、DNS、附加规则与脚本。';
+
+  @override
+  String get singleAdd => '单条添加';
+
+  @override
+  String get batchAdd => '批量添加';
+
+  @override
+  String get batchListInputTip => '每行一项，也可用逗号分隔';
+
+  @override
+  String get batchMapInputTip => '每行一条，键和值之间用空格分隔';
+
+  @override
+  String get customProfileResources => '自定义配置资源';
+
+  @override
+  String get customProfileResourcesDesc =>
+      '自定义配置资源是你自行添加的代理、规则集、筛选与图标集，供自定义配置引用。';
+
+  @override
+  String get batteryOptimizationDesc => '忽略电池优化可保证应用在后台运行。';
+
+  @override
+  String get onDemandDesc => '按需运行会在连上排除的 Wi-Fi 时暂停代理。';
+
+  @override
+  String get blockConnection => '阻止连接';
+
+  @override
+  String get bypassPrivateRouteDesc => '开启绕过私有路由地址后，局域网、回环和组播地址不经过虚拟网卡。';
+
+  @override
+  String get excludeInterfaceDesc => '从这些网卡（如 docker0）进入的流量不经过虚拟网卡。';
+
+  @override
+  String get includeUidDesc => '只有这些用户 ID 的进程产生的流量经过虚拟网卡。';
+
+  @override
+  String get excludeUidDesc => '这些用户 ID 的进程产生的流量不经过虚拟网卡。';
+
+  @override
+  String get excludeSrcPortDesc => '源端口为这些端口的流量不经过虚拟网卡。';
+
+  @override
+  String get excludeDstPortDesc => '发往这些目标端口的流量不经过虚拟网卡。';
+
+  @override
+  String get emojiStyle => 'Emoji 字体';
+
+  @override
+  String get customFont => '自定义字体';
+
+  @override
+  String get nodeCount => '代理节点';
+
+  @override
+  String get ruleCount => '路由规则';
+
+  @override
+  String get providerCount => '外部资源';
+
+  @override
+  String get currentProfile => '当前配置';
+
+  @override
+  String get iconRules => '正则图标';
+
+  @override
+  String get iconRulesTip => '名称匹配该正则的策略组，会使用所选图标集中与其名称对应的图标。';
+
+  @override
+  String get invalidRegex => '正则表达式无效';
+
+  @override
+  String get iconSetRemoved => '图标集已被移除';
+
+  @override
+  String get iconRulesEmpty => '正则图标为空';
+
+  @override
+  String get addIconRule => '添加正则图标';
+
+  @override
+  String get editIconRule => '编辑正则图标';
+
+  @override
+  String get iconRuleHelp =>
+      '1. 完全匹配：如 ^YouTube\$ 仅匹配名称完全为 YouTube 的策略组。\n2. 关键词匹配：如 YouTube 可匹配所有名称包含 YouTube 的策略组。\n3. 多项匹配：如 (YouTube|Netflix|Disney) 可同时匹配多个流媒体策略组。\n4. 全局通配：如 .* 可匹配所有策略组，全部使用该 Icon 图标。\n5. 前缀与后缀：如 ^PROXY 匹配前缀， Auto\$ 匹配后缀；规则自上而下按序生效。';
+
+  @override
+  String get refreshGroupIcons => '刷新策略组图标';
+
+  @override
+  String get refreshGroupIconsTip => '清空所有已缓存的远程图标与图标集图片，重新同步远程图标集并拉取最新图标。';
+
+  @override
+  String get groupIconsRefreshed => '策略组图标已刷新';
+
+  @override
+  String get ipRiskAlert => 'IP 风险提示';
+
+  @override
+  String get ipRiskCheck => '纯净度检测';
+
+  @override
+  String get ipPurityExcellent => '优质';
+
+  @override
+  String get ipPurityGood => '良好';
+
+  @override
+  String get ipPurityNormal => '普通';
+
+  @override
+  String get ipPurityRisky => '风险';
+
+  @override
+  String get ipPurityGarbage => '狗屎';
+
+  @override
+  String get ipPurityNoteTitle => '纯净度说明';
+
+  @override
+  String get ipPurityNoteIntro =>
+      '纯净度（0–100）基于 Scamalytics 的风险标记与欺诈值综合计算，满分 100，分数越高越干净（90+ 优质 · 75–89 良好 · 50–74 普通 · 20–49 风险 · <20 狗屎）。';
+
+  @override
+  String get ipRiskScore => '欺诈值';
+
+  @override
+  String get ipRiskLow => '低风险';
+
+  @override
+  String get ipRiskMedium => '中风险';
+
+  @override
+  String get ipRiskHigh => '高风险';
+
+  @override
+  String get ipRiskVeryHigh => '极高风险';
+
+  @override
+  String get ipRiskHostingOrProxy => '机房或代理';
+
+  @override
+  String get ipRiskDatacenter => '数据中心';
+
+  @override
+  String get ipRiskResidentialProxy => '住宅代理';
+
+  @override
+  String get ipRiskBlacklist => '黑名单标记';
+
+  @override
+  String get ipRiskProxyType => '代理类型';
+
+  @override
+  String get ipRiskAnonymousVpn => '匿名 VPN';
+
+  @override
+  String get ipRiskTorExit => 'Tor 出口节点';
+
+  @override
+  String get ipRiskServer => '服务器';
+
+  @override
+  String get ipRiskPublicProxy => '公共代理';
+
+  @override
+  String get ipRiskWebProxy => 'Web 代理';
+
+  @override
+  String get ipRiskSearchRobot => '搜索引擎爬虫';
+
+  @override
+  String get ipRiskHostname => '主机名';
+
+  @override
+  String get ipRiskHint => '输入要查询的 IP';
+
+  @override
+  String get ipRiskInvalid => '请输入有效的公网 IP';
+
+  @override
+  String get ipRiskSource => '数据来源';
+
+  @override
+  String get ipRiskSources => 'Scamalytics 和 IPLocate.io';
+
+  @override
+  String get ipRiskAsn => 'ASN';
+
+  @override
+  String get ipRiskHomeBroadband => '优质原生 IP';
+
+  @override
+  String get ipRiskNoteTitle => '欺诈值说明';
+
+  @override
+  String ipRiskNoteDirect(Object score) {
+    return 'Scamalytics 能直接观测到该 IP 的网页流量，欺诈值 $score 代表其中疑似欺诈流量所占的比例。';
+  }
+
+  @override
+  String ipRiskNoteIndirect(Object score, Object isp) {
+    return 'Scamalytics 无法直接观测该 IP 的网页流量，欺诈值 $score 是依据 $isp 旗下 IP 的整体风险估算的。';
+  }
+
+  @override
+  String get ipRiskNoteGeneric =>
+      '欺诈值代表 Scamalytics 认为来自该 IP 的网页流量中疑似欺诈流量所占的比例，范围为 0–100。';
+
+  @override
+  String get ipRiskNoteAmount => '观测流量';
+
+  @override
+  String get ipRiskNoteAmountIsp => '运营商流量';
+
+  @override
+  String get ipRiskNoteShare => '疑似欺诈';
+
+  @override
+  String get ipRiskAmountLow => '较少';
+
+  @override
+  String get ipRiskAmountMedium => '中等';
+
+  @override
+  String get ipRiskAmountHigh => '较多';
+
+  @override
+  String get ipRiskShareLittle => '极少';
+
+  @override
+  String get ipRiskShareSome => '部分';
+
+  @override
+  String get ipRiskShareAlmostAll => '几乎全部';
+
+  @override
+  String get ipRiskNoteOwner => '所有者';
+
+  @override
+  String get ipRiskNoteConnection => '连接类型';
+
+  @override
+  String get ipRiskCommercialServer => '商业服务器';
+
+  @override
+  String get ipRiskNoteProxying => '可能在代理来自其他地区的流量，实际用户可能位于任何地方';
+
+  @override
+  String get ipRiskNoteWarningHigh => '如果看到来自该 IP 的网页流量，很可能是欺诈分子在活动。';
+
+  @override
+  String get ipRiskNoteWarningVeryHigh => '如果看到来自该 IP 的网页流量，极有可能是欺诈分子在活动。';
+
+  @override
+  String get ipRiskNoteFootnote => '以上评估仅针对网页流量，其他类型流量的风险可能不同。';
+
+  @override
+  String get ipRiskLocation => '国家 / 地区';
+
+  @override
+  String get ipRiskCity => '省份 / 城市';
+
+  @override
+  String get operatorOrAsn => '归属 / ASN';
+
+  @override
+  String get ipRiskFailed => '无法获取 IP 信息，请重试。';
+
+  @override
+  String get isp => '运营商';
+
+  @override
+  String get speedTest => '网速测试';
+
+  @override
+  String get speedTestStart => '开始测速';
+
+  @override
+  String get speedTestAgain => '重新测速';
+
+  @override
+  String get speedTestHistory => '测速记录';
+
+  @override
+  String get speedTestHistoryEmpty => '暂无测速记录';
+
+  @override
+  String get speedTestHistoryRetention => '保留 14 天';
+
+  @override
+  String get speedTestClearHistoryTip => '确定清空全部测速记录？';
+
+  @override
+  String get speedTestFollowRules => '跟随规则';
+
+  @override
+  String get speedTestOutbound => '出站';
+
+  @override
+  String get speedTestCoreStopped => '未启动 · 直连测速';
+
+  @override
+  String get speedTestReady => '准备就绪';
+
+  @override
+  String get speedTestConnecting => '连接中';
+
+  @override
+  String get speedTestPacketLoss => '丢包';
+
+  @override
+  String get speedTestJitter => '抖动';
+
+  @override
+  String get speedTestLoadedLatency => '负载延迟';
+
+  @override
+  String get speedTestResponsiveness => '响应性';
+
+  @override
+  String get speedTestDataUsed => '已用流量';
+
+  @override
+  String get speedTestServer => '测速服务器';
+
+  @override
+  String get speedTestServerAutoDesc => '自动选择 Speedtest 服务器';
+
+  @override
+  String get speedTestProtocol => '协议';
+
+  @override
+  String get speedTestMobileDataTip => '当前正在使用移动数据，一次测速可能消耗数百 MB 流量，是否继续？';
+
+  @override
+  String get speedTestErrorRejected => '测速请求被规则拦截';
+
+  @override
+  String get speedTestErrorRejectedDesc => '当前规则将测速域名指向了 REJECT，可更换出站后重试';
+
+  @override
+  String get speedTestErrorBlocked => '测速服务不可用';
+
+  @override
+  String speedTestErrorBlockedDesc(Object provider) {
+    return '出站节点可能屏蔽了 $provider 测速，可切换测速源或更换出站';
+  }
+
+  @override
+  String get speedTestErrorUnavailable => '无法连接测速服务';
+
+  @override
+  String get speedTestErrorTimeout => '连接测速服务超时';
+
+  @override
+  String get speedTestErrorNetworkDesc => '请检查出站是否可用后重试';
+
+  @override
+  String get speedTestChangeOutbound => '更换出站';
+
+  @override
+  String get speedTestSettings => '测速设置';
+
+  @override
+  String get speedTestDuration => '测试时长';
+
+  @override
+  String get speedTestConnections => '连接方式';
+
+  @override
+  String get speedTestSingleThread => '单线程';
+
+  @override
+  String get speedTestMultiThread => '多线程';
+
+  @override
+  String speedTestConnectionsDesc(Object count) {
+    return '多线程会并发 $count 条连接以跑满带宽';
+  }
+
+  @override
+  String get speedTestProtocolDesc =>
+      'HTTP/3 基于 QUIC (UDP)，不可用时依次回退到 HTTP/2、（HTTP/2 不可用时）HTTP/1.1';
+
+  @override
+  String speedTestProtocolFallback(Object protocol, Object fallback) {
+    return '$protocol 不可用，已回退到 $fallback';
+  }
+
+  @override
+  String get speedTestProbing => '探测中';
+
+  @override
+  String get speedTestRealtime => '实时速率';
+
+  @override
+  String get speedTestPeak => '峰值';
+
+  @override
+  String get speedTestQuality => '网络质量';
+
+  @override
+  String speedTestStreams(Object count) {
+    return '$count 条连接';
+  }
+
+  @override
+  String get speedTestManual => '手动指定';
+
+  @override
+  String get speedTestExitNode => '出站节点';
+
+  @override
+  String get speedTestRoute => '路由规则';
+
+  @override
+  String get speedTestCredit => '测速服务器由 Speedtest by Ookla 提供。';
+
+  @override
+  String get speedTestStop => '停止测速';
+
+  @override
+  String get trafficStats => '流量统计';
+
+  @override
+  String get trafficStatsDesc => '按日、周、月查看流量具体去向';
+
+  @override
+  String get trafficStatsDay => '日';
+
+  @override
+  String get trafficStatsWeek => '周';
+
+  @override
+  String get trafficStatsMonth => '月';
+
+  @override
+  String get trafficStatsTotal => '总流量';
+
+  @override
+  String get trafficStatsOverview => '流量概览';
+
+  @override
+  String get trafficStatsRunningTime => '累计运行';
+
+  @override
+  String get trafficStatsHourUnit => '小时';
+
+  @override
+  String get trafficStatsMinuteUnit => '分';
+
+  @override
+  String get trafficStatsTrend => '流量趋势';
+
+  @override
+  String get trafficStatsRuleHits => '规则命中';
+
+  @override
+  String trafficStatsHitCount(Object count) {
+    return '$count 次';
+  }
+
+  @override
+  String get trafficStatsRanking => '流量排行';
+
+  @override
+  String get trafficStatsNode => '节点';
+
+  @override
+  String get trafficStatsDisabled => '未开启流量统计';
+
+  @override
+  String get trafficStatsDisabledDesc => '开启后将按域名、进程、节点与规则本地统计每日流量使用情况。';
+
+  @override
+  String get trafficStatsEnable => '启用流量统计';
+
+  @override
+  String get trafficStatsEnableAction => '开启';
+
+  @override
+  String get trafficStatsDetail => '详细统计';
+
+  @override
+  String get trafficStatsDetailDesc => '记录域名、进程、节点、配置与规则的流量明细';
+
+  @override
+  String get trafficStatsSiteIcon => '网站图标';
+
+  @override
+  String get trafficStatsSiteIconDesc => '为域名排行获取并本地缓存网站图标';
+
+  @override
+  String get trafficStatsRetention => '数据保留期限';
+
+  @override
+  String trafficStatsMonths(num count) {
+    return '$count 个月';
+  }
+
+  @override
+  String get trafficStatsSettings => '统计设置';
+
+  @override
+  String get trafficStatsClearTip => '确定要清除所有已保存的流量统计数据吗？';
+
+  @override
+  String trafficStatsSince(Object date) {
+    return '统计自 $date';
+  }
+
+  @override
+  String get trafficStatsDetailOffTip => '当前未开启详细统计，仅记录总流量与时段趋势。';
+
+  @override
+  String get trafficStatsRefresh => '刷新';
+
+  @override
+  String get ipQuery => 'IP 查询';
+
+  @override
+  String get otherProfiles => '其他配置';
+
+  @override
+  String get customIcon => '自定义图标';
+
+  @override
+  String get remainingShort => '剩余';
+
+  @override
+  String get expired => '已过期';
+
+  @override
+  String get localFile => '本地文件';
+
+  @override
+  String get lastEdited => '上次编辑';
+
+  @override
+  String get builtIn => '内置';
+
+  @override
+  String get projectUrl => '项目地址';
+
+  @override
+  String get ipFlags => '命中标记';
+
+  @override
+  String get wakelockActiveChip => '常亮锁定';
+
+  @override
+  String get wakelockInactiveChip => '跟随系统';
+
+  @override
+  String get wakelockActiveDesc => '已阻止系统自动熄屏与休眠';
+
+  @override
+  String get wakelockInactiveDesc => '开启后可阻止系统自动熄屏与休眠';
+
+  @override
+  String get clockCard => '时钟';
+
+  @override
+  String get clockCardText => '自定义文案';
+
+  @override
+  String get clockCardAuthor => '署名';
+
+  @override
+  String get clockCardDefaultText => '一緒に頑張ろう';
+
+  @override
+  String get clockCardDefaultAuthor => '古河渚';
+
+  @override
+  String get clockCardPortraitImage => '竖屏横卡';
+
+  @override
+  String get clockCardLandscapeImage => '横屏竖卡';
+
+  @override
+  String get clockCardLandscapeImageHint => '横屏未单独设置时自动复用竖屏图片';
+
+  @override
+  String get clockCardSelectImage => '更换图片';
+
+  @override
+  String get clockCardResetImage => '重置';
 }

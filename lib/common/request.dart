@@ -15,13 +15,10 @@ import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
-<<<<<<< upstream-pre4
-=======
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
->>>>>>> custom
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show join;
 
@@ -122,10 +119,6 @@ class Request {
         );
   }
 
-<<<<<<< upstream-pre4
-  Future<Response<Uint8List>> getFileResponseForUrl(String url) async =>
-      _download<Uint8List>(url, ResponseType.bytes);
-=======
   Future<Response<Uint8List>> _downloadDirectViaCore(
     String url,
     ProviderReader read,
@@ -175,7 +168,6 @@ class Request {
       rethrow;
     }
   }
->>>>>>> custom
 
   Future<Uint8List?> getSiteIconBytes(
     String url, {

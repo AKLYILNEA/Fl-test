@@ -863,7 +863,6 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.detail),
   ]);
 
-<<<<<<< upstream-pre4
   static const backupRestore = Glyph([
     GlyphCircle(12, 12, 5.4),
     GlyphPolyline([
@@ -877,7 +876,8 @@ abstract final class AppGlyphs {
       GlyphVertex(3.54, 8.92),
       GlyphVertex(2.69, 5.84),
     ], role: GlyphRole.line),
-=======
+  ]);
+
   static const cloud = Glyph([
     GlyphPath(
       'M7.2 18.2H17.3A4.2 4.2 0 0 0 18.1 9.9A5.8 5.8 0 0 0 6.8 8.7A4.6 4.6 0 0 0 7.2 18.2Z',
@@ -893,7 +893,6 @@ abstract final class AppGlyphs {
       GlyphVertex(11.3, 14.8),
       GlyphVertex(14.6, 11.4),
     ], role: GlyphRole.detail),
->>>>>>> custom
   ]);
 
   static const link = Glyph([

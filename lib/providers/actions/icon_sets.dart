@@ -25,20 +25,6 @@ class IconSetsAction extends _$IconSetsAction {
   Future<IconSet> importContent(String fileName, String content) =>
       _create(_parse(content), fileName);
 
-<<<<<<< upstream-pre4
-  Future<IconSet> _create(
-    _Gallery content,
-    String fileName, {
-    String url = '',
-    String name = '',
-  }) async {
-    final set = IconSet(
-      id: snowflake.id,
-      name: _nameOf(name, content.name, fileName.fileStem),
-      url: url,
-      icons: content.icons,
-      lastUpdateTime: DateTime.now(),
-=======
   Future<IconSet> sync(IconSet iconSet, {bool fresh = false}) async {
     final before = await _stored(iconSet.id);
     final content = await _download(iconSet.url, fresh: fresh);
@@ -55,7 +41,6 @@ class IconSetsAction extends _$IconSetsAction {
     };
     return _put(
       base.copyWith(icons: content.icons, lastUpdateTime: DateTime.now()),
->>>>>>> custom
     );
     await database.into(database.iconSets).insert(set.toCompanion());
     return set;
@@ -83,16 +68,11 @@ class IconSetsAction extends _$IconSetsAction {
     return currentAppLocalizations.iconSets;
   }
 
-<<<<<<< upstream-pre4
-  Future<_Gallery> _download(String url) async {
-    final response = await request.getTextResponseForUrl(url);
-=======
   Future<({String name, List<IconSetIcon> icons})> _download(
     String url, {
     bool fresh = false,
   }) async {
     final response = await request.getTextResponseForUrl(url, fresh: fresh);
->>>>>>> custom
     return _parse(response.data ?? '');
   }
 

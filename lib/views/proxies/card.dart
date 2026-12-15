@@ -2,12 +2,8 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-<<<<<<< upstream-pre4
-import 'package:fl_clash/models/custom_proxy_names.dart';
-=======
 import 'package:fl_clash/features/ip_quality/ip_quality_sheet.dart';
 import 'package:fl_clash/features/speed_test/view.dart';
->>>>>>> custom
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';

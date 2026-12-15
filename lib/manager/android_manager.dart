@@ -50,18 +50,10 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
         service?.syncState(next);
       }
     });
-<<<<<<< upstream-pre4
-    ref.listenManual(
-      appSettingProvider.select((state) => state.trafficStatistics),
-      (_, next) => _setUsageRecording(next),
-      fireImmediately: true,
-    );
-    ref.read(setupActionProvider.notifier).observeService();
-=======
     // Keep upstream Android usage spooling off; custom Concord traffic_stats
     // persists directly in the core without extra SQLite or spool files.
     _setUsageRecording(false);
->>>>>>> custom
+    ref.read(setupActionProvider.notifier).observeService();
     service?.addListener(this);
     app?.onPackagesChanged = _reloadPackages;
   }

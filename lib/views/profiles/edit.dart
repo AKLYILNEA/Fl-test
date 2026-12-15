@@ -48,11 +48,8 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   late final TextEditingController _autoUpdateDurationController;
   late bool _autoUpdate;
   late bool _trustInbounds;
-<<<<<<< upstream-pre4
-=======
   late bool _directUpdate;
   Uint8List? _editedData;
->>>>>>> custom
   bool _attempted = false;
   bool _saving = false;
   final _fileInfoNotifier = ValueNotifier<FileInfo?>(null);
@@ -244,14 +241,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     });
   }
 
-<<<<<<< upstream-pre4
-  Future<EditorSaved?> _validate(EditorContent content) async {
-    final data = await content.readBytes();
-    if (!mounted) return null;
-    final issue = await ref
-        .read(profilesActionProvider.notifier)
-        .validateConfigWithData(data);
-=======
   void _setDirectUpdate(bool value) {
     if (_directUpdate == value) return;
     setState(() {
@@ -266,7 +255,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
           .validateConfigWithData(data),
       silence: false,
     );
->>>>>>> custom
     if (issue != null) {
       unawaited(
         dialogs.showAlert(

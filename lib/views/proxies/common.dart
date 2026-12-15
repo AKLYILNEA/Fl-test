@@ -8,24 +8,6 @@ import 'package:prism_ui/typography.dart';
 
 const proxyGridSpacing = 8.0;
 
-<<<<<<< upstream-pre4
-int getGroupColumns(ViewMode mode, double width, double gap) {
-  const minWidth = 360.0;
-  const maxColumns = 3;
-  return mode == ViewMode.mobile
-      ? 1
-      : ((width + gap) / (minWidth + gap)).floor().clamp(1, maxColumns);
-}
-
-double get listHeaderHeight {
-  final measure = globalState.measure;
-  return 20 +
-      measure.textHeight(AppTextStyle.callout) +
-      2 +
-      measure.textHeight(AppTextStyle.caption1) +
-      2;
-}
-=======
 double listHeaderHeightOf(Measure measure) =>
     20 +
     measure.textHeight(AppTextStyle.callout) +
@@ -34,7 +16,6 @@ double listHeaderHeightOf(Measure measure) =>
     2;
 
 double get listHeaderHeight => listHeaderHeightOf(globalState.measure);
->>>>>>> custom
 
 double getItemHeight(ProxyCardType proxyCardType, [Measure? measure]) {
   final resolvedMeasure = measure ?? globalState.measure;

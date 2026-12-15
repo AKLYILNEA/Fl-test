@@ -40,9 +40,6 @@ class SetupAction extends _$SetupAction
   var _switchDebouncePending = false;
 
   @override
-<<<<<<< upstream-pre4
-  void build() {}
-=======
   void build() {
     ref.onDispose(() {
       _runtime.stop();
@@ -74,7 +71,6 @@ class SetupAction extends _$SetupAction
         ref.read(appSettingProvider).showTrayTitle;
     return titled ? TrafficFeed.changesOnly : TrafficFeed.off;
   }
->>>>>>> custom
 
   /// Short debounce that coalesces rapid profile taps before pushing to Core,
   /// flushed immediately when navigating away or starting the VPN.
@@ -283,17 +279,10 @@ class SetupAction extends _$SetupAction
   });
 
   Future<bool> setRunning(bool running, {bool initialize = false}) {
-<<<<<<< upstream-pre4
-    if (running &&
-        !initialize &&
-        !ref.read(initProvider) &&
-        _preparing == null) {
-=======
     if (running) {
       flushPendingProfileSwitch();
     }
     if (running && !initialize && !ref.read(initProvider)) {
->>>>>>> custom
       return Future.value(true);
     }
     return _run(
@@ -642,8 +631,6 @@ class SetupAction extends _$SetupAction
     );
   }
 
-<<<<<<< upstream-pre4
-=======
   void adoptCoreGeneral(GeneralChange change) {
     if (Mode.values.asNameMap()[change.mode] case final mode?
         when mode != ref.read(patchClashConfigProvider).mode) {
@@ -685,7 +672,6 @@ class SetupAction extends _$SetupAction
     }
   }
 
->>>>>>> custom
   void changeMode(Mode mode) {
     ref
         .read(patchClashConfigProvider.notifier)

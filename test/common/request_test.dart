@@ -14,9 +14,6 @@ import 'package:fl_clash/core/api/core_api.dart';
 import 'package:fl_clash/core/backend.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
-<<<<<<< upstream-pre4
-import 'package:flutter_test/flutter_test.dart';
-=======
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
@@ -26,7 +23,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:riverpod/riverpod.dart';
->>>>>>> custom
 
 class _MockCoreApi extends Mock implements CoreApi {}
 

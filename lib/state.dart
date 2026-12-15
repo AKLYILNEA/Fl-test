@@ -84,16 +84,9 @@ class GlobalState {
     AppliedUnknown() => _fallbackConfigCounts,
   };
 
-<<<<<<< upstream-pre4
-  void addLog(Log log) {
-    if (isAttach) {
-      container.read(logsProvider.notifier).add(log);
-    }
-=======
   set lastConfigCounts(ConfigCounts? value) {
     _fallbackConfigCounts = value;
     configCountsNotifier.value = lastConfigCounts;
->>>>>>> custom
   }
 
   String get ua => container

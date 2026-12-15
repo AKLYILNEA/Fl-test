@@ -10,11 +10,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/app_icon.dart';
-<<<<<<< upstream-pre4
 import 'package:fl_clash/plugins/service.dart';
-=======
 import 'package:fl_clash/providers/config.dart';
->>>>>>> custom
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/profile_provider_cache.dart';
 import 'package:flutter/services.dart';
