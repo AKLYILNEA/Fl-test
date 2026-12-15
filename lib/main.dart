@@ -50,6 +50,7 @@ void main() {
         request.attach(
           proxyFor: (uri) => FlClashHttpOverrides.findProxyFor(container, uri),
           userAgent: () => globalState.ua,
+          read: container.read,
         );
         runApp(buildAppRoot(container));
       } catch (e, s) {

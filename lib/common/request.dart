@@ -38,13 +38,16 @@ class Request {
 
   String Function(Uri uri)? _proxyFor;
   String Function()? _userAgent;
+  ProviderReader? _read;
 
   void attach({
     required String Function(Uri uri) proxyFor,
     required String Function() userAgent,
+    ProviderReader? read,
   }) {
     _proxyFor = proxyFor;
     _userAgent = userAgent;
+    _read = read;
   }
 
   Request() {

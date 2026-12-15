@@ -123,7 +123,7 @@ void main() {
 
   group('a set changed while it downloads', () {
     late IconSet saved;
-    late Future<IconSet?> syncing;
+    late Future<IconSet> syncing;
 
     setUp(() async {
       body = _iconSetJson('Qure', ['Proxy']);
@@ -150,7 +150,9 @@ void main() {
     });
 
     test('keeps its new name and takes the new icons', () async {
-      await action().edit(saved, 'Renamed');
+      container
+          .read(iconSetsProvider.notifier)
+          .put(saved.copyWith(name: 'Renamed'));
       await pumpEventQueue();
 
       await download();
@@ -185,7 +187,7 @@ void main() {
   );
 
   test('a file import falls back to the file name', () async {
-    await action().importContent(
+    action().importContent(
       'My icons.json',
       '{"icons": [{"url": "https://example.com/a.png"}]}',
     );

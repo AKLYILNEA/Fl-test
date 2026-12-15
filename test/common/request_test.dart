@@ -794,7 +794,12 @@ void main() {
       addTearDown(container.dispose);
       globalState.container = container;
 
-      final req = Request()..attach(container.read);
+      final req = Request()
+        ..attach(
+          proxyFor: (_) => 'DIRECT',
+          userAgent: () => 'test',
+          read: container.read,
+        );
       final res = await req.getFileResponseForUrl(
         'https://user:pass@sub.example.com/profile.yaml',
         direct: true,
