@@ -34,6 +34,29 @@ final _serverSites = {
 };
 
 void main() {
+  test(
+    'Tailscale upstream follows a local rename and counts as a reference',
+    () {
+      const original = ProfileOverrides(tailscaleDialerProxy: 'X');
+      expect(
+        const ProfileOverrides().toJson(),
+        isNot(contains('tailscale-dialer-proxy')),
+      );
+      expect(ProfileOverrides.fromJson({}).tailscaleDialerProxy, isNull);
+      final renamed = original.renamedProxies({'X': 'Y'});
+      expect(renamed.toJson()['tailscale-dialer-proxy'], 'Y');
+      expect(
+        proxyNamesInUse(
+          {'X', 'Y'},
+          groups: [],
+          ruleTargets: [],
+          dialerTargets: [],
+          overrides: renamed,
+        ),
+        {'Y'},
+      );
+    },
+  );
   group('DNS servers', () {
     test('name the last fragment part without a value, decoded, and a ts or '
         'et host', () {

@@ -698,15 +698,6 @@ void main() {
   });
 
   test('recreates the cached HTTP client when HttpOverrides changes', () async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    globalState.container = container;
-    globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
-      packageName: 'com.follow.clash',
-      version: '1.0.0',
-      buildNumber: '1',
-    );
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     server.listen((req) async {

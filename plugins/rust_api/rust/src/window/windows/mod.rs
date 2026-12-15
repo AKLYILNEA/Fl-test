@@ -34,7 +34,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     MINMAXINFO, NCCALCSIZE_PARAMS, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
     SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MAXIMIZE, SW_NORMAL, SW_SHOW,
-    SW_SHOWMINIMIZED, WINDOWPLACEMENT, WINDOWPOS, WM_CLOSE, WM_COPYDATA, WM_DESTROY,
+    SW_SHOWMINIMIZED, WINDOWPLACEMENT, WINDOWPOS, WM_CLOSE, WM_COPYDATA, WM_DESTROY, WM_ERASEBKGND,
     WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WM_SIZE,
     WM_SYSCOMMAND, WM_TIMER, WM_WINDOWPOSCHANGED, WS_EX_TOPMOST, WS_MAXIMIZEBOX,
     WS_OVERLAPPEDWINDOW, WS_THICKFRAME,
@@ -393,6 +393,10 @@ fn handle_message(
             state.place_view();
             Some(0)
         }
+        // The view covers the client area. With the erase left to DefWindowProc,
+        // the first composition after a show was seen to draw one white frame
+        // under the sidebar blur; with it claimed, none was.
+        WM_ERASEBKGND => Some(1),
         WM_PAINT => {
             let border = state.top_border_height();
             if border == 0 {
@@ -888,4 +892,15 @@ pub fn start_dragging() -> Result<(), String> {
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_claims_the_erase_of_its_background() {
+        let handled = STATE.with(|state| handle_message(state, null_mut(), WM_ERASEBKGND, 0, 0));
+        assert_eq!(handled, Some(1));
+    }
 }

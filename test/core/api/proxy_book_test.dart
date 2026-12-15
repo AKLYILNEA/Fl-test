@@ -1,6 +1,8 @@
 import 'package:fl_clash/core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/core_mocks.dart';
+
 GroupInfo _group(String name, {String? now}) => GroupInfo(
   name: name,
   type: 'Selector',
@@ -20,7 +22,7 @@ void main() {
   setUp(() {
     book = ProxyBook()
       ..apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['G'],
             groups: [_group('G', now: 'a')],
@@ -76,7 +78,7 @@ void main() {
   });
 
   test('a Core with no config lists nothing and leaves nothing behind', () {
-    book.apply(const ProxiesReset(ProxyGroupsDto()));
+    book.apply(const DecodedProxiesReset(ProxyGroupsDto()));
 
     expect(book.order, isEmpty);
     expect(book.groupOf('G'), isNull);
@@ -94,7 +96,9 @@ void main() {
 
   test('a snapshot replaces everything', () {
     book.apply(
-      ProxiesReset(ProxyGroupsDto(order: const ['H'], groups: [_group('H')])),
+      DecodedProxiesReset(
+        ProxyGroupsDto(order: const ['H'], groups: [_group('H')]),
+      ),
     );
 
     expect(book.order, ['H']);

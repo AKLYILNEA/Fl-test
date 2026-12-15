@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/usage_period.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show basename;
@@ -47,9 +48,6 @@ class UsageSample {
 }
 
 typedef UsageStored = ({int id, List<UsageSample> samples});
-
-/// A calendar day as `yyyymmdd`, in the zone the traffic was recorded in.
-int usageDay(DateTime time) => time.year * 10000 + time.month * 100 + time.day;
 
 class UsageSum {
   const UsageSum({

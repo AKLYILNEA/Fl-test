@@ -667,6 +667,76 @@ class AppLocalizationsEn extends AppLocalizations {
   String get requests => 'Requests';
 
   @override
+  String get captureOverview => 'Capture overview';
+
+  @override
+  String get captureSnapshot => 'HTTP snapshot';
+
+  @override
+  String get captureUnread => 'HTTP not read yet';
+
+  @override
+  String get captureRecording => 'Capturing';
+
+  @override
+  String get captureInactive => 'HTTP capture off';
+
+  @override
+  String get captureLive => 'Live now';
+
+  @override
+  String get captureFailures => 'Dial failures';
+
+  @override
+  String get captureRetained => 'In the log';
+
+  @override
+  String get captureThroughput => 'Throughput';
+
+  @override
+  String get captureQuality => 'Routing & quality';
+
+  @override
+  String captureRecent(Object count) {
+    return 'Last $count connections';
+  }
+
+  @override
+  String get captureHttpMean => 'Avg. HTTP';
+
+  @override
+  String get captureDnsMean => 'Avg. DNS';
+
+  @override
+  String get captureHitRate => 'Hit rate';
+
+  @override
+  String get captureSuccessRate => 'Success';
+
+  @override
+  String get captureHosts => 'Top hosts';
+
+  @override
+  String get captureCount => 'Count';
+
+  @override
+  String get captureByCount => 'By count';
+
+  @override
+  String get captureByTraffic => 'By traffic';
+
+  @override
+  String get captureBlocked => 'Blocked';
+
+  @override
+  String get captureMixed => 'Multiple';
+
+  @override
+  String captureSamples(Object count) {
+    return 'Last $count HTTP requests';
+  }
+
+  @override
   String get recentRequests => 'Recent requests';
 
   @override
@@ -1013,6 +1083,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundBlur => 'Background blur';
+
+  @override
+  String get listIcons => 'List icons';
+
+  @override
+  String get filledIcons => 'Filled icons';
 
   @override
   String get liquidGlass => 'Liquid Glass';
@@ -1517,6 +1593,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyEnvVar => 'Copy environment variables';
 
   @override
+  String get memoryCardSettings => 'Memory card settings';
+
+  @override
+  String get memoryDistribution => 'Breakdown';
+
+  @override
+  String get memoryTrend => 'Trend';
+
+  @override
+  String secondsAgoShort(Object count) {
+    return '${count}s ago';
+  }
+
+  @override
   String get memoryInfo => 'Memory info';
 
   @override
@@ -1526,40 +1616,190 @@ class AppLocalizationsEn extends AppLocalizations {
   String get releaseMemory => 'Release memory';
 
   @override
-  String get memoryCoreHeapInuse => 'Heap in use';
-
-  @override
-  String get memoryCoreHeapIdle => 'Heap idle';
-
-  @override
-  String get memoryCoreStack => 'Goroutine stacks';
-
-  @override
-  String get memoryCoreRuntime => 'Runtime overhead';
-
-  @override
   String get memoryCoreNotRunning => 'Core is not running';
 
   @override
-  String get memoryAppResident => 'Resident memory';
+  String get memoryStale => 'Update failed. Showing the last reading.';
 
   @override
-  String get memoryAppShared => 'App & shared';
+  String get memoryBody => 'MITM body pool';
+
+  @override
+  String get memoryCapture => 'Captures';
+
+  @override
+  String get memoryQuickJs => 'QuickJS quota';
+
+  @override
+  String get memoryJq => 'jq parse trees';
+
+  @override
+  String get memoryUdpFlows => 'UDP flows';
+
+  @override
+  String get memoryDns => 'Main DNS cache';
+
+  @override
+  String get memoryRules => 'Main rule table';
+
+  @override
+  String get memoryProgramEstimated => 'Rule program (incl. table)';
+
+  @override
+  String get memoryProviderCount => 'Rule sets';
+
+  @override
+  String get memoryProviderEstimated => 'Rule sets (est.)';
+
+  @override
+  String get memoryCachedLeafCount => 'Cached leaf certificates';
+
+  @override
+  String get memoryCachedLeafDer => 'Leaf certificates (DER)';
+
+  @override
+  String get memoryRecordEstimated => 'Connection records (est.)';
+
+  @override
+  String get memoryUdpStateEstimated => 'UDP state (est.)';
+
+  @override
+  String get memoryCacheEntries => 'DNS cache entries';
+
+  @override
+  String get memoryCacheStorageEstimated => 'DNS cache (est.)';
+
+  @override
+  String get memoryFakeIpV4 => 'Fake-IP (IPv4)';
+
+  @override
+  String get memoryFakeIpV6 => 'Fake-IP (IPv6)';
+
+  @override
+  String get memoryFakeIpStorageEstimated => 'Fake-IP storage (est.)';
+
+  @override
+  String get memoryIpSource => 'GeoIP source size';
+
+  @override
+  String get memoryAsnSource => 'ASN source size';
+
+  @override
+  String get memorySiteEstimated => 'GeoSite (est.)';
+
+  @override
+  String get memorySiteCount => 'GeoSite sets';
+
+  @override
+  String get memoryRssAnon => 'Anonymous RSS';
+
+  @override
+  String get memoryRssFile => 'File-backed RSS';
+
+  @override
+  String get memoryRssShmem => 'Shared memory RSS';
+
+  @override
+  String get memoryPhysicalFootprint => 'Physical footprint';
+
+  @override
+  String get memoryPrivateCommit => 'Private commit';
+
+  @override
+  String get memoryNativeHeapInUse => 'Native heap in use';
+
+  @override
+  String get memoryNativeHeapReserved => 'Native heap reserved';
+
+  @override
+  String get memoryProcess => 'Process memory';
+
+  @override
+  String get memoryTailscale => 'Tailscale (including Go runtime)';
+
+  @override
+  String get memoryGoNote =>
+      'The Go runtime reports this Tailscale value. The system measures memory differently.';
+
+  @override
+  String get memoryBuffers => 'Idle shared buffers';
+
+  @override
+  String get memoryJsSlots => 'QuickJS slots';
+
+  @override
+  String get memoryJqSlots => 'jq slots';
+
+  @override
+  String get memoryNat => 'NAT slots';
+
+  @override
+  String get memoryRuleCount => 'Main rules';
+
+  @override
+  String get memoryDiagnostics => 'Diagnostics';
+
+  @override
+  String get memoryScriptNetwork => 'Scripts and network';
+
+  @override
+  String get memoryRx => 'Packets received';
+
+  @override
+  String get memoryDrop => 'Dropped packets';
+
+  @override
+  String get memoryTxErrors => 'Send errors';
+
+  @override
+  String get memoryHijack => 'DNS interceptions';
+
+  @override
+  String get memoryIcmp => 'ICMP echoes';
+
+  @override
+  String get memoryTcpActive => 'Active TCP connections';
+
+  @override
+  String get memoryTcpAccepted => 'TCP connections accepted';
+
+  @override
+  String get memoryTcpRefused => 'TCP connections refused';
+
+  @override
+  String get memoryUdpSessions => 'UDP sessions';
+
+  @override
+  String get memoryUdpPackets => 'UDP packets received';
+
+  @override
+  String get memoryUdpReplies => 'UDP replies';
+
+  @override
+  String get memoryUdpOversize => 'Oversized UDP packets';
+
+  @override
+  String get memoryRuntime => 'Tokio runtime';
+
+  @override
+  String get memoryWorkers => 'Worker threads';
+
+  @override
+  String get memoryTasks => 'Live tasks';
+
+  @override
+  String get memoryQueue => 'Global ready queue';
 
   @override
   String get memoryEstimateDesc =>
       'Estimated from process resident memory; it may differ from what the system reports.';
 
   @override
-  String get memoryEstimateSharedDesc =>
-      'The Core runs inside the app process. Its share is estimated from runtime stats, and the rest counts as app and shared memory.';
-
-  @override
-  String get memoryReleased => 'Memory released';
+  String get memoryReleased => 'Memory release requested';
 
   @override
   String memoryReleasedSize(Object size) {
-    return 'Released $size';
+    return 'Observed memory decrease of $size';
   }
 
   @override
@@ -3802,16 +4042,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String customImportDroppedSubRules(num count, Object label) {
+  String customImportSkipped(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          '$label SUB-RULE rules were dropped, since custom profiles do not support sub-rules',
-      one:
-          '1 SUB-RULE rule was dropped, since custom profiles do not support sub-rules',
+      other: '$count settings',
+      one: '1 setting',
     );
-    return '$_temp0';
+    return 'Skipped $_temp0 the editor does not support';
   }
 
   @override
@@ -4604,6 +4842,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveStatus => 'Live status';
 
   @override
+  String get coreDisconnected => 'Core disconnected';
+
+  @override
+  String get serviceStillRunning =>
+      'The service is still running. Reconnect to the core to manage it.';
+
+  @override
   String get coreStopped => 'Core stopped';
 
   @override
@@ -4787,6 +5032,136 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enableTailscale => 'Enable Tailscale';
 
   @override
+  String get tailnetProxy => 'Upstream proxy';
+
+  @override
+  String tailnetProxyNote(Object name) {
+    return 'Tailscale uses this proxy for its own connections. This setting applies only to “$name”. Each profile has its own setting.';
+  }
+
+  @override
+  String get tailnetProxyNoProfile => 'Select a profile to set a proxy.';
+
+  @override
+  String get tailnetSettings => 'Tailscale settings';
+
+  @override
+  String get tailnetViewStatus => 'View Tailscale status';
+
+  @override
+  String get tailnetThisDevice => 'This device';
+
+  @override
+  String get tailnetEnableHint =>
+      'Enable Tailscale to connect to devices on your network.';
+
+  @override
+  String get tailnetWaiting => 'Waiting for service';
+
+  @override
+  String get tailnetLoginFailed => 'Sign-in failed';
+
+  @override
+  String get tailnetNewLink => 'Get a new link';
+
+  @override
+  String get tailnetStartHint =>
+      'Tailscale will connect automatically when the FlClash service starts.';
+
+  @override
+  String get tailnetRetryHint =>
+      'Retrying checks the Tailscale status again without restarting the connection.';
+
+  @override
+  String get tailnetFailureHint =>
+      'Check your network connection and control server address.';
+
+  @override
+  String get tailnetWatchFailed => 'Could not read the network status';
+
+  @override
+  String get tailnetEmpty => 'No other devices';
+
+  @override
+  String get tailnetPeerGone => 'This device is no longer available.';
+
+  @override
+  String get tailnetCurrentExit => 'Current exit';
+
+  @override
+  String get tailnetExitOption => 'Can be an exit';
+
+  @override
+  String tailnetRouteCount(Object count) {
+    return 'Subnet routes ($count)';
+  }
+
+  @override
+  String get tailnetNoExit => 'No exit node';
+
+  @override
+  String get tailnetUnavailable => 'Unavailable';
+
+  @override
+  String get tailnetNoCandidates => 'No available devices';
+
+  @override
+  String tailnetSwitching(Object name) {
+    return 'Switching to $name…';
+  }
+
+  @override
+  String tailnetSavedExit(Object name) {
+    return 'Saved exit node: $name';
+  }
+
+  @override
+  String get tailnetCheckExit =>
+      'Check the current exit node before trying again.';
+
+  @override
+  String get tailnetRouting => 'Routing';
+
+  @override
+  String get tailnetOfficial => 'Tailscale';
+
+  @override
+  String get tailnetBrowser => 'Sign in with a browser';
+
+  @override
+  String get tailnetChange => 'Change Tailscale settings?';
+
+  @override
+  String get tailnetTurnOff => 'Turn off Tailscale?';
+
+  @override
+  String get tailnetReconnect => 'Change and reconnect';
+
+  @override
+  String get tailnetReconnectTip => 'Tailscale will disconnect and reconnect.';
+
+  @override
+  String get tailnetMayInterrupt =>
+      'This may interrupt the current Tailscale connection.';
+
+  @override
+  String get tailnetJoinAgain =>
+      'Tailscale will restart the connection process. You may need to sign in or request approval again.';
+
+  @override
+  String get tailnetStopTip =>
+      'Any active Tailscale connection will end. This device won’t reconnect automatically.';
+
+  @override
+  String get tailnetSignInAgain => 'You may need to sign in again.';
+
+  @override
+  String get tailnetSend => 'Sent';
+
+  @override
+  String get tailnetReceive => 'Received';
+
+  @override
   String get tailnetOff => 'Off';
 
   @override
@@ -4800,9 +5175,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tailnetFailed => 'Error';
-
-  @override
-  String get localAddress => 'This device’s address';
 
   @override
   String get meshTunOffNote =>
@@ -4852,12 +5224,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Optional, empty uses official Tailscale';
 
   @override
-  String get authKeyEmptyTip => 'Optional, empty signs in by browser';
-
-  @override
-  String get advancedOptions => 'Advanced';
-
-  @override
   String get ephemeralDevice => 'Ephemeral device';
 
   @override
@@ -4872,7 +5238,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signOutAuthKeyTip =>
-      'The saved auth key won’t be used again. To sign in with a key, enter a new one.';
+      'This node’s auth key won’t be used automatically again on this device.';
 
   @override
   String onlineDevices(Object count) {
@@ -4937,9 +5303,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tailnetFailedTitle => 'Tailscale could not connect';
-
-  @override
-  String get manage => 'Manage';
 
   @override
   String get notSignedIn => 'Not signed in';

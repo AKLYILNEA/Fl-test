@@ -241,8 +241,7 @@ class _ColorSwatches extends ConsumerWidget {
 
   static const double _minGap = 6;
 
-  // Lines the dots, not their selection rings, up with the rows' text.
-  static const double _inset = 16 - (_ColorSwatch.size - _ColorSwatch.dot) / 2;
+  static const double _ring = (_ColorSwatch.size - _ColorSwatch.dot) / 2;
 
   final List<int?> colors;
   final int? selected;
@@ -260,7 +259,8 @@ class _ColorSwatches extends ConsumerWidget {
         .watch(dynamicColorProvider)
         .seedOf(Theme.of(context).brightness);
     return Container(
-      padding: const EdgeInsets.all(_inset),
+      // Lines the dots, not their selection rings, up with the rows' text.
+      padding: EdgeInsets.all(context.listInsets.leading - _ring),
       decoration: ShapeDecoration(
         color: level.colorOf(colorScheme),
         shape: AppShape.xl,

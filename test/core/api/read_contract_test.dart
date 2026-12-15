@@ -39,6 +39,7 @@ _Vocabulary _enum<T extends Enum>(
 /// Each closed set of strings of the schema that Dart reads into an enum, by
 /// its name in `$defs`.
 final Map<String, _Vocabulary> _vocabularies = {
+  'StatsView': _enum(StatsView.values),
   'EngineState': _enum(
     EngineState.values,
     parse: EngineState.parse,
@@ -59,6 +60,7 @@ final Map<String, _Vocabulary> _vocabularies = {
     parse: (name) => logOf(LogEntry(level: name, time: 0, text: '')).logLevel,
   ),
   'ProviderKind': _enum(ProviderKindDto.values, parse: ProviderKindDto.parse),
+  'TunnelMode': _enum(Mode.values),
   'ConnectionFailureKind': _enum(ConnectionFailureKind.values),
   'ConnectionEndReason': _enum(ConnectionEndReason.values),
   'ResourceKind': _enum(ResourceKind.values),
@@ -127,6 +129,7 @@ const _argumentTypes = {
 /// a value it does not know reaches the views as text, not as a decode.
 const _keptAsText = {
   'DelayRunEvent',
+  'FindProcessMode',
   'Network',
   'MeshState',
   'MeshPath',

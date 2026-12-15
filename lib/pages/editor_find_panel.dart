@@ -315,7 +315,6 @@ class _FindOptionToggle extends StatelessWidget {
           minimumSize: Size.square(TonalButtonSize.compact.button),
           padding: EdgeInsets.zero,
           iconSize: TonalButtonSize.compact.icon,
-          visualDensity: VisualDensity.standard,
           tapTargetSize: TapTargetSize.shrinkWrap,
           pressLook: PressLook.none,
           ringStandsOff: selected,

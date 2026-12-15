@@ -11,15 +11,13 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     ClashProvider provider, {
     ClashProvider? previous,
     List<int>? content,
-    bool refresh = false,
   }) async {
     final before = await _stored(provider.id);
     final download =
-        provider.isRemote &&
-        (refresh || provider.fileName != previous?.fileName);
+        provider.isRemote && provider.fileName != previous?.fileName;
     final read = switch (content) {
       final content? => await _writeContent(provider, content),
-      null when download => await _download(provider),
+      null when download => provider.withInfo(await _download(provider)),
       null => provider,
     };
     final latest = before == null ? null : await _stored(provider.id);
@@ -67,14 +65,10 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     return rows.where((item) => item.id == id).firstOrNull;
   }
 
-  Future<ClashProvider> _download(ClashProvider provider) async {
+  Future<RuleSetInfo> _download(ClashProvider provider) async {
     // Made here, or a Core running as root would create it as its own.
     await File(await provider.path).parent.create(recursive: true);
-    final info = await _core.api.inspectRules(
-      provider.fileName,
-      url: provider.url,
-    );
-    return provider.withInfo(info);
+    return _core.api.inspectRules(provider.fileName, url: provider.url);
   }
 
   Future<ClashProvider> _writeContent(
@@ -109,11 +103,16 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     return null;
   }
 
-  Future<void> syncRemote(ClashProvider provider) async {
-    final next = await _download(provider);
-    if (next != provider) {
-      await database.clashProviders.put(next.toCompanion());
-    }
+  Future<void> refreshProvider(ClashProvider provider) async {
+    final saved = await syncRemote(provider);
+    if (saved != null) unawaited(_reloadIfReferenced(saved));
+  }
+
+  Future<ClashProvider?> syncRemote(ClashProvider provider) async {
+    final info = await _download(provider);
+    final saved = await database.clashProvidersDao.refresh(provider, info);
+    if (saved == null) await _clearCache(provider);
+    return saved;
   }
 
   /// Backups leave remote sets out.
@@ -126,11 +125,7 @@ class ClashProvidersAction extends _$ClashProvidersAction {
       return provider;
     }
     try {
-      final next = await _download(provider);
-      if (next != provider) {
-        await database.clashProviders.put(next.toCompanion());
-      }
-      return next;
+      return await syncRemote(provider) ?? provider;
     } catch (e) {
       commonPrint.log(
         'prepare rule set ${provider.label}: $e',

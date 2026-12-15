@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/banner.dart';
 
 class AndroidManager extends ConsumerStatefulWidget {
   final Widget child;
@@ -29,6 +29,14 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     ) {
       app?.updateExcludeFromRecents(next);
     }, fireImmediately: true);
+    ref.listenManual(appSettingProvider.select((state) => state.autoLaunch), (
+      prev,
+      next,
+    ) {
+      if (prev != next) {
+        unawaited(autoLaunch?.updateStatus(next));
+      }
+    });
     ref.listenManual(loadedLocaleProvider, (prev, next) {
       if (prev != null && prev != next && !safeModeBuild) {
         app?.initShortcuts();
@@ -45,6 +53,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     // Keep upstream Android usage spooling off; custom Concord traffic_stats
     // persists directly in the core without extra SQLite or spool files.
     _setUsageRecording(false);
+    ref.read(setupActionProvider.notifier).observeService();
     service?.addListener(this);
     app?.onPackagesChanged = _reloadPackages;
   }
@@ -92,21 +101,21 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   }
 
   @override
-  void onServiceStopped(int revision, [ServiceStartFailure? failure]) {
-    unawaited(_adoptServiceStop(revision, failure));
-    super.onServiceStopped(revision, failure);
+  Future<bool> onServiceStart() async {
+    final taken = await ref
+        .read(setupActionProvider.notifier)
+        .takeServiceStart();
+    if (taken) unawaited(app?.tip(currentAppLocalizations.startVpn));
+    return taken;
   }
 
-  Future<void> _adoptServiceStop(
-    int revision,
-    ServiceStartFailure? failure,
-  ) async {
-    final adopted = await ref
-        .read(setupActionProvider.notifier)
-        .adoptServiceStop(revision);
-    if (adopted && failure != null) {
-      dialogs.showBanner(failure.label, level: BannerLevel.error);
-    }
+  @override
+  void onServiceStopped(int revision, [int? control]) {
+    unawaited(
+      ref
+          .read(setupActionProvider.notifier)
+          .resetTrafficOnServiceStop(revision, control),
+    );
   }
 
   @override

@@ -665,6 +665,76 @@ class AppLocalizationsRu extends AppLocalizations {
   String get requests => 'Запросы';
 
   @override
+  String get captureOverview => 'Обзор захвата';
+
+  @override
+  String get captureSnapshot => 'Снимок HTTP';
+
+  @override
+  String get captureUnread => 'HTTP ещё не загружен';
+
+  @override
+  String get captureRecording => 'Запись';
+
+  @override
+  String get captureInactive => 'Захват HTTP выкл.';
+
+  @override
+  String get captureLive => 'Активные';
+
+  @override
+  String get captureFailures => 'Ошибки связи';
+
+  @override
+  String get captureRetained => 'В журнале';
+
+  @override
+  String get captureThroughput => 'Скорость';
+
+  @override
+  String get captureQuality => 'Маршруты и качество';
+
+  @override
+  String captureRecent(Object count) {
+    return 'Подключений: $count';
+  }
+
+  @override
+  String get captureHttpMean => 'HTTP в среднем';
+
+  @override
+  String get captureDnsMean => 'DNS в среднем';
+
+  @override
+  String get captureHitRate => 'Из кэша';
+
+  @override
+  String get captureSuccessRate => 'Успех';
+
+  @override
+  String get captureHosts => 'Топ хостов';
+
+  @override
+  String get captureCount => 'Число';
+
+  @override
+  String get captureByCount => 'По числу';
+
+  @override
+  String get captureByTraffic => 'По трафику';
+
+  @override
+  String get captureBlocked => 'Блок';
+
+  @override
+  String get captureMixed => 'Несколько';
+
+  @override
+  String captureSamples(Object count) {
+    return 'Последние HTTP-запросы ($count)';
+  }
+
+  @override
   String get recentRequests => 'Последние запросы';
 
   @override
@@ -1013,6 +1083,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backgroundBlur => 'Размытие фона';
+
+  @override
+  String get listIcons => 'Значки списков';
+
+  @override
+  String get filledIcons => 'Заполненные значки';
 
   @override
   String get liquidGlass => 'Жидкое стекло';
@@ -1518,6 +1594,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get copyEnvVar => 'Копировать переменные окружения';
 
   @override
+  String get memoryCardSettings => 'Настройки карточки памяти';
+
+  @override
+  String get memoryDistribution => 'Распределение';
+
+  @override
+  String get memoryTrend => 'Динамика';
+
+  @override
+  String secondsAgoShort(Object count) {
+    return '$count с назад';
+  }
+
+  @override
   String get memoryInfo => 'Память';
 
   @override
@@ -1527,40 +1617,191 @@ class AppLocalizationsRu extends AppLocalizations {
   String get releaseMemory => 'Освободить память';
 
   @override
-  String get memoryCoreHeapInuse => 'Используемая куча';
-
-  @override
-  String get memoryCoreHeapIdle => 'Свободная куча';
-
-  @override
-  String get memoryCoreStack => 'Стеки горутин';
-
-  @override
-  String get memoryCoreRuntime => 'Накладные расходы среды';
-
-  @override
   String get memoryCoreNotRunning => 'Ядро не запущено';
 
   @override
-  String get memoryAppResident => 'Резидентная память';
+  String get memoryStale =>
+      'Не удалось обновить данные. Показаны предыдущие значения.';
 
   @override
-  String get memoryAppShared => 'Приложение и общая';
+  String get memoryBody => 'Пул тел MITM';
+
+  @override
+  String get memoryCapture => 'Записи захвата';
+
+  @override
+  String get memoryQuickJs => 'Квота QuickJS';
+
+  @override
+  String get memoryJq => 'Деревья разбора jq';
+
+  @override
+  String get memoryUdpFlows => 'Потоки UDP';
+
+  @override
+  String get memoryDns => 'Основной кеш DNS';
+
+  @override
+  String get memoryRules => 'Основная таблица правил';
+
+  @override
+  String get memoryProgramEstimated => 'Программа правил с таблицей';
+
+  @override
+  String get memoryProviderCount => 'Число наборов правил';
+
+  @override
+  String get memoryProviderEstimated => 'Наборы правил (оценка)';
+
+  @override
+  String get memoryCachedLeafCount => 'Конечные сертификаты в кеше';
+
+  @override
+  String get memoryCachedLeafDer => 'Сертификаты (DER)';
+
+  @override
+  String get memoryRecordEstimated => 'Записи соединений (оценка)';
+
+  @override
+  String get memoryUdpStateEstimated => 'Состояние UDP (оценка)';
+
+  @override
+  String get memoryCacheEntries => 'Записи кеша DNS';
+
+  @override
+  String get memoryCacheStorageEstimated => 'Кеш DNS (оценка)';
+
+  @override
+  String get memoryFakeIpV4 => 'Fake-IP (IPv4)';
+
+  @override
+  String get memoryFakeIpV6 => 'Fake-IP (IPv6)';
+
+  @override
+  String get memoryFakeIpStorageEstimated => 'Хранилище Fake-IP (оценка)';
+
+  @override
+  String get memoryIpSource => 'Размер источника GeoIP';
+
+  @override
+  String get memoryAsnSource => 'Размер источника ASN';
+
+  @override
+  String get memorySiteEstimated => 'GeoSite (оценка)';
+
+  @override
+  String get memorySiteCount => 'Наборы GeoSite';
+
+  @override
+  String get memoryRssAnon => 'Анонимная RSS';
+
+  @override
+  String get memoryRssFile => 'Файловая RSS';
+
+  @override
+  String get memoryRssShmem => 'RSS общей памяти';
+
+  @override
+  String get memoryPhysicalFootprint => 'Физическая память';
+
+  @override
+  String get memoryPrivateCommit => 'Частная выделенная память';
+
+  @override
+  String get memoryNativeHeapInUse => 'Занято в нативной куче';
+
+  @override
+  String get memoryNativeHeapReserved => 'Резерв нативной кучи';
+
+  @override
+  String get memoryProcess => 'Память процесса';
+
+  @override
+  String get memoryTailscale => 'Tailscale (включая среду Go)';
+
+  @override
+  String get memoryGoNote =>
+      'Это значение для Tailscale сообщает среда Go. Система измеряет память иначе.';
+
+  @override
+  String get memoryBuffers => 'Свободные общие буферы';
+
+  @override
+  String get memoryJsSlots => 'Слоты QuickJS';
+
+  @override
+  String get memoryJqSlots => 'Слоты jq';
+
+  @override
+  String get memoryNat => 'Слоты NAT';
+
+  @override
+  String get memoryRuleCount => 'Основные правила';
+
+  @override
+  String get memoryDiagnostics => 'Диагностика';
+
+  @override
+  String get memoryScriptNetwork => 'Скрипты и сеть';
+
+  @override
+  String get memoryRx => 'Принято пакетов';
+
+  @override
+  String get memoryDrop => 'Отброшено пакетов';
+
+  @override
+  String get memoryTxErrors => 'Ошибки отправки';
+
+  @override
+  String get memoryHijack => 'Перехваты DNS';
+
+  @override
+  String get memoryIcmp => 'Эхо ICMP';
+
+  @override
+  String get memoryTcpActive => 'Активные подключения TCP';
+
+  @override
+  String get memoryTcpAccepted => 'Принято подключений TCP';
+
+  @override
+  String get memoryTcpRefused => 'Отклонено подключений TCP';
+
+  @override
+  String get memoryUdpSessions => 'Сеансы UDP';
+
+  @override
+  String get memoryUdpPackets => 'Принято пакетов UDP';
+
+  @override
+  String get memoryUdpReplies => 'Ответы UDP';
+
+  @override
+  String get memoryUdpOversize => 'Слишком большие пакеты UDP';
+
+  @override
+  String get memoryRuntime => 'Среда Tokio';
+
+  @override
+  String get memoryWorkers => 'Рабочие потоки';
+
+  @override
+  String get memoryTasks => 'Активные задачи';
+
+  @override
+  String get memoryQueue => 'Общая очередь готовых задач';
 
   @override
   String get memoryEstimateDesc =>
       'Оценка по резидентной памяти процессов; может отличаться от данных системы.';
 
   @override
-  String get memoryEstimateSharedDesc =>
-      'Ядро работает в процессе приложения. Его доля оценивается по статистике среды выполнения, остальное относится к приложению и общей памяти.';
-
-  @override
-  String get memoryReleased => 'Память освобождена';
+  String get memoryReleased => 'Запрошено освобождение памяти';
 
   @override
   String memoryReleasedSize(Object size) {
-    return 'Освобождено $size';
+    return 'Использование памяти снизилось на $size';
   }
 
   @override
@@ -3796,18 +4037,14 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String customImportDroppedSubRules(num count, Object label) {
+  String customImportSkipped(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          'Пользовательские профили не поддерживают подправила, поэтому отброшено $label правила SUB-RULE',
-      many:
-          'Пользовательские профили не поддерживают подправила, поэтому отброшено $label правил SUB-RULE',
-      few:
-          'Пользовательские профили не поддерживают подправила, поэтому отброшено $label правила SUB-RULE',
-      one:
-          'Пользовательские профили не поддерживают подправила, поэтому отброшено $label правило SUB-RULE',
+      other: 'Пропущено $count настройки, которые не поддерживает редактор',
+      many: 'Пропущено $count настроек, которые не поддерживает редактор',
+      few: 'Пропущены $count настройки, которые не поддерживает редактор',
+      one: 'Пропущена $count настройка, которую не поддерживает редактор',
     );
     return '$_temp0';
   }
@@ -4605,6 +4842,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get liveStatus => 'Текущее состояние';
 
   @override
+  String get coreDisconnected => 'Соединение с ядром потеряно';
+
+  @override
+  String get serviceStillRunning =>
+      'Служба продолжает работать. Можно снова подключиться к ядру.';
+
+  @override
   String get coreStopped => 'Ядро остановлено';
 
   @override
@@ -4790,6 +5034,137 @@ class AppLocalizationsRu extends AppLocalizations {
   String get enableTailscale => 'Включить Tailscale';
 
   @override
+  String get tailnetProxy => 'Вышестоящий прокси';
+
+  @override
+  String tailnetProxyNote(Object name) {
+    return 'Tailscale использует этот прокси для собственных подключений. Настройка действует только для профиля «$name». У каждого профиля своя настройка.';
+  }
+
+  @override
+  String get tailnetProxyNoProfile => 'Выберите профиль для настройки прокси.';
+
+  @override
+  String get tailnetSettings => 'Настройки Tailscale';
+
+  @override
+  String get tailnetViewStatus => 'Показать состояние Tailscale';
+
+  @override
+  String get tailnetThisDevice => 'Это устройство';
+
+  @override
+  String get tailnetEnableHint =>
+      'Включите Tailscale для подключения к устройствам вашей сети.';
+
+  @override
+  String get tailnetWaiting => 'Ожидание запуска службы';
+
+  @override
+  String get tailnetLoginFailed => 'Не удалось войти';
+
+  @override
+  String get tailnetNewLink => 'Получить новую ссылку';
+
+  @override
+  String get tailnetStartHint =>
+      'Tailscale подключится автоматически после запуска службы FlClash.';
+
+  @override
+  String get tailnetRetryHint =>
+      'При повторной попытке приложение проверит состояние Tailscale без переподключения.';
+
+  @override
+  String get tailnetFailureHint =>
+      'Проверьте подключение к сети и адрес сервера управления.';
+
+  @override
+  String get tailnetWatchFailed => 'Не удалось получить состояние сети';
+
+  @override
+  String get tailnetEmpty => 'Других устройств нет';
+
+  @override
+  String get tailnetPeerGone => 'Устройство больше недоступно.';
+
+  @override
+  String get tailnetCurrentExit => 'Текущий выход';
+
+  @override
+  String get tailnetExitOption => 'Доступен для выхода';
+
+  @override
+  String tailnetRouteCount(Object count) {
+    return 'Маршруты подсетей ($count)';
+  }
+
+  @override
+  String get tailnetNoExit => 'Не использовать';
+
+  @override
+  String get tailnetUnavailable => 'Недоступен';
+
+  @override
+  String get tailnetNoCandidates => 'Нет доступных устройств';
+
+  @override
+  String tailnetSwitching(Object name) {
+    return 'Переключение на $name…';
+  }
+
+  @override
+  String tailnetSavedExit(Object name) {
+    return 'Сохранённый выход — $name';
+  }
+
+  @override
+  String get tailnetCheckExit =>
+      'Проверьте текущий выходной узел и повторите попытку.';
+
+  @override
+  String get tailnetRouting => 'Маршрутизация';
+
+  @override
+  String get tailnetOfficial => 'Tailscale';
+
+  @override
+  String get tailnetBrowser => 'Вход через браузер';
+
+  @override
+  String get tailnetChange => 'Изменить настройки Tailscale?';
+
+  @override
+  String get tailnetTurnOff => 'Выключить Tailscale?';
+
+  @override
+  String get tailnetReconnect => 'Изменить и переподключиться';
+
+  @override
+  String get tailnetReconnectTip =>
+      'Tailscale отключится и подключится заново.';
+
+  @override
+  String get tailnetMayInterrupt =>
+      'Текущее подключение Tailscale может прерваться.';
+
+  @override
+  String get tailnetJoinAgain =>
+      'Tailscale начнёт подключение заново. Может потребоваться повторный вход или одобрение.';
+
+  @override
+  String get tailnetStopTip =>
+      'Активное подключение Tailscale завершится. Устройство не будет подключаться автоматически.';
+
+  @override
+  String get tailnetSignInAgain => 'Может потребоваться повторный вход.';
+
+  @override
+  String get tailnetSend => 'Отправлено';
+
+  @override
+  String get tailnetReceive => 'Получено';
+
+  @override
   String get tailnetOff => 'Выключено';
 
   @override
@@ -4803,9 +5178,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailnetFailed => 'Ошибка';
-
-  @override
-  String get localAddress => 'Адрес этого устройства';
 
   @override
   String get meshTunOffNote =>
@@ -4854,12 +5226,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get optionalUsesOfficialControl => 'Необязательно: иначе Tailscale';
 
   @override
-  String get authKeyEmptyTip => 'Необязательно: вход через браузер';
-
-  @override
-  String get advancedOptions => 'Дополнительно';
-
-  @override
   String get ephemeralDevice => 'Временное устройство';
 
   @override
@@ -4874,7 +5240,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get signOutAuthKeyTip =>
-      'Сохранённый ключ авторизации больше не будет использоваться. Чтобы войти по ключу, введите новый.';
+      'Текущий узел на этом устройстве больше не будет автоматически использовать этот ключ авторизации.';
 
   @override
   String onlineDevices(Object count) {
@@ -4939,9 +5305,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailnetFailedTitle => 'Не удалось подключить Tailscale';
-
-  @override
-  String get manage => 'Управление';
 
   @override
   String get notSignedIn => 'Вход не выполнен';

@@ -23,9 +23,9 @@ final class SelectionWrite extends StateWrite {
 }
 
 final class GeneralWrite extends StateWrite {
-  final GeneralChange change;
+  final GeneralSettings general;
 
-  const GeneralWrite(this.change);
+  const GeneralWrite(this.general);
 }
 
 enum ApplyOutcome { applied, rejected, failed }
@@ -104,7 +104,7 @@ class CoreStateSync {
           }
         }
       }
-      if (_patchDone >= _patchWanted && _ownPatch <= state.seq) {
+      if (_takesGeneral(state.seq)) {
         writes.add(GeneralWrite(state.general));
       }
     }
@@ -133,9 +133,9 @@ class CoreStateSync {
       SelectedChange(:final group, :final proxy)
           when _picks(group, event.seq) =>
         [SelectionWrite(group, proxy)],
-      final GeneralChange change when _ownPatch < event.seq => [
-        GeneralWrite(change),
-      ],
+      GeneralStateDto(:final general)
+          when !_rejected && _takesGeneral(event.seq) =>
+        [GeneralWrite(general)],
       _ => const [],
     };
   }
@@ -160,6 +160,10 @@ class CoreStateSync {
       _ownSelects[group] = seq;
     }
   }
+
+  /// A general state holds every setting, so it is taken only when no patch
+  /// of the app's own is under way or newer.
+  bool _takesGeneral(int seq) => _patchDone >= _patchWanted && _ownPatch <= seq;
 
   void patchScheduled() => _patchWanted++;
 

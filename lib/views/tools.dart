@@ -225,7 +225,7 @@ class _BackupItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const GlyphIcon(AppGlyphs.cloudSync),
+      leading: const GlyphIcon(AppGlyphs.backupRestore),
       title: Text(context.appLocalizations.backupAndRestore),
       widget: const BackupAndRestore(),
     );

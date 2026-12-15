@@ -1,7 +1,8 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/features/usage/usage_period.dart';
+import 'package:fl_clash/models/usage_period.dart';
 import 'package:fl_clash/providers/usage.dart';
+import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -211,6 +212,7 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UsageCard(
+      padding: LargeCardInsets.narrow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
@@ -219,7 +221,7 @@ class _Card extends StatelessWidget {
             sum: detail.sum,
             caption: scope,
             style: AppTextStyle.title1,
-            ringSize: 60,
+            ringSize: 70,
           ),
           if (detail.bars.isNotEmpty)
             UsageBars(

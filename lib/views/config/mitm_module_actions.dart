@@ -24,7 +24,7 @@ Future<void> setMitmModuleEnabled(
   if (enabled) {
     await answerMitmModule(ref, module);
   } else {
-    await ref.read(mitmModulesActionProvider.notifier).turnOff(module.id);
+    await ref.read(mitmModulesActionProvider.notifier).turnOff(module);
   }
 }
 

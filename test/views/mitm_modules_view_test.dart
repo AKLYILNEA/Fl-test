@@ -105,7 +105,7 @@ JsonMap _read({Map<String, List<JsonMap>> views = const {}}) => moduleRead(
 class _TurningOff extends MitmModulesAction {
   MitmModule _off(MitmModule module) {
     final off = module.copyWith(enabled: false, accepted: null, scripts: 1);
-    putModule(off);
+    unawaited(ref.read(mitmModulesProvider.notifier).change(off));
     return off;
   }
 
@@ -148,7 +148,7 @@ class _ChangingUrl extends MitmModulesAction {
   Future<MitmModule> changeUrl(MitmModule module, String url) async {
     changed.add(url);
     final moved = module.copyWith(url: url);
-    putModule(moved);
+    await ref.read(mitmModulesProvider.notifier).change(moved, moveTo: url);
     return moved;
   }
 }
@@ -162,7 +162,7 @@ class _SavingArguments extends MitmModulesAction {
     Map<String, String> arguments,
   ) async {
     final changed = module.copyWith(arguments: arguments);
-    putModule(changed);
+    await ref.read(mitmModulesProvider.notifier).change(changed);
     return changed;
   }
 }
@@ -286,9 +286,9 @@ void main() {
 
   testWidgets('turning on asks by what the file asks now', (tester) async {
     await pump(tester, const MitmModulesView());
-    container
-        .read(mitmModulesActionProvider.notifier)
-        .putModule(_remote.copyWith(enabled: false));
+    await container
+        .read(mitmModulesProvider.notifier)
+        .change(_remote.copyWith(enabled: false));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byType(Switch).first);
@@ -307,16 +307,54 @@ void main() {
     final ads = (await stored()).first;
     expect(ads.enabled, isTrue);
     expect(ads.accepted, isTrue);
-    expect(ads.asksConsent, isTrue);
+    expect((ads.asksConsent, ads.scripts), (false, 0));
+  });
+
+  testWidgets('a pure script in the file asks even when the row says zero', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const MitmModulesView(),
+      modules: [_local.copyWith(scripts: 0)],
+      localContent: () async =>
+          moduleDetails('', moduleRead(declaredScripts: const [1])),
+    );
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(currentAppLocalizations.mitmScriptRiskTitle),
+      findsOneWidget,
+    );
+    expect((await stored()).single.enabled, isFalse);
+  });
+
+  testWidgets('F2168 a safe local module can turn on after migration', (
+    tester,
+  ) async {
+    final off = _local.copyWith(scripts: 0, asksConsent: true, accepted: false);
+    await pump(
+      tester,
+      const MitmModulesView(),
+      modules: [off],
+      localContent: () async => moduleDetails('safe', moduleRead()),
+    );
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    final saved = (await stored()).single;
+    expect(
+      (saved.enabled, saved.asksConsent, saved.accepted),
+      (true, false, false),
+    );
   });
 
   testWidgets('turning on names the scripts the file declares now', (
     tester,
   ) async {
     await pump(tester, const MitmModulesView());
-    container
-        .read(mitmModulesActionProvider.notifier)
-        .putModule(_remote.copyWith(enabled: false, scripts: 0));
+    await container
+        .read(mitmModulesProvider.notifier)
+        .change(_remote.copyWith(enabled: false, scripts: 0));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byType(Switch).first);
@@ -337,9 +375,9 @@ void main() {
   ]) {
     testWidgets('turning on asks when the module file $reason', (tester) async {
       await pump(tester, const MitmModulesView(), localContent: content);
-      container
-          .read(mitmModulesActionProvider.notifier)
-          .putModule(_local.copyWith(scripts: 0, accepted: null));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(_local.copyWith(scripts: 0, accepted: null));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(Switch).last);
@@ -434,9 +472,9 @@ void main() {
 
     testWidgets('waits on the list until the user declines', (tester) async {
       await pump(tester, const MitmModulesView());
-      container
-          .read(mitmModulesActionProvider.notifier)
-          .putModule(_remote.copyWith(enabled: false, scripts: 1));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(_remote.copyWith(enabled: false, scripts: 1));
       await tester.pumpAndSettle();
       expect(container.read(mitmModulesToAgreeProvider), hasLength(1));
 
@@ -1320,6 +1358,36 @@ void main() {
 
     expect(action.changed, ['https://example.com/moved.sgmodule']);
     expect((await stored()).first.url, 'https://example.com/moved.sgmodule');
+  });
+
+  testWidgets('F2193 a module being updated or moved takes no other source, '
+      'on its page as in the list', (tester) async {
+    await pump(tester, MitmModuleView(id: _remote.id));
+    final keys = container.read(updatingKeysProvider.notifier);
+    final operation = keys.start(_remote.updatingKey);
+    await tester.pump();
+
+    await tester.tap(find.text(_remote.url!));
+    await tester.pump();
+    expect(find.byType(EditableText), findsNothing);
+
+    keys.stop(_remote.updatingKey, operation);
+    await tester.pump();
+    await tester.tap(find.text(_remote.url!));
+    await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsOneWidget);
+  });
+
+  testWidgets('F2193 the list offers no menu for a module being moved', (
+    tester,
+  ) async {
+    await pump(tester, const MitmModulesView());
+    container.read(updatingKeysProvider.notifier).start(_remote.updatingKey);
+    await tester.pump();
+
+    await tester.longPress(find.text('Sample'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(currentAppLocalizations.url), findsNothing);
   });
 
   testWidgets('a URL another module has is turned down', (tester) async {

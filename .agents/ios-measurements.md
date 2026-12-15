@@ -266,16 +266,12 @@ Touch, measured on a 362 × 32 control whose resting selection is 116 × 28:
   lens, a drag, a fling and the hover highlight move between the items' centers, interpolating the lens width between
   neighbours (the drag mapping on iOS was not measured), while a tap, press or hover picks the destination whose cell
   is under the pointer. Label widths are measured once per change of label, style, text scale or direction. Deliberate
-  deviations: where UIKit crowds four or five items with an overlap of 20, the dock keeps neighbours overlapping by
-  8.25, its cells sharing the span less 8.25 by the same rule, since at 20 a 375 wide English bar looked crowded. Five
-  short titles so narrow smoothly to 71.6 at 375 instead of dropping at 398; the looser 22 and 28 still follow UIKit,
-  so four long titles jump from 8.25 to 28 where they reach it (French at 378, Russian at 372). A title that does not
-  fit shrinks to 9 dp and then ellipsizes behind a tooltip; three or fewer items stay even, the bar not widening for a
-  long title; four items stop at 360 wide; five items stop at 398, the row of the widest iPhone (440), and center in a
-  wider window such as a narrow desktop one, where a bar filling the row would grow its lens with it (the standalone
-  sweep grows linearly to 480, which puts the lens near 118 at 600); the selected title keeps Medium, its color alone
-  marking it; and the bottom margin is at least the system bar's inset, since on Android that can be a three-button
-  bar.
+  deviations: a title that does not fit shrinks to 9 dp and then ellipsizes behind a tooltip; three or fewer items stay
+  even, the bar not widening for a long title; four items stop at 360 wide; five items stop at 398, the row of the
+  widest iPhone (440), and center in a wider window such as a narrow desktop one, where a bar filling the row would grow
+  its lens with it (the standalone sweep grows linearly to 480, which puts the lens near 118 at 600); the selected title
+  keeps Medium, its color alone marking it; and the bottom margin is at least the system bar's inset, since on Android
+  that can be a three-button bar.
 
 ## Top bar button inset
 
@@ -501,15 +497,34 @@ footnote 15.51), so baselines are compared, not boxes.
   `listRowVerticalPadding` 15.5 above and below its text (53 at body) and stacks two lines
   `listTwoLineRowVerticalPadding` 10 in from each edge, so a row is its padding plus its text at any text size; a row
   that drops its padding still stands a padded line tall, none under `listRowMinHeight` 44, and a side taller than the
-  text stands the row as tall. A leading glyph keeps its own size in the
-  `listLeadingSlotWidth` 24 slot, centered 12 past the inset with the text 40 past it. `ListItem` ends its chevron,
-  picker, checkbox and switch at `listInsets.trailing` by the glyph's own inset (`_chevronInset`,
-  `_OptionsValueButton.endInset`, `Checkbox.edgeInset`, `Switch.edgeInset`). `ListHeader` stands 35 (`listSectionGap`)
-  above its title and 6 below; `ListFooter` starts 6.5 below the card and hangs into the next section's gap so a titled
-  header after it lands as iOS sets it. Measured at 402×874 with SF Pro: card, one-line row height, text and icon x
-  match exactly; baselines are within 0.38 (one line), 0.12 (header), 0.28 (footer) and 0.10 (a titled header after a
-  one-line footer, 37.84); the chevron ends at 20.50, the picker at 20.44, the switch track at 19.70, the checkbox at
-  19.83.
+  text stands the row as tall. A leading widget keeps its own size, starts at the inset, and is hung out of it by
+  what it leaves bare before its visible edge. The widget declares its space once, through
+  `ListLeadingSpace.leadingFitIn`, as a `ListLeadingFit`: the bare `ink` on each side and the `titleGap` from its
+  visible right edge to the title. `ListLeadingFit.ink` takes only the ink and gives the default `listLeadingTitleGap`
+  16. A default line icon in a `ListItem` takes 14 through `ListLeadingFit.lineIcon`, a plate 12 through
+  `ListLeadingFit.badge`.
+  `ListRow` and `InfoHeader` read it with `listLeadingFitOf` and know no leading by type, so a row's leading is
+  passed as the icon itself, not wrapped; a leading that declares nothing is visible edge to edge with the default
+  gap. An `InfoHeader` over a page's lists reads the ink the same way and sets its label `infoHeaderGlyphGap` 12 past
+  its glyph, as a badge's is. A line glyph declares `listLeadingGlyphInkInset` 2.25, in 24-grid units scaled by the
+  size it is drawn at (2.0625 each side at 22); it is the median of the glyphs the app leads rows with, 24 of 30
+  between 1.8 and 2.7 and the widest 4.0. The bare space is taken off both sides, so the text starts at the leading's
+  width less twice its ink plus its gap. App icons, selection marks and dots keep 16.
+  A leading narrower than 24 no longer stands in a 24 slot, so its title starts earlier than it did (a dot 8
+  wide 8 earlier). `listLeadingSlotWidth` 24 is only the width of a column a row reserves for a mark of its own, as
+  the connection rail's, or for an app icon sized to it.
+  `ListItem` ends its chevron, picker, checkbox and switch at `listInsets.trailing` by the glyph's own inset
+  (`_chevronInset`, `_OptionsValueButton.endInset`, `Checkbox.edgeInset`, `Switch.edgeInset`).
+  `ListHeader` stands 35 (`listSectionGap`) above its title and 6 below; `ListFooter` starts 6.5 below the card and
+  hangs into the next section's gap so a titled header after it lands as iOS sets it. Measured at 402×874 with SF Pro:
+  card, one-line row height, text and icon x match exactly; baselines are within 0.38 (one line), 0.12 (header), 0.28
+  (footer) and 0.10 (a titled header after a one-line footer, 37.84); the chevron ends at 20.50, the picker at 20.44,
+  the switch track at 19.70, the checkbox at 19.83.
+- Filled prefix icons (the theme's switch, off by default): a row's plain line glyph, one with no color, fill or size
+  of its own, becomes a `GlyphBadge`, a 30 plate with a filled glyph at 20. It declares a `listBadgeTitleGap` of
+  12 through the same channel. The plate and contrasting ink come from the theme's four functional groups
+  (Filled prefix icons in `surfaces.md`). `ListLeadingStyle` carries the mapping from `lib/ui/icons/glyph_tones.dart`
+  and `ListRow` applies it to the leading widget.
 - Deliberate deviation: an untitled section after a footer starts 7.45 closer than iOS. UIKit sizes a header by the
   footer before it, which a sliver list cannot compose; FlClash matches the common case, a titled header after a
   footer.
@@ -531,11 +546,17 @@ footnote 15.51), so baselines are compared, not boxes.
   (`DetailHeader`); the head stands 16 above the tabs on a phone and 20 on desktop, and the tabs 20 above the first
   section (`_clearance` in `lib/features/connection/detail_tabs.dart`); a `FigureCard` figure is headline 17. The tabs
   are `SegmentedControl`s, 32 tall with 13 labels (Segmented control above).
-- Deliberate deviation: desktop uses the same sizes, at the iPad rule (20/20), and no longer tightens rows with
-  `VisualDensity.compact`.
-- Deliberate deviation: a leading icon stays a 24 dp line glyph with no plate. iOS's 29 pt settings icon is a filled
-  rounded square around an 18-20 pt symbol, and a bare glyph grown to that size reads far heavier than the rows'
-  text; only the slot, its center and the text start follow iOS.
+- Deliberate deviation: desktop uses the same sizes, at the iPad rule (20/20).
+- iOS's own symbols are about 24.7 wide, so their ink starts at the inset and is centered 12 past it; FlClash's line
+  glyphs draw 15 to 20 wide on a 24 grid, so the row aligns their ink edge with the inset, as it does the trailing
+  chevron's, and the text moves in with it, keeping its gap from the ink. A row's first and last visible edges therefore
+  sit the same distance from the card's edge whatever stands first.
+- A plain `ListItem` line icon uses a 22 dp box, independent of the card's 20 dp icon theme. At 390×844 dp
+  (Tools → Backup and restore, Flutter widget render, Roboto at 1×, 3 pixels per dp), the card starts at x=16,
+  the nominal ink at x=32 and the title and separator at x=63.875 (32 + 22 − 2×2.0625 + 14). Individual strokes
+  vary around that median inset. The filled plate starts at x=32 and its title at x=74. An explicit glyph size,
+  color or fill keeps the caller's styling and the default gap. With badges off, a nonzero fill inherited
+  at the row also keeps the original glyph size and gap.
 
 ## Outline disclosure (group unfold and fold)
 

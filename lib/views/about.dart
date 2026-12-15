@@ -193,6 +193,42 @@ class _AboutViewState extends ConsumerState<AboutView>
     );
   }
 
+  Widget _buildMoreSection(
+    BuildContext context,
+    Widget Function(Glyph) buildLeading,
+  ) {
+    final appLocalizations = context.appLocalizations;
+    return generateSection(
+      title: appLocalizations.more,
+      items: [
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.code),
+          title: appLocalizations.project,
+          url: 'https://github.com/$repository',
+          label: 'github.com/$repository',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.cpu),
+          title: appLocalizations.core,
+          url: 'https://github.com/concord-net/concord',
+          label: 'github.com/concord-net/concord',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.layers),
+          title: appLocalizations.ui,
+          url: 'https://github.com/chen08209/prism_ui',
+          label: 'github.com/chen08209/prism_ui',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.send),
+          title: 'Telegram',
+          url: 'https://t.me/FlClash',
+          label: 't.me/FlClash',
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;

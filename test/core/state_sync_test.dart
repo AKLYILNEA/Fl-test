@@ -1,6 +1,8 @@
 import 'package:fl_clash/core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/core_mocks.dart';
+
 StateChangedEvent _selected(
   int seq,
   String group,
@@ -19,22 +21,22 @@ StateChangedEvent _mode(
 }) => StateChangedEvent(
   seq: seq,
   origin: origin,
-  change: GeneralChange(mode: mode),
+  change: generalState(seq, general: generalSettings(mode: mode)),
 );
 
 GeneralStateDto _state(
   int seq, {
   Map<String, String> selections = const {},
   String mode = 'rule',
-}) => GeneralStateDto(
-  seq: seq,
-  general: GeneralChange(mode: mode),
+}) => generalState(
+  seq,
+  general: generalSettings(mode: mode),
   selections: selections,
 );
 
 List<String?> _modes(List<StateWrite> writes) => [
   for (final write in writes)
-    if (write case GeneralWrite(:final change)) change.mode,
+    if (write case GeneralWrite(:final general)) general.mode,
 ];
 
 List<SelectionWrite> _picks(List<StateWrite> writes) =>
@@ -180,17 +182,7 @@ void main() {
     expect(sync.profileId, isNull);
     expect(sync.resync(), isNull);
     expect(resyncs, 1);
-    expect(
-      sync.settle(
-        inFlight,
-        const GeneralStateDto(
-          seq: 2,
-          general: GeneralChange(mixedPort: 0),
-          selections: {},
-        ),
-      ),
-      isEmpty,
-    );
+    expect(sync.settle(inFlight, generalState(2)), isEmpty);
 
     sync.applyStarted();
     sync.applyEnded(4, outcome: ApplyOutcome.applied);
@@ -222,8 +214,8 @@ void main() {
     expect(startedResyncs, 0);
   });
 
-  test('a fellBack baseline marks rejected, skips fallback writes, and drains '
-      'held events past its seq', () {
+  test('a fellBack baseline marks rejected and skips the fallback\'s writes, '
+      'held changes of it included', () {
     final sync = CoreStateSync();
     final generation = sync.resync()!;
     expect(sync.take(_mode(4, 'direct')), isEmpty);
@@ -231,18 +223,12 @@ void main() {
 
     final writes = sync.settle(
       generation,
-      const GeneralStateDto(
-        seq: 5,
-        general: GeneralChange(mixedPort: 0, mode: 'rule', allowLan: false),
-        selections: {'G': 'old'},
-        fellBack: true,
-      ),
+      generalState(5, selections: {'G': 'old'}, fellBack: true),
     );
     expect(sync.rejected, isTrue);
     expect(sync.profileId, isNull);
     expect(sync.resync(), isNull);
-    expect(_picks(writes), isEmpty);
-    expect(_modes(writes), ['global']);
+    expect(writes, isEmpty);
 
     sync.applyStarted();
     sync.applyEnded(4, outcome: ApplyOutcome.applied);
@@ -260,18 +246,13 @@ void main() {
 
     final writes = sync.settle(
       generation,
-      const GeneralStateDto(
-        seq: 5,
-        general: GeneralChange(mixedPort: 0, mode: 'rule', allowLan: false),
-        selections: {'G': 'old'},
-      ),
+      generalState(5, selections: {'G': 'old'}),
       fellBack: true,
     );
     expect(sync.rejected, isTrue);
     expect(sync.profileId, isNull);
     expect(sync.resync(), isNull);
-    expect(_picks(writes), isEmpty);
-    expect(_modes(writes), ['global']);
+    expect(writes, isEmpty);
   });
 
   test('events held while rejected with no baseline are discarded when a later '
@@ -307,24 +288,27 @@ void main() {
     expect(_modes(sync.settle(generation!, _state(0))), ['rule']);
   });
 
-  test('controller general changes still apply while rejected when a baseline '
-      'was already seen', () {
+  test('a general change of the empty fallback is dropped like its '
+      'baseline', () {
     final sync = _settled(1);
     sync.applyStarted();
     sync.applyEnded(null, outcome: ApplyOutcome.rejected);
     expect(sync.resync(), isNull);
 
-    final writes = sync.take(
-      const StateChangedEvent(
-        seq: 2,
-        origin: ChangeOrigin.controller,
-        change: GeneralChange(mixedPort: 0),
-      ),
-    );
-    expect(
-      writes.single,
-      isA<GeneralWrite>().having((w) => w.change.mixedPort, 'mixedPort', 0),
-    );
+    expect(sync.take(_mode(2, 'global')), isEmpty);
+
+    sync.applyStarted();
+    sync.applyEnded(4, outcome: ApplyOutcome.applied);
+    expect(_modes(sync.take(_mode(3, 'direct'))), ['direct']);
+  });
+
+  test('a general change does not undo a setting the app has in flight', () {
+    final sync = _settled(1);
+    sync.patchScheduled();
+    expect(sync.take(_mode(2, 'global')), isEmpty);
+
+    sync.patched(sync.patchStarted(), 3);
+    expect(_modes(sync.take(_mode(4, 'direct'))), ['direct']);
   });
 
   test('a baseline taken during an apply leaves the picks alone', () {

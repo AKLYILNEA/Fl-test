@@ -609,7 +609,7 @@ final class EnabledMitmModulesProvider
 }
 
 String _$enabledMitmModulesHash() =>
-    r'c31ce98df5e7062f04108bcc2e7b19d09b05d5f5';
+    r'32dd685bcb4669d943d05013d82c4035feaa050f';
 
 @ProviderFor(mitmModuleExits)
 final mitmModuleExitsProvider = MitmModuleExitsProvider._();
@@ -929,7 +929,7 @@ final class MitmModuleContentProvider
   }
 }
 
-String _$mitmModuleContentHash() => r'77df70b71ff327d293943c2909183f6bbf3da1ff';
+String _$mitmModuleContentHash() => r'65c9dc3c2ef4960eb8bb2e16afcc9ad6c66b65a6';
 
 /// Null while the module's file is not on disk. A file that fails to read
 /// fails again until it or the module changes, which rebuilds this anyway.

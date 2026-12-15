@@ -12,6 +12,7 @@ import 'api/frame_channel.dart';
 import 'api/rpc_core_api.dart';
 import 'backend.dart';
 import 'desktop/model.dart';
+import 'error_message.dart';
 
 class CoreLib extends CoreBackend {
   static CoreLib? _instance;
@@ -87,15 +88,9 @@ class CoreLib extends CoreBackend {
       throw StateError(initializationError);
     }
     if (_closed) {
-      await _service.shutdown();
       return _superseded(revision);
     }
-    try {
-      _service.frames.connect();
-    } catch (_) {
-      await _service.shutdown();
-      rethrow;
-    }
+    _service.frames.connect();
     _connected = true;
     final String syncError;
     try {
@@ -104,11 +99,11 @@ class CoreLib extends CoreBackend {
         globalState.container.read(sharedStateProvider),
       );
     } catch (_) {
-      await _disconnect();
+      _disconnect();
       rethrow;
     }
     if (syncError.isNotEmpty) {
-      await _disconnect();
+      _disconnect();
       throw StateError(syncError);
     }
     if (_closed) {
@@ -120,10 +115,9 @@ class CoreLib extends CoreBackend {
     );
   }
 
-  Future<void> _disconnect() async {
+  void _disconnect() {
     _connected = false;
     _service.frames.disconnect();
-    await _service.shutdown();
   }
 
   CoreLifecycleResult _superseded(int revision) => CoreLifecycleResult(
@@ -147,12 +141,7 @@ class CoreLib extends CoreBackend {
         outcome: CoreLifecycleOutcome.coalesced,
       );
     }
-    _connected = false;
-    _service.frames.disconnect();
-    final stopped = await _service.shutdown();
-    if (!stopped) {
-      throw StateError('Android Core service shutdown failed');
-    }
+    _disconnect();
     return CoreLifecycleResult(
       revision: revision,
       outcome: CoreLifecycleOutcome.applied,
@@ -173,13 +162,7 @@ class CoreLib extends CoreBackend {
     }
   }
 
-  // The service opens and closes the Core's listeners itself and reports a run
-  // that ends, so the Core is not asked to.
-  Future<ServiceRun?> sendServiceCommand(ServiceCommand command) =>
-      _service.send(command);
-
-  /// The number of the newest service command, so its stop report can be told apart.
-  int get serviceCommandRevision => _service.commandRevision;
+  Service get androidService => _service;
 }
 
 CoreLib? get coreLib => system.isAndroid ? CoreLib() : null;

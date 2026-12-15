@@ -10,9 +10,10 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../helpers/core_mocks.dart';
 
@@ -48,7 +49,7 @@ class _FailingBatch extends UsageDatabase {
   }
 }
 
-class _KeptService implements Service {
+class _KeptService {
   final kept = <String, String>{};
   int? failingDrop;
   var drops = 0;
@@ -71,26 +72,23 @@ class _KeptService implements Service {
     ],
   });
 
-  @override
-  Future<void> collectUsage() async => steps++;
-
-  @override
-  Future<List<String>> listUsage() async => kept.keys.toList();
-
-  @override
-  Future<String> readUsage(String file) async => kept[file]!;
-
-  @override
-  Future<void> dropUsage(String file) async {
-    if (drops == failingDrop) {
-      throw StateError('killed');
+  Future<Object?> handle(MethodCall call) async {
+    switch (call.method) {
+      case 'collectUsage':
+        steps++;
+      case 'listUsage':
+        return kept.keys.toList();
+      case 'readUsage':
+        return kept[call.arguments]!;
+      case 'dropUsage':
+        if (drops == failingDrop) throw PlatformException(code: 'USAGE_SPOOL');
+        drops++;
+        kept.remove(call.arguments);
+      default:
+        throw MissingPluginException();
     }
-    drops++;
-    kept.remove(file);
+    return null;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _ExitSystemAction extends SystemAction {
@@ -110,6 +108,12 @@ void main() {
     final hours = await usageDatabase.hours(20260301);
     return hours.values.fold<int>(0, (sum, hour) => sum + hour.up);
   }
+
+  List<Override> overrides({required bool separate}) => [
+    coreHandlerProvider.overrideWithValue(mocks.controller),
+    separateCoreProvider.overrideWithValue(separate),
+    systemActionProvider.overrideWith(_ExitSystemAction.new),
+  ];
 
   setUp(() {
     usageDatabase = UsageDatabase(NativeDatabase.memory());
@@ -131,12 +135,7 @@ void main() {
         outcome: CoreLifecycleOutcome.applied,
       ),
     );
-    container = ProviderContainer(
-      overrides: [
-        coreHandlerProvider.overrideWithValue(mocks.controller),
-        systemActionProvider.overrideWith(_ExitSystemAction.new),
-      ],
-    );
+    container = ProviderContainer(overrides: overrides(separate: true));
     container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
   });
 
@@ -305,10 +304,13 @@ void main() {
 
     setUp(() {
       service = _KeptService();
-      debugService = service;
+      container.updateOverrides(overrides(separate: false));
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final channel = Service().methodChannel;
+      messenger.setMockMethodCallHandler(channel, service.handle);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     });
-
-    tearDown(() => debugService = null);
 
     test(
       'is stored on the service\'s word without asking it for a step',

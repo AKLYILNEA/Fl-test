@@ -26,6 +26,10 @@ throw stays catchable as an `Exception` and carries a stack trace. Assert on it
 with `isA<MessageException>().having((e) => e.message, 'message', ...)`, not on a
 raw string.
 
+A size or padding never follows the platform implicitly, so `prism_ui` has no theme-level density: when a control
+should differ on desktop, write that on the control itself, as a named value per platform. The one theme-level platform
+default left is `tapTargetSize`, which sets a tap target's extent and nothing drawn.
+
 ### Corner Radius
 
 Rounded corners are superellipses (continuous corners) everywhere, never circular arcs; when a component offers
@@ -248,10 +252,10 @@ which is a subscription.
   managers, or ad hoc exit callbacks. Acquire and release it through a `CoreProcessLease`.
 - `CoreController.close()` and platform `close()` implementations are terminal and idempotent. Application shutdown must
   stay centralized in `SystemAction`/`SystemExitCoordinator`.
-- Android start/stop MethodChannel calls are optimistic UI commands. Keep latest-wins arbitration in native
-  `ServiceState`'s `ServiceStateMachine`; do not add a Flutter completion callback that creates a second lifecycle owner. What flows back is
-  the revision-stamped `stopped` report, which only `SetupAction.adoptServiceStop` takes, booking the stop locally,
-  and never answers with a command of its own. Send every listener command through `SetupAction._send`.
+- Android service intent belongs to `ServiceStateMachine`. The switch animation can anticipate its next value.
+  Only the current service observation sets intent, actual run time and options in Flutter. A `stopped` report
+  goes to `SetupAction.resetTrafficOnServiceStop` for statistics alone. Explicit stops reach the host immediately
+  even while a policy or take receipt is pending. Keep platform dispatch in `_DesktopRun` and `_AndroidRun`.
 - Android `RunState` is derived in `ServiceStateMachine.publish`; do not assign it from a transition step, and do not
   add a second "is it running" field beside `ServiceStateMachine.runtime`. Every divergence between the tile and the
   service so far came from a copy that one path forgot to update.
@@ -260,8 +264,8 @@ which is a subscription.
 - Every `BroadcastReceiver.goAsync()` path must finish its `PendingResult` exactly once. A watchdog may release the
   broadcast lease, but must not cancel, reverse, or otherwise redefine the service operation.
 - Anything that probes through the outbound route is a `RoutedProbe` judged against `routeTrackerProvider` (Route
-  Consistency in `.agents/architecture.md`); the Core stamps every answer with its counters and hits and checks the
-  hits again on a move, so do not add a change signal, a trigger counter, or a `coreStatusProvider` watch of your
+  Consistency in `.agents/architecture.md`); the Core stamps every answer with its counters and a move asks again,
+  so do not add a change signal, a trigger counter, or a `coreStatusProvider` watch of your
   own.
 - Presentation smoothing such as `heldCoreStatusProvider`'s starting hold (`HeldCoreStatus`, 1,500 ms) must stay a
   display-only layer over `coreStatusProvider`. It must not delay or overwrite `coreStatusProvider`, and a real failure
@@ -383,7 +387,7 @@ as it needs anywhere else, so this part is about where work runs, not how much o
 - Work that grows with the user's data (profiles, rules, proxies, groups, dialers, icons, connections) and can take
   more than about 8 ms on the largest data the app expects runs in an isolate, through `compute` or `Isolate.run`.
   Thousands of rules or proxies and hundreds of groups are in that range. `makeRealProfileTask` in
-  `lib/common/task.dart` and the backup tasks in `lib/common/backup.dart` are the existing shape.
+  `lib/common/task.dart` and the backup tasks in `lib/database/backup.dart` are the existing shape.
 - Make the algorithm linear or cached first. Work superlinear in that data, such as a walk of the whole graph per
   item, a scan of every group per group, or a list copy per inserted element, is a defect on any isolate; moving it
   only hides the cost until the data outgrows the move.
@@ -613,7 +617,8 @@ Subjects follow Conventional Commits and are enforced by the `commit-msg` hook i
 Write what the change does, not that something changed: `perf(views): stop redoing per-frame work in build`, not
 `Optimize more details`.
 
-Install the hooks once with `pre-commit install --hook-type pre-commit --hook-type commit-msg`. CI analyzes every pushed branch, so no hook runs on push.
+Install the hooks once with `pre-commit install --hook-type pre-commit --hook-type commit-msg`. No hook runs on push.
+CI analyzes every pushed branch only in the public repository; on the private `origin` its jobs are started by hand.
 
 ### Fixup Commits
 
@@ -658,7 +663,7 @@ introduced it, or `git show <tag>:<path>` for the file as the release had it. A 
 two releases gets no migration; a development install holding it may lose that setting or fall back to its default.
 
 A release that resets or rewrites settings, instead of reading their old shape, adds a step to `_upgrades` in
-`lib/common/migration.dart` under the next `upgradeVersion`. A step takes and returns the `Config`, runs once on an
+`lib/database/migration.dart` under the next `upgradeVersion`. A step takes and returns the `Config`, runs once on an
 install that already had settings, and never on a new one. Leave `currentVersion` for changes to the stored format:
 backups carry it, and an older app refuses a backup stamped newer than its own, so bumping it for a reset would strand
 backups between devices on different releases.
@@ -687,10 +692,10 @@ Flutter's `gen-l10n` writes `lib/l10n/` from `arb/` with the options in `l10n.ya
 `appLocalizationsDelegate` loads through `loadAppLocalizations`, which records the locale `currentAppLocalizations`
 reads; the generated `AppLocalizations.delegate` would leave it behind.
 
-The project has no design library: `material_ui`, `cupertino_ui` and the SDK's
-`material.dart` and `cupertino.dart` are banned by the same test, and the lock file holds
-neither package. Widgets come from `package:flutter/widgets.dart` and components, the
-`ThemeData` and the `ColorScheme` from `prism_ui`.
+The project has no design library: `test/lint/design_package_test.dart` bans importing `material_ui`,
+`cupertino_ui` and the SDK's `material.dart` and `cupertino.dart`; the two packages are in the lock file only as
+transitive dependencies. Widgets come from `package:flutter/widgets.dart` and components, the `ThemeData` and the
+`ColorScheme` from `prism_ui`.
 
 Strings live in `arb/intl_{en,zh,ja,ru,fr,es,ko}.arb` — flat JSON. Add a key to all seven, then regenerate with
 `flutter gen-l10n`. A key missing from a locale is generated with its English text and reported as untranslated, so add

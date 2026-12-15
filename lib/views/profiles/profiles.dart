@@ -21,6 +21,12 @@ const _infoGap = 3.0;
 const _cardVerticalPadding = 13.0;
 const _wideBoardingPassBreakpoint = 720.0;
 
+Future<void> syncProfile(WidgetRef ref, Profile profile) async {
+  await globalState.loadingRun(() async {
+    await ref.read(profilesActionProvider.notifier).updateProfile(profile);
+  }, tag: LoadingTag.profiles);
+}
+
 double get _profileItemHeight {
   final measure = globalState.measure;
   final textColumnHeight =
@@ -41,42 +47,14 @@ class ProfilesView extends ConsumerStatefulWidget {
 }
 
 class _ProfilesViewState extends ConsumerState<ProfilesView> {
-  bool _isUpdating = false;
-
-  Future<void> _updateProfiles(List<Profile> profiles) async {
-    if (_isUpdating == true) {
-      return;
-    }
-    _isUpdating = true;
-    final appLocalizations = context.appLocalizations;
-    final profilesAction = ref.read(profilesActionProvider.notifier);
-    final List<UpdatingMessage> messages = [];
-    final updateProfiles = profiles.map<Future>((profile) async {
-      if (profile.type != ProfileType.url) return;
-      try {
-        await profilesAction.updateProfile(profile, showLoading: true);
-      } catch (e) {
-        messages.add(
-          UpdatingMessage(
-            label: profile.realLabel,
-            message: userFacingErrorMessage(e, appLocalizations),
-          ),
-        );
-      }
-    });
-    await Future.wait(updateProfiles);
-    dialogs.showFailures(messages);
-    _isUpdating = false;
-  }
-
   List<IconButtonData> _buildActions(List<Profile> profiles) {
     return profiles.isNotEmpty
         ? [
             IconButtonData(
               glyph: AppGlyphs.sync,
-              onPressed: () {
-                _updateProfiles(profiles);
-              },
+              onPressed: () => unawaited(
+                ref.read(profilesActionProvider.notifier).updateProfiles(),
+              ),
               tooltip: context.appLocalizations.update,
             ),
             IconButtonData(

@@ -11,17 +11,15 @@ Android lib mode:
   (`android/core/src/main/java/com/follow/clash/core/mobile/Mobile.kt`: `openSession`, `sendFrame`, `closeSession`,
   `setPlatformHost`, `adoptFd`). `NativeCore` is its only caller, and
   `CoreClient` and `Core.kt` speak the typed JSON-RPC session over it.
-- Dart reaches the session through `FfiFrameChannel` by default or `MethodChannelFrameChannel` (`CORE_FRAMES=method`),
-  and lifecycle commands cross MethodChannels through `lib/plugins/service.dart` and Android's `ServicePlugin`:
-  `${packageName}/service` for lifecycle commands, `${packageName}/core` for frames on the MethodChannel path.
+- Dart reaches the session through `FfiFrameChannel`, and lifecycle commands cross the `${packageName}/service`
+  MethodChannel through `lib/plugins/service.dart` and Android's `ServicePlugin`.
 - Flutter runs the UI isolate on Android's main thread (3.47 merges the two and ignores the opt-out in release), so
   main-thread work anywhere in the process, the Core's included, costs frames. Only sending to Dart needs that thread;
-  a `MethodChannel.Result` may be answered from any thread. `${packageName}/core` is handled on a serial background
-  task queue, an event batch is encoded on the Core's thread and only sent on the main one, `Core.forceGC` (called from
+  a `MethodChannel.Result` may be answered from any thread. `Core.forceGC` (called from
   `onLowMemory`/`onTrimMemory`) sends `core.releaseMemory` on its own call, and `NetworkObserver` refreshes DNS on its
   own looper.
 - `lib/core/lib.dart` (`CoreLib`) implements the shared Core interface, initializes and synchronizes Android shared
-  state, and closes the native service path exactly once. Method calls wait for the session in `CoreClient.ready`, and a
+  state, and closes its Core session exactly once. Method calls wait for the session in `CoreClient.ready`, and a
   session that ends under a connected Core reaches `CoreManager` through `crashes`, as a desktop disconnect does.
 - Because Core is in the application process on Android, application RSS already includes Core memory.
 
@@ -47,8 +45,7 @@ Desktop core mode:
 - `lib/core/api/core_client.dart` owns request IDs, pending completers, subscriptions with credit and the cancel frame
   (`$/cancel`); it waits for a connection, applies per-call timeouts and fails all pending calls when the channel closes.
   `RpcCoreApi` maps it to the typed `CoreApi`; a frame channel is `SocketFrameChannel` (desktop) or, on Android,
-  `FfiFrameChannel` (`dart:ffi` calls in, `ReceivePort` messages out) or `MethodChannelFrameChannel` (JNI `sendFrame` in,
-  MethodChannel `event` out); `--dart-define=CORE_FRAMES=ffi|method` picks one (`channels/android_frames.dart`).
+  `FfiFrameChannel` (`dart:ffi` calls in, `ReceivePort` messages out).
 - `lib/core/desktop/lifecycle.dart` serializes process intents and owns the authoritative desktop state machine.
 - `lib/core/desktop/launcher.dart` abstracts direct child-process and privileged Helper ownership through idempotent process
   leases. `lib/core/desktop/helper_client.dart` is the typed local HTTP client for the privileged Helper.
@@ -225,7 +222,8 @@ route lists reach it as TUN override keys (see DNS, NTP and Sniffer Overrides). 
 `NetworkProps.bypassPrivateRoute` adds `privateRouteAddress` to the excluded routes, through `TunExt.excludedRoutes` on
 Android and `_makeRealProfileTask` on desktop. VpnService can only add routes before Android 13, so
 `Tun.vpnRouteAddress` cuts the exclusions out of the routes with `subtractCidrs` and lists every family it routes;
-`VpnService.addRoutes` routes everything only for an empty list. A config saved with the old `routeMode` keeps its
+`VpnOptions.addRoutes` installs the final prefixes, so an empty list adds no routes and two /0s route both
+families. A config saved with the old `routeMode` keeps its
 choice: `bypassPrivate`, which ignored the route list, loads with the flag on and the list cleared, and `config` with
 the flag off. No stack in the vendored sing-tun reads `endpoint-independent-nat`, so it is not offered. Android builds
 its TUN from the VpnService descriptor, so only MTU and the congestion controller reach it,
@@ -282,14 +280,11 @@ callers must not try to reuse a closed platform implementation.
   Core (`_relaunch`) and to show a restart that threw as stopped (`_markStopped`). What is pending is one step:
   nothing, a reapply, or a fresh session; a fresh session outranks a reapply. The lifecycle revision a grant's session
   must have been launched after is kept in `TunGrant.freshAfter`, not in the step. A close issued while the
-  lifecycle restart runs supersedes it, which ends the worker. Otherwise it reapplies running state or the profile,
-  rereading `wantsRunning` on every pass (the start state, or a run lost with its Core and due to resume) until nothing
-  is pending, so the newest start intent wins.
-- A Core that is being replaced, or not yet initialized, refuses listener commands. A command that `_start` or `_stop`
-  sends (the Android VPN restart included) and that throws while a restart is in progress is therefore sent once more
-  when the restart ends (`_acrossRestart`), still checked against the latest request, instead of rolling the switch
-  back for the restart to act on. A refusal the Android service answers with `null` stays the service's to handle, and
-  the sends a restart waits on never go through it.
+  lifecycle restart runs supersedes it, which ends the worker. Each fresh desktop session restores listeners for
+  the latest running request at preload. A reapply on that session does not open them again.
+- A desktop Core being replaced or initialized can refuse listener commands. `_acrossRestart` retries a refused
+  command once after the restart ends, provided the request is still current. Commands the restart itself awaits
+  bypass this retry. Android resumes by revision and consumes an explicit VPN restart at dispatch.
 - A grant is claimed in the step that publishes it (`requestAdmin`'s `onGrant`). One the committed session cannot use
   asks the running restart, or a new one, for a fresh session there and then, and the apply or patch returns
   `_FreshSessionNeeded`, which a caller out of the setup queue waits on and the restart's own apply leaves to the
@@ -365,17 +360,36 @@ ready. When the Helper is ready, it owns the Core child and Dart owns it through
 
 ### Android Service Lifecycle
 
-Android deliberately keeps Flutter requests optimistic and the native layer authoritative:
+Android publishes the service state to Flutter on the service observation EventChannel.
 
-- `ServicePlugin.start()` and `stop()` acknowledge immediately after submitting intent. They do not wait for service
-  creation, VPN permission, binding, TUN establishment, or teardown.
+- `ServiceStateMachine.publish` samples intent, policy pause, current controller, transition, held run and failure
+  under the intent lock. The tile takes the phase from that publication. The platform thread rechecks the attachment,
+  listener, publication and service ownership before sending. A replaced handler rejects commands, including syncs.
+  Submitted jobs stay with the host. A stop report carries only the operation and controller numbers to their
+  original live attachment. Failures travel with the observation.
+- `SetupAction` accepts increasing snapshots for the current listener after the host has seen the issued commands.
+  The switch anticipates a tap visually and merges further start taps until confirmation. A confirmed intent allows
+  an immediate stop. Only a held run supplies the clock, start time and actual options. A policy pause keeps the
+  switch on. Unknown observations retain the last display and HTTP routing choice while Flutter resubscribes.
+  SSID changes still submit conditional pause and resume requests for the host to check.
+- A disconnected Dart session leaves a live service running. The main action stops it. The error card reconnects
+  Dart and a same-mode adoption keeps the run clock. App HTTP keeps the local proxy through disconnection and
+  listener startup, with the usual direct path before startup and while paused.
+- A stop can withdraw consent before configuration returns. Idle edits need a settled observation and no pending
+  stop receipt. The binding stays visible through listener release. Each submitted job also counts until it
+  finishes, including a failed setup that never bound. Stopping an unbound offer or claim also counts through
+  service and listener cleanup. Only a submitted successor can take over that work. Stops never wait for setup.
+- Flutter sends `claim` before reading options or building a profile. The service channel takes intent changes
+  immediately. A conditional rollback checks the current controller. Once the host has taken a start,
+  `restore` waits for that job across setup, consent and establishment. Only the observing channel still attached to the
+  same request may take over its committed run. Flutter waits outside the listener queue.
 - `ServiceState` owns the latest `RunRequest` and the shared configuration. Identity checks discard obsolete work.
   `startPreparationLock` serializes permission/setup preparation and `transitionLock` serializes actual service
   transitions.
 - `RunState` is derived, never assigned by a step: `ServiceStateMachine.publish` computes it from the transition in
   flight, the latest intent, and `runtime`. A service that is up under a stop intent reads `STOPPING`, a start still
   waiting on a permission reads `STARTING`, and `STARTED` needs both a running intent and a runtime. The tile reads this
-  value and `getRunTime` reads the same `runtime`, so they cannot disagree with the service.
+  value and `restore` reads the same `runtime`, so they cannot disagree with the service.
 - Each fact about a run has one owner. `ServiceStateMachine` holds the newest intent, the committed `runtime` (which
   run, the options it runs on, since when, and the request it `satisfiedBy`) and the published state; `ManagedRuns`
   holds what a service took for a run and whether it has ended it; `ServiceRunner`'s binding holds whether it was ever
@@ -390,53 +404,53 @@ Android deliberately keeps Flutter requests optimistic and the native layer auth
   still wanted before it starts the service, again before the Core is handed the tunnel, and a last time when it is
   committed, so a start superseded on the way hands over nothing and commits nothing: a newer start brings up its own
   run and only adopts one already committed. A run counts only while the service still holds it on a binding never
-  lost, and replies, `getRunTime` and the published state all read it that way. A revoke or a lost binding drops
+  lost, and replies, `restore` and the published state all read it that way. A revoke or a lost binding drops
   `runtime`, settles the request it satisfied and publishes before it returns; releasing what the run held waits for
   the transition in flight. The tile collects the state on
   `Dispatchers.Main`, never inline, so its `updateTile` call runs after the lock is left.
 - Both services keep their run in `ManagedRuns`. `end()` (a stop, a revoke, `onDestroy`) ends the run at once,
   without waiting for a start in flight, and then releases only what that run took: its modules and the tunnel the
   Core holds. A tunnel opened for a run ended or no longer wanted meanwhile is discarded, never handed to the Core.
-  Flutter's `shutdown` only clears the Core event listener: Android keeps an
+  Closing `CoreLib` only ends Dart's own Core session: Android keeps an
   established `VpnService` alive through its own connection, so a binding dropped on exit left a tunnel that was
   reported as running but that neither a stop nor a revoke could reach.
-- The Core listens exactly while `runtime` is set: a successful start ends in `Core.startListener()` and every path
-  that clears `runtime` calls `Core.stopListener()`. Both return at once when the Core is already there, which is the
-  usual case, since `startTun`/`stopTun` got there first; Flutter on Android sends only service commands. They matter
-  when nothing else does: without them a proxy-only run stopped from the tile keeps the mixed port open with nothing
-  reported as running. A start closes after itself the same way: the native `quickSetup` opens the ports before any
-  service exists, so a start that ends without a `runtime`, refused or cancelled, stops
-  the empty service once more, without passing through `STOPPING`. Flutter may be gone by then and never see the
-  `stopped` report.
+- `quickSetup` applies the config. Only `ServiceRunner` explicitly opens the Core's listeners, after the service
+  accepts the run and before commit. A failed commit releases the binding and closes the listeners. Stopping
+  also closes them for proxy-only runs, which have no tunnel to close. A failed start reconciles the service even
+  if no runtime was committed. Flutter may already be gone when that happens.
 - `publish` reports `STARTED` only while the run still counts and `runtime.satisfiedBy` is the newest request,
   so a run the service has already ended is never announced; a run that an older request
   brought up reads as `STARTING` until the newest one adopts or replaces it. A run request reads as `STARTING` until it
   is settled, even with nothing running, so the tile never offers a stopped toggle while a start is on its way. A
-  restart (`requestRestart`, `StartKind.RESTART`) is one request: it stops and starts inside a single transition.
-- Flutter's `start` and `restart` commands carry the `VpnOptions` a new run is established with. A start on a run of
-  the same mode reuses it without restarting, through the one test (`ServiceRunner.adopt`) both the repeat and the
-  adoption take. The reply waits for the run to settle and carries the options it actually runs on and since when it
-  runs, or null when it did not start; `SetupAction` records the reply, never what it sent, so `VpnManager` sees a reused run that differs.
+  restart (`StartKind.RESTART`) is one request: it stops and starts inside a single transition.
+- `VpnOptions` reach the service through `SharedState` only. Flutter syncs before its `start` or `restart` command, and
+  a new run is established with the options last synced when that command arrives. A start on a run of
+  the same mode reuses it without restarting, through the one test (`ServiceStateMachine.adopt`) both the repeat and the
+  adoption take. A VPN banner restart names the expected RunId and controller. Only a live match exchanges
+  the native intent at delivery. The command gets its own operation number and retains the controller so that
+  a pause or conditional rollback can still reach the run after a lost reply.
 - Every `SharedState` sync is the whole state, applied on the platform thread as it arrives or rejected when it fails
   to parse. A start from preferences takes the last sync, and the stored preferences only when there was none.
 - The service channel keeps state snapshots apart from commands. `SharedState` carries only fields where the newest
   value is all that counts and a replay changes nothing, and `syncState` answers once the sync is applied. A switch
   with a side effect the caller must know took effect is its own command, answered once carried out and sent only
   after the one before was answered, as `setUsageRecording` is for traffic statistics.
-- A start that does not bring the service up gives its intent back and takes down whatever it left running, unless a
-  newer request has claimed the service. A failed start therefore always ends in `STOPPED`, whichever step refused it.
-  The one start that mints no request is a repeat on a settled run of the same kind, which Flutter sends every time it
-  reattaches: a request refused at a permission prompt there would stop a service that was running fine.
+- Each explicit start gets a new request. A stable run keeps its previous owner until adoption, so its revoke
+  cannot cancel the new preparation. A read failure can adopt that run with its actual options. A stop clears
+  `satisfiedBy` immediately. That run awaits teardown and cannot be adopted, even if superseded before teardown.
 - Generic service creation/destruction is lifecycle evidence, not user intent. New commands must flow through
-  `ServiceState.requestStart()`/`requestStop()` or the explicit system-action handlers instead of inferring intent from a
-  callback.
+  `ServiceStateMachine`'s named entries (`claimStart`, `take`, `pause`, `resume`, `restore`, `restart`, `requestStop`) or the
+  explicit system-action handlers instead of inferring intent from a callback.
 
 Quick Settings, notification, revoke, and Always-on VPN paths converge on the same owner:
 
-- With a Flutter engine attached, `ServiceState.handleStartAction()` forwards through `TilePlugin` to `TileManager`,
-  because only Flutter can apply the current profile. Without Flutter, native code claims the intent, restores
-  `SharedState` from preferences, runs `quickSetup`, checks VPN permission, and runs the start; claiming first is what
-  makes a second action during the setup toggle that start off instead of racing a second setup against it.
+- The shortcut and broadcast callbacks submit the intent before queuing work. With an engine attached, the
+  service channel wakes `AndroidManager`. Its `take` consumes the current offer once. Rejection only releases the
+  original unanswered offer. Detaching releases that channel's pending work. Submitted starts belong to the host.
+  Without Flutter the machine takes one shared state snapshot and prepares the Core itself.
+- Boot restoration uses the final options to check VPN permission silently before native setup. That operation
+  follows the offer through its first policy pause. An ordinary start can replace it and ask for permission.
+  A boot broadcast never replaces an existing request. Committing the first run ends boot preparation.
   Such a start only runs the takeover on the config last applied, host settings included, and checks the MITM CA
   against the device's stores itself (`withTrustedCa`), so a CA the user removed is not decrypted under; what
   needs the app, such as pausing on an excluded Wi-Fi or updating subscriptions, rule sets and modules, waits until
@@ -449,24 +463,17 @@ Quick Settings, notification, revoke, and Always-on VPN paths converge on the sa
   as soon as a member is measured.
 - A stop never needs Flutter. `handleStopAction()` stops the service natively whether or not an engine is attached, so
   the tile, the notification action and a revoke work even when Flutter's own idea of the state is wrong.
-- Whenever the run ends without Flutter having asked for it (a start that failed, a native stop, a revoke, a lost
-  service), `ServicePlugin` sends `stopped` with the revision of the last `start`/`restart`/`stop` command it received.
-  `Service` in `lib/plugins/service.dart` hands every numbered report on with its number. `AndroidManager` passes it to `SetupAction.adoptServiceStop`, the one place that decides: only the
-  last run command `SetupAction` sent owns a report, and only its first one; the stop is booked locally without
-  sending anything. A report that arrives while the newest request's command is still to be sent waits for it:
-  sending any command supersedes the report, and failing or skipping before the send takes it. A request that fails
-  before its command goes out falls back to the last run the service confirmed, so a restart that never reached the
-  service leaves the old run displayed; a restart restarts the run time and traffic counters only once the service
-  confirms it. A reply is booked as the platform's state (the run's own start time, running options, restarted
-  counters) while its command, by revision, is still the last one sent and the Core session that sent it is still
-  there, whatever the newest request wants; only what is shown follows that request. A stop command (on-demand suspension stops the service while `isStartProvider` stays true) is never
-  adopted. Every listener command leaves through
-  `SetupAction._send`, which reads the VPN options for a start and then asks again whether the command is still
-  wanted, so a request superseded or a stop adopted meanwhile sends nothing. The listener queue covers only that
-  send: an Android command settles outside it, so a stop reaches the service while a start still waits on a consent
-  dialog, and withdraws that dialog. A desktop Core does not order listener commands, so there a command settles
-  before the next one is sent. A report carries the failure its stop settled with; on the main thread, as it is sent, it
-  is dropped unless the request that stop made is still the newest, and takes the command revision of that moment.
+- The machine associates the current request with its service channel and Flutter revision. A native stop,
+  failure, revoke or binding loss reports `stopped` only while its stop still holds. `AndroidManager` forwards
+  the report to `SetupAction.resetTrafficOnServiceStop` for a single statistics reset. A successful restart reply
+  can separately reset counters before a terminal report. Neither path waits for the Core to write counters.
+  Failure banners come from matching current observations. Resuming requires the accepted predecessor, so a
+  native stop wins even before Flutter sees it.
+- Bootstrap and Core restart retain the config task through apply. Another start can take over its target up to
+  preload. Once preload takes that target, a later start proceeds independently. A failed apply rolls back only
+  its own target, following accepted policy changes. The listener queue orders the short receipts and this
+  handoff. Android reads options and awaits the run outside the queue. Desktop sends settle inside the queue
+  and can retry across Core restart.
 - Android may create an Always-on `VpnService` through `onStartCommand()` without FlClash's bound-service path. The service
   sends the explicit, permission-protected `VPN_START_REQUESTED` broadcast to `ServiceBroadcastReceiver`, which routes it
   through `ServiceStateMachine.handleBroadcast` to `handleStartAction()` so Core/configuration and the normal binding
@@ -640,18 +647,15 @@ force or is being asked again. The mechanism has three parts.
   so the connection reset only runs when the pick moved. `route.watch` returns the current counters and, while the
   host holds the watch, every later advance arrives as a `routeChanged` event; both carry `running`, whether the
   listeners were up as of the last reset. It is read only as the epoch moves, so the host never pairs it with an
-  epoch from before a start or a stop finished. Every probe answer carries the counters it started under and its
-  hits: each host it dialed, the proxy it was pinned to, and the exit it left through. An exit is the last hop with
-  its server address, or a load balancer, which spreads connections without the route moving. `route.check` resolves
-  those hosts again without dialing and reports per answer whether every exit held. Outbound IP lookups are cancelled
+  epoch from before a start or a stop finished. Every probe answer carries the counters it started under. Outbound
+  IP lookups are cancelled
   by the first lookup under a newer epoch, which frees their probe slots; lookups under one epoch are left alone,
   since the routed target while stopped and a pinned `DIRECT` send the same request.
 - `routeTrackerProvider` in `lib/providers/route_state.dart` merges that with the host's side: a host epoch that a
   connectivity event moves, and `synced`, which is false until `route.watch` has returned a snapshot and again after
   a Core disconnect. `proxied`, which decides whether the routed target is asked through the rules or pinned to
-  `DIRECT`, is the Core's `running` and not `isStartProvider`: that flips at the tap, before the Core is told, and an
-  Android start acknowledges before the VPN exists, so probes sent on it left ahead of the route they were meant to
-  describe. Only safe mode, which never starts the listeners, follows the run the app shows. Nothing is fresh while
+  `DIRECT`, follows the Core's `running`. Android can accept a start intent before the VPN exists.
+  Probes sent at that point can leave ahead of the route they describe. Only safe mode, which never starts the listeners, follows the run the app shows. Nothing is fresh while
   unsynced, so a cache never judges
   answers against counters it made up. The tracker subscribes when the first target is watched and releases the Core
   when the last one goes; an answer newer than the state means an event was evicted, and the cache asks for a resync.
@@ -660,28 +664,32 @@ force or is being asked again. The mechanism has three parts.
   itself when the event listener is cleared, because an engine that goes away never releases the watch.
 - `RoutedProbe` in `lib/providers/routed_probe.dart` is the one cache both `OutboundIpProbe` and `ServiceStatus` mix
   in. A widget `watch`es the target it shows and `unwatch`es on the way out; only watched targets are probed, one
-  request in flight per target. An answer is stamped with the Core's counters, its hits and the host state at
-  launch. A reset (`RouteState.hasMovedSince`: the Core epoch, the host epoch or `proxied`) invalidates everything:
-  a stale watched entry shows as checking at once and is asked again after `probeMoveSettleDuration`, since resets
+  request in flight per target. An answer is stamped with the Core's counters and the host state at launch. A reset (`RouteState.hasMovedSince`: the Core epoch, the host epoch or `proxied`) invalidates everything:
+  every watched target, whatever it holds or waits for, shows as checking at once and is asked again after
+  `probeMoveSettleDuration`, overtaking a probe still out and the throttle, since resets
   come in bursts: a network switch reports more than once, and a launch applies the config and starts the
-  listeners back to back. A new route version keeps every answer on show and sends their hits to `checkRoutes` in
-  one call, at once for the first move and, for the moves that follow within `probeSettleDuration`, together when
-  it ends. A successful probe whose exit held takes the checked version. A moved exit or a failed probe from
-  an earlier version is asked again. The exit alone cannot establish whether a failed probe's front proxy still
-  takes the same route. An answer that lands under an older version
-  than the state is held back as checking until its own check returns, so it never shows and then flips. An ask
+  listeners back to back. A new route version may have moved any exit, so every watched answer made under an
+  earlier one shows as checking and is asked again, and an answer that lands under another version than the state
+  is not shown but asked again. These asks wait out the same `probeMoveSettleDuration`, a fixed window the first
+  change opens and later ones join, so a burst of moves is asked once at the version it ends on. An ask
   that is not the user's or a reset's waits out `probeThrottleDuration` since the target's last probe, so a config
-  load whose providers, rule sets and url-test picks land over a few seconds moves an exit at most one probe more.
-  A `refresh` waits for neither, and an unwatched entry whose exit moved is dropped. A proxy the user switched is
+  load whose providers, rule sets and url-test picks land over a few seconds costs a target one probe per
+  throttle. A `refresh` waits for neither, and an unwatched entry is dropped by a new route version. A target
+  waits under one reason at a time (`_Ask`, lowest first), and a waiting one gives way only to a higher: a move
+  takes over what a resume or a watcher asked and makes it settle, a reset takes over a move, and neither takes
+  the user's switch or `refresh` off the target, so a refresh asked before the first snapshot still runs at once
+  and for a target since unwatched. A proxy the
+  user switched is
   no churn either: `ProxiesAction.changeProxy` marks it (`RouteTracker.markPicked`) after the connection reset that
-  follows, which closes the routed probes too, and the cache then ends the check window, asks again at once for
+  follows, which closes the routed probes too, and the cache then ends the wait for the route to settle, asks again at once for
   every watched target with no answer on show (a probe still out, which may hang on the node just left, or a
-  failure), and lets one probe per target past the throttle. Nothing launches or checks
+  failure), and lets one probe per target past the throttle. Nothing launches
   while the app is hidden: what falls due waits for it to be shown.
   A failure is a verdict only when the route held still for it. One that came back before its deadline — a refused
   or closed connection, a failed lookup, a Core that gave no answer — may be the route still settling or a
   connection something else closed (`closeConnections` after a proxy switch closes the routed probes too), so a watched
-  target stays checking and is asked once more after `probeConfirmDelay`; it shows as failed when the
+  target stays checking and is asked once more after `probeConfirmDelay`, an ask the throttle does not hold back
+  and no watcher's or resume's ask replaces; it shows as failed when the
   second attempt agrees under the same route version, and a failure that spent its whole deadline (`ProbeAnswer.timedOut`) shows at once.
   A watched service can recover on the same route. After a failure is displayed, the first automatic recheck
   runs one minute later. Continued failures wait two minutes, then five minutes after each result. The previous
@@ -689,7 +697,7 @@ force or is being asked again. The mechanism has three parts.
   arriving while hidden starts none. Showing the app rearms watched failures. On resume, `markResumed` can ask
   sooner, once the normal five-second `probeThrottleDuration` since the last check expires. Success, route invalidation
   and releasing the last watcher clear the backoff. Outbound IP failures keep their existing event-driven retries.
-  A reset or moved exit makes the next early failure one to confirm again. `refresh` is the user's own request and
+  A reset or a new route version makes the next early failure one to confirm again. `refresh` is the user's own request and
   runs for unwatched targets too: the service sheet reads the cache and never watches its rows, because one service
   check is one to four full HTTPS fetches where a delay test is a single empty request.
 
@@ -796,6 +804,13 @@ the container it sits in. A glyph with no body only thickens its lines and still
 the button variant, gets its fill by hand or from `IconThemeData.fill`. Everywhere else fill marks state only: the
 selected destination, a pinned window, a lit torch. The phone's floating navigation bar is the one exception: like an iOS
 tab bar it fills every destination and marks the selected one by colour alone.
+
+The theme's "filled prefix icons" switch (`ThemeProps.filledPrefixIcons`, off by default, read only by Flutter so it
+takes no path and applies live) puts the row prefix glyphs on colored plates: `AppViewScope` gives `ListLeadingStyle`
+the table `glyphToneOf` when it is on, and `ListRow` does the swap. Keep the glyph-to-function mapping in
+`lib/ui/icons/glyph_tones.dart`, with connections and routing as the fallback. `seededColorScheme` builds the
+four plate and ink pairs once per scheme. `GlyphBadge` reads the pair for its group. See Filled prefix icons in
+`surfaces.md` for the section rules. Rows with an existing badge or well keep it.
 
 Framework widgets that draw their own icon take it from the theme: a `DropdownMenu` is given its chevrons. The bar's
 back and close buttons are the scaffold's own, with `Glyphs.backFor` picking the platform's back glyph. A framework widget added later that paints a Material icon needs the same treatment.
@@ -1100,17 +1115,15 @@ over it, as iOS's does, and lets go 0.2 s after the change, as LiquidGlassKit's 
 
 ## Tab Switchers
 
-Three controls switch a page between a few views, and each has one place.
+Two controls switch a page between a few views, and each has one place.
 
-- `ConnectedButtonBar` (`prism_ui/lib/connected_button.dart`) is M3 Expressive's connected buttons with a label each,
-  sharing the width: the traffic statistics' day, week and month, the requests page's connections, HTTP and DNS, and
-  the log level filter on desktop.
-- `SizedSegmentedControl` (`prism_ui/lib/sized_segmented_control.dart`) is a pill as tall as a button of a
-  `TonalButtonSize`, each segment as wide as its label, with a sliding thumb in `primary`: the tabs of a record's
-  detail. It is the control the app had before the iOS 27 one, kept under another name.
 - `SegmentedControl` (`prism_ui/lib/segmented_control.dart`) is iOS 27's UISegmentedControl as measured, at 44 tall
   with 15 pt labels (iOS is 32 and 13; Segmented control in `.agents/ios-measurements.md`), and the theme page's
-  switcher: the text scale choice and the palette's pickers. At rest it is solid, a raised track under a `primary`
+  switcher: the text scale choice, the palette's pickers, the traffic statistics' day, week and month, the requests
+  page's connections, HTTP and DNS, the log level filter on desktop, and the tabs of a record's detail
+  (`DetailTabs`, full width on a phone, on desktop `140` a tab at most, narrower in a pane that cannot hold them, where
+  a label ellipsizes rather than the control scrolling). A page leaves
+  `segmentedControlOverhangY` above and below it for the lens. At rest it is solid, a raised track under a `primary`
   thumb with `onPrimary` labels. A press on the thumb lifts it to a droplet that follows the finger and stretches
   with its speed; letting go chooses the segment under the finger. With Liquid Glass on the lifted droplet is the
   dock's `lens`, its fill fading out as it lifts and the labels in it turning `onSurface`; the track stays a plain
@@ -1119,9 +1132,9 @@ Three controls switch a page between a few views, and each has one place.
   as the dock's lens bends its destinations, but shallower and without magnifying them, as iOS magnifies nothing
   here. The lens casts its shadow through `LiquidGlass.shadows`, which keeps it outside the pane: drawn as a
   decoration under the clear pane it showed through, a grey smudge 15 levels darker than the track on a light page.
-- `ConnectedButton` and `ConnectedButtonGroup` also carry the home page's dashboard cards (outbound mode, the live
-  connections feed), where the switch is the card's content and may carry a glyph or a count. Do not add a fourth
-  look.
+- `ConnectedButton` and `ConnectedButtonGroup` are M3 Expressive's connected buttons and stay on the home page's
+  dashboard cards (outbound mode, the live connections feed), where the switch is the card's content and may carry a
+  glyph or a count. No other page uses them. Do not add a fourth look.
 - The proxies page's group tabs are none of these: a strip of chips that scrolls and offers a menu of every group once
   they overflow is navigation among dozens of groups, not a switch between a few views, so it stays a run of choice
   chips (Chosen segment in `.agents/surfaces.md`).
@@ -1202,8 +1215,8 @@ them on a right click, a touch long press, the menu key or Shift+F10 of a focuse
 `RemoteFocusAdapter` (Android TV), a select key held past the long-press timeout; a short select there still presses
 the row, on key up rather than key down. A tap keeps the row's main action. A row whose tap does something other than
 open its page, as a profile card's tap selects the profile, may carry a trailing button to that page, as iOS's detail
-button does, built as a `DetailButton` so a desktop's compact density cannot pull it off the column the indicator and
-the handle share; a trailing button that repeats the row's own tap is never added. A row whose tap opens a page shows
+button does, built as a `DetailButton`, whose icon box is fixed at the `DisclosureIndicator`'s size so it stays on the column the
+indicator and the handle share; a trailing button that repeats the row's own tap is never added. A row whose tap opens a page shows
 a `DisclosureIndicator` there instead, as a script or a rule-set proxy provider does. A provider opens its content on
 a tap, read-only unless it is a local text file the app owns, and keeps a second action on its trailing button: editing
 for a proxy provider backed by a text file, the options dialog for an app rule provider.
@@ -1245,9 +1258,15 @@ few keys of a `tun` section the network settings own, so its spec does not mix i
 
 ## Where A Route Opens
 
-On desktop each navigation destination has its own `Navigator` (`_NavigationPage` in `lib/pages/home.dart`); on mobile
-there is none, and everything goes on the root navigator, `rootNavigatorKey` in `prism_ui/lib/navigator.dart`. A route
-takes the navigator of the context it opens from: `BaseNavigator.push`, `showExtend`, `showSheet`, `showFormSheet` and
+On desktop each navigation destination has its own `Navigator` (`_NavigationPage` in `lib/pages/home.dart`). A mobile
+destination normally opens everything on the root navigator, `rootNavigatorKey` in `prism_ui/lib/navigator.dart`.
+When a desktop window narrows, a destination with a route above its first page keeps its navigator through the last
+route's exit transition. That preserves the page's state, including unsaved input. While that destination is shown,
+both kinds of bottom bar give way and the page gets the full safe area. A desktop-only destination with an open
+stack stays in `homePagesProvider` but gains no mobile bar item. Back goes through the shown navigator's `maybePop`
+so the page can still decline it. A search layer on the first page alone does not keep the navigator.
+
+A route takes the navigator of the context it opens from: `BaseNavigator.push`, `showExtend`, `showSheet`, `showFormSheet` and
 `showSnapSheet` all do, so a page or sheet opened from a destination stays beside the navigation rail, leaves the rail usable, and
 stays in that destination's stack when the user switches away and back. `sheetNavigatorOf` lifts a sheet out of a
 paged sheet's own `SheetPagesNavigator`, never past the destination.
@@ -1325,7 +1344,8 @@ every locale, and a key two contexts share is split into two.
 
 A form that edits more than one value opens with `showFormSheet` (`prism_ui/lib/sheet.dart`): a bottom sheet in the mobile
 layout, and elsewhere a card `FormSheetRoute` centers over the navigator, as iPad and macOS present a form sheet, moving
-as an alert does. Both give the page `SheetType.bottomSheet` or `SheetType.formSheet`, compact sheets that share
+as an alert does. An open desktop form keeps its card when the window narrows, even while a new form opens as a
+bottom sheet over it. Both give the page `SheetType.bottomSheet` or `SheetType.formSheet`, compact sheets that share
 `Scaffold`'s sheet bar, so one page serves both: `FormPage` for a plain form, or the page a `NestedPagedSheet`
 pushes for the custom profile editors. Its values sit in `FormRow`s inside `generateSection` groups, each field a
 `FormRowTextField`, bare and set against the end in both, so a focused field's only outline is its row's focus ring.
@@ -1446,7 +1466,7 @@ stored height would have to be patched after each change. Below the shortest det
 animation, so the barrier, a sheet stepped back behind this one, and the page bar under it follow the finger, and the
 close continues from the release on the presentation spring (`createSimulation`).
 
-The page under a sheet is drawn from a snapshot (`snapshotsUnderSheet`, with glass off) while the sheet presents or
+The page under a sheet is drawn from a snapshot (`SheetCover.snapshotsPage`, with glass off) while the sheet presents or
 leaves and while a drag or a settle moves it between detents, which `_SheetModel._activity` tells it through
 `SheetCoverRouteMixin`: the presentation animation is complete during a detent change, and the dashboard behind a
 sheet, with about 80 more layers and several `saveLayer`s than an empty page, was drawn live and in full on every frame
@@ -1558,7 +1578,9 @@ Provider files in `lib/providers/`:
   - `state/system.dart`: tray, VPN params, access control, hot keys, shared state.
   - `state/theme.dart`: dynamic color, color scheme, brightness.
   - `state/profile.dart`: profiles, current profile, clash config, setup state.
-  - `state/custom.dart`: custom profile validity and the staged group/rule notifiers.
+  - `state/custom.dart`: custom profile validity and the staged group/rule notifiers. What they compute, with no
+    `Ref`, is in `lib/models`: `custom_proxy_names.dart`, `custom_profile_issues.dart` and
+    `custom_profile_import.dart`.
 - `action.dart`: business logic notifiers, setup, backup, core lifecycle, proxy selection.
 - `core.dart`: `coreHandlerProvider`, the container-scoped handle on `CoreController`.
 - `route_state.dart` and `routed_probe.dart`: the route tracker and the probe cache; see Route Consistency above.
@@ -1585,9 +1607,9 @@ leftover global read fails instead of resolving to the same fake.
 One deliberate exception: `globalState` owns the `ProviderContainer`, so it cannot
 itself live in one. Code without a `Ref` reaches providers through
 `globalState.container.read(...)`. The remaining call sites are `lib/core/lib.dart`,
-`lib/common/print.dart`, and the tray `read` callback in
-`lib/providers/actions/system.dart` — all singletons or platform callbacks with no
-`Ref` in scope.
+`GlobalState.addLog`, where `lib/common/print.dart` lands through `logPort`, and the
+tray `read` callback in `lib/providers/actions/system.dart` — all singletons or
+platform callbacks with no `Ref` in scope.
 
 `lib/models/profile.dart` does not reach Core. `Profile.saveFile` and
 `Profile.update` take a `ValidateConfig` callback, and every caller passes
@@ -1639,24 +1661,29 @@ found so far arrived through a longer one.
 
 The shapes that keep the closure small:
 
-- `System.back` and `System.exit` do not touch `window`; the window half of
-  both lives in `SystemAction`.
+- `System.exit` does not touch `window`; the window half of closing and
+  exiting lives in `SystemAction`.
+- `System` in `lib/common/system.dart` answers what the platform is and what
+  it has. Authorizing the Core, with the Helper install on Windows and Linux,
+  is `CorePrivilege` in `lib/core/desktop/privilege.dart`; `main` hands
+  `system.init` the Android device query, and `bootGuard` is created in
+  `lib/plugins/app.dart`, beside the plugin it reads the last exit from.
 - `KeyboardModifier.toHotKeyModifier()` lives in
   `lib/manager/hotkey_manager.dart`, its only consumer, not in `lib/enum/enum.dart`.
 - Startup orchestration lives in `lib/bootstrap.dart`, not on `GlobalState`.
-  `common/print.dart` and `common/request.dart` import `state.dart` for
-  `container` and `packageInfo`/`ua`, so anything
-  `GlobalState` reaches lands in the barrel's closure; the ambient state it
-  holds reaches nothing platform-specific.
+  `common/print.dart` and `common/request.dart` do not import `state.dart`:
+  a log line lands through `logPort`, which `bootstrap.init` binds to
+  `GlobalState.addLog`, and `main` hands `request.attach` the proxy lookup and
+  the User-Agent.
 - `SystemAction` talks to `WindowPort` and `TrayPort` from
   `lib/common/app_ports.dart` instead of importing `common/window.dart` and
   `common/tray.dart`. `lib/bootstrap.dart` binds `windowPort` and `trayPort` to
   the real implementations; both stay null in tests, where every call through
   them is a no-op. A test that needs the real tray assigns `trayPort` itself, as
   `test/common/tray_menu_test.dart` does.
-- `lib/providers/providers.dart` re-exports `action.dart`, so `lib/common` and
-  `providers/app.dart` import `providers/state.dart` and `providers/config.dart`
-  directly; the barrel would reach the whole action layer.
+- `lib/providers/providers.dart` re-exports `action.dart`, so `lib/state.dart`
+  imports `providers/app.dart` and `providers/config.dart` directly; the barrel
+  would reach the whole action layer.
 - A data type in a lower layer never holds the widget that renders it, because
   that drags the whole view tree into the barrel's closure. The route table is
   `lib/views/navigation.dart` implementing `NavigationPort`, which
@@ -1670,6 +1697,14 @@ The shapes that keep the closure small:
 contains no `lib/views` file. Data the provider layer needs from the UI layer
 goes through a port in `lib/common/app_ports.dart` rather than an import in the
 other direction.
+
+`test/lint/layer_direction_test.dart` reads the imports of `lib/common`,
+`lib/enum` and `lib/models`: beyond each other they reach only `lib/ui` and
+`lib/l10n`. Code there that needs a layer above moves to that layer, as
+`lib/providers/http.dart`, `lib/core/error_message.dart` and
+`lib/database/backup.dart` did, or that layer binds a port. The imports that still point up are listed in the test, which
+fails on a new one and on a listed one that is gone. Inside `lib/common` a file
+imports the files it uses, never the barrel.
 
 ### High-Frequency Buffers
 
@@ -1702,7 +1737,7 @@ seen. There are three levels of gating:
 
 - `appVisibleProvider` is false while the desktop window is hidden or the Android activity is in the background
   (`hidden`, `paused`, `detached`). `AppStateManager` writes it. The one-second run-time and traffic ticker in
-  `SetupAction` follows it. The macOS menu bar title is the exception: it shows the traffic while the window is
+  `RunClock` follows it. The macOS menu bar title is the exception: it shows the traffic while the window is
   hidden. `RouteTracker` and `RoutedProbe` follow it too, as described under Route Consistency.
 - `ActivePollingMixin` is stricter for per-widget polls such as connections and memory. It polls only while the app is
   `resumed`, its home page is the current one, and no opaque route covers its page: the overlay turns tickers off on a
@@ -1714,7 +1749,7 @@ seen. There are three levels of gating:
 A provider's own `ref.listen` delivers nothing while no one listens to that provider. That is the usual state of an
 action notifier, which is only ever read. A derived provider it listens to is never recomputed, and even a `ref.read`
 of it returns a stale value. So an action that has to follow a signal listens to the keep-alive provider that holds
-it, as `SetupAction` does with `appVisibleProvider`, not to a provider derived from that.
+it, as `RunClock` does with `appVisibleProvider`, not to a provider derived from that.
 
 On Android the Core does not react to the screen or to Doze. Doze's firewall keeps apps without an exemption off the
 network before their traffic reaches the TUN, so what still arrives is traffic Doze allows, FCM among it; suspending the
@@ -1868,7 +1903,7 @@ Managers are nested `InheritedWidget`/`StatefulWidget` components built by `buil
 ```text
 AppEnvManager > LocaleManager > ThemeManager
   > [Desktop: WindowManager > TrayManager > HotKeyManager > ProxyManager]
-    [Mobile:  AndroidManager > TileManager]
+    [Mobile:  AndroidManager]
   > AppStateManager > CoreManager > ConnectivityManager
   > [Desktop: WindowHeaderContainer] [Mobile: VpnManager]
   > app content
@@ -1912,9 +1947,13 @@ under `lib/providers/actions/` and joined to the entry point with `part`
 directives, so consumers continue to import the same public API:
 
 - `CommonAction`: update check and common UI operations.
-- `SetupAction`: config setup, TUN management, and the coalesced Core restart.
+- `SetupAction`: config setup, TUN management, the run intent and the coalesced Core restart. It hands a run to the
+  platform through `_RunDispatch` (`setup_run.dart`): the desktop opens the Core's listeners, Android claims and
+  finishes a service command.
+- `RunClock`: the run time and the traffic feed while a run shows.
+- `CoreGeneralAction`: general settings the Core reports back, taken into the saved ones.
 - `BackupAction`: backup/restore orchestration over a per-run temp work directory; the view supplies where an archive
-  goes (local save, WebDAV upload) or comes from. The archive format lives in `lib/common/backup.dart`, which stages a
+  goes (local save, WebDAV upload) or comes from. The archive format lives in `lib/database/backup.dart`, which stages a
   restore without touching the data directory; files, database rows and settings are applied only after the whole
   archive has been read and validated.
 - `CoreAction`: core lifecycle, initialization, and status.
@@ -1963,7 +2002,7 @@ rewritten; each owner reads the flag where it would otherwise act:
   `FlClash` value in the user's Run key.
 - Privileged Core: `CoreService` resolves the launcher with `hasHelper: false`, which is the direct child-process path
   on every desktop platform; the Helper keeps managing the installed app's Core.
-- Core listeners: `SetupAction` never calls `startListener` or `stopListener`, for a run or for an on-demand
+- Core listeners: `SetupAction` never calls `startEngine` or `stopEngine`, for a run or for an on-demand
   suspension, so the Core's `isRunning` stays false and `updateListeners` binds nothing, while `isStartProvider`
   and `applyProfile` behave as usual. The installed app keeps the mixed, DNS and other loopback ports.
 - Android: `sharedStateProvider` hands the service `VpnOptions.enable: false` and `systemProxy: false`, so the
@@ -2107,9 +2146,10 @@ Windows helper integrity/version check:
 - `/stop` requires the same session ID. A missing process returns `notRunning`; a different owner returns
   `sessionMismatch` without terminating that process. Session IDs are ownership tokens for lifecycle safety, not a claim
   that the loopback HTTP endpoints are authenticated.
-- The Core must not outlive the Helper. On Linux the systemd unit's cgroup and `Restart=on-failure` cover that; on
-  Windows the Helper puts the Core in a Job Object with `KILL_ON_JOB_CLOSE`, so the kernel kills the Core when the Helper
-  process ends for any reason, and the `install` subcommand configures SCM failure actions (three restarts, 5 s apart,
+- The Core must not outlive the Helper. On Linux the systemd unit's cgroup and `Restart=on-failure` cover that. On
+  Windows the Helper creates the Core suspended and resumes its main thread only after assigning it to a Job Object
+  with `KILL_ON_JOB_CLOSE`. The kernel then kills the Core when the Helper process ends for any reason.
+  The `install` subcommand configures SCM failure actions (three restarts, 5 s apart,
   reset after 24 h). Stopping a Core sends SIGTERM first on Linux, because only a shutdown removes the policy routes
   sing-tun installed; the Core runs the same teardown itself when its IPC host disconnects or it receives a termination
   signal. `HelperClient.stopTimeout` must stay above the Helper's graceful-plus-kill budget.
@@ -2155,12 +2195,11 @@ and step without building, for any platform.
 `concord_adopt_fd`, `concord_init_dart_api`). A session lives until its owner closes it or its receiver reports the host
 gone, and ending one cancels every subscription it started. Two clients hold one each, independently:
 
-- The Flutter engine's. With `FfiFrameChannel`, Dart opens it on `Dart_PostCObject` to its own `ReceivePort`; a post to a
+- The Flutter engine's. `FfiFrameChannel` opens it on `Dart_PostCObject` to its own `ReceivePort`; a post to a
   port that no longer exists returns false, which ends the session, so an isolate that dies without closing it still
   releases its subscriptions. Dart also reports the session id to `ServicePlugin` (`session`), which closes it when the
   engine detaches. Never reach the Core from Dart through `NativeCallable.listener`: calling it after its isolate is gone is
-  undefined behavior, and the VPN service outlives the engine. With `MethodChannelFrameChannel` the session is Kotlin's
-  (`Core.updateEventListener`), and frames cross the MethodChannel.
+  undefined behavior, and the VPN service outlives the engine.
 - The service's own, `CoreClient` in `:core` over `NativeCore`, opened on first use. The VPN service, `NetworkObserver`,
   the notification (a `traffic.watch`) and the memory callbacks reach the Core through `Core.kt`'s typed calls on it, so none
   needs a Flutter engine. Its callbacks run on the Core's threads and must not block.
@@ -2389,7 +2428,7 @@ nothing is shown natively).
   while the content beside it keeps the theme's; the Windows 10 accent blur also takes the same tint natively, as it
   draws nothing without one. Glass, the macOS vibrancy and Mica each go opaque on their own where the system does (an
   inactive window, Reduce Transparency, transparency effects off).
-- Releases stored `sidebarBlur: true` while the toggle was hidden, so upgrade 4 in `lib/common/migration.dart` turns it
+- Releases stored `sidebarBlur: true` while the toggle was hidden, so upgrade 4 in `lib/database/migration.dart` turns it
   off once. With blur off, `WindowManager` still sends its request at startup: the macOS effect view stays active
   from `ensureInitialized` until the first `setEffect`, so the `none` request is what makes the window opaque and
   parks the effect view.
@@ -2608,7 +2647,7 @@ password the app asks for and hands to `sudo -S` on stdin. A 126 means the user 
 A setuid Core is a root process for whoever gives it an address to dial (`argv[1]`) and a token to prove it with, so its mode never lets others
 execute it: macOS runs `chown root:admin` and `chmod 4750` (and refuses an account outside the `admin` group, which
 could not run the result), and a Linux host without systemd hands it to the primary group of the user that
-`PKEXEC_UID` or `SUDO_UID` names. `System.isPrivilegedStatOutput` reads a Core that others can execute as unauthorized, so one that an earlier
+`PKEXEC_UID` or `SUDO_UID` names. `CorePrivilege.isPrivilegedStatOutput` reads a Core that others can execute as unauthorized, so one that an earlier
 version marked `+sx` is re-authorized on the next TUN enable. Such a Core also loads Concord's Tailscale library
 from beside it, a file the installing user can replace, so it loads the library only when the bytes match the SHA-256
 it was built with, and from a copy staged in its effective user's own temporary directory, not the caller's `TMPDIR`.

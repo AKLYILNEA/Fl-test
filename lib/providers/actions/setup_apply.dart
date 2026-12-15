@@ -167,18 +167,16 @@ class _SetupConfigApplier {
   }
 
   Future<Profile?> _refreshCurrentProfile() async {
-    var profile = _ref.read(currentProfileProvider) ?? _recoverMissing();
+    Profile? current() =>
+        _ref.read(currentProfileProvider) ?? _recoverMissing();
+    final profile = current();
+    if (profile == null) return null;
     // A refresh failure is surfaced by safeRun; setup keeps the old profile.
-    final nextProfile = await globalState.safeRun(
-      () => profile?.checkAndUpdateAndCopy(
-        validate: (path, key) => _core().validateProfile(path, key),
-      ),
+    await globalState.safeRun(
+      () => _ref.read(profilesActionProvider.notifier).restoreFile(profile),
     );
-    if (nextProfile != null) {
-      profile = nextProfile;
-      _ref.read(profilesProvider.notifier).put(nextProfile);
-    }
-    return profile;
+    // The profile may have been deleted or edited while its file downloaded.
+    return current();
   }
 
   Future<void> _pushToCore({
@@ -228,7 +226,7 @@ class _SetupConfigApplier {
       outcome = ApplyOutcome.rejected;
       await loadConfigWarnings();
       _ref.invalidate(activeRulesProvider);
-      globalState.appliedConfig = const AppliedFallback();
+      recordConfig(const AppliedFallback());
       await globalState.safeRun(() => onUpdated?.call());
       throw MessageException(error.message);
     } finally {
@@ -248,9 +246,14 @@ class _SetupConfigApplier {
     }
   }
 
+  void recordConfig(AppliedConfig value) {
+    globalState.appliedConfig = value;
+    _ref.invalidate(tailnetAppliedProvider);
+  }
+
   Future<void> _markUnknown() async {
     // Go runs its proxyless default for a rejected config: nothing is known until the push succeeds.
-    globalState.appliedConfig = const AppliedUnknown();
+    recordConfig(const AppliedUnknown());
     await preferences.saveAppliedConfigMark(const AppliedConfigMark.none());
     if (system.isAndroid) {
       await _ref.read(vpnOptionsProvider.future);
@@ -263,7 +266,7 @@ class _SetupConfigApplier {
     required FutureOr Function()? onUpdated,
   }) async {
     await loadConfigWarnings();
-    globalState.appliedConfig = applied;
+    recordConfig(applied);
     _ref.invalidate(activeRulesProvider);
     if (applied case AppliedRunning(:final md5)) {
       await preferences.saveAppliedConfigMark(AppliedConfigMark.valid(md5));
@@ -318,7 +321,7 @@ class _SetupConfigApplier {
             (final state?, final built?) => AppliedRunning(built.md5, (
               counts: built.counts,
               inputs: (state, inputs, _appliedParams),
-            )),
+            ), built.via),
             _ => const AppliedFallback(),
           };
           if (onceApplied case AppliedRunning(
@@ -357,7 +360,7 @@ class _SetupConfigApplier {
       Error.throwWithStackTrace(prepareFailure!.$1, prepareFailure!.$2);
     }
     if (unchanged != null) {
-      globalState.appliedConfig = unchanged!;
+      recordConfig(unchanged!);
       await preloadInvoke?.call();
       await loadConfigWarnings();
       await _patchHostSettings(inputs.patchConfig, session);
@@ -372,5 +375,221 @@ class _SetupConfigApplier {
       return SetupResult.failed;
     }
     return SetupResult.applied;
+  }
+}
+
+typedef TailnetPick = ({Profile profile, String? name, bool Function() valid});
+
+mixin _SetupTailnet on _$SetupAction {
+  _SetupConfigApplier get _applier;
+  SerialTaskScheduler get _setupScheduler;
+  _RunMark get _runMark;
+  void applyProfileDebounce({bool silence, bool force});
+  CoreController get _core;
+
+  bool _accepts(TailnetPick pick) {
+    final (:profile, :name, :valid) = pick;
+    final row = ref.read(currentProfileProvider);
+    if (!valid() ||
+        row?.id != profile.id ||
+        row?.overrides.tailscaleDialerProxy !=
+            profile.overrides.tailscaleDialerProxy) {
+      return false;
+    }
+    if (name == null) return true;
+    final targets = ref.read(tailnetTargetsProvider(profile.id));
+    return targets.value?.contains(name) == true;
+  }
+
+  Future<void> updateTailnet(
+    Object Function(Tailscale) select,
+    Tailscale Function(Tailscale) edit, {
+    TailnetPick? pick,
+    required Future<bool> Function(
+      MeshState? state,
+      bool disabling,
+      bool identity,
+    )
+    confirm,
+  }) async {
+    final original = ref.read(tailscaleSettingProvider);
+    final proposed = edit(original);
+    if (pick == null && original == proposed) return;
+    final asked = _runMark;
+    final session = _core.session;
+    if (proposed.enable &&
+        (proposed.hostname.isEmpty ||
+            appliedTailnet?.hostname.isEmpty == true)) {
+      try {
+        await ref.read(tailnetDefaultHostnameProvider.future);
+      } catch (_) {
+        // An unresolved default cannot establish that the two nodes are the same.
+      }
+    }
+    ({
+      Record registration,
+      MeshState? phase,
+      (String, String?)? boundNode,
+      bool disabling,
+      bool identity,
+    })?
+    approved;
+    while (ref.mounted) {
+      final question = await _setupScheduler.run(() async {
+        final run = _runMark;
+        if (!ref.mounted ||
+            run.request != asked.request ||
+            run.confirmedStart != asked.confirmedStart ||
+            _core.session != session) {
+          return null;
+        }
+        final current = ref.read(tailscaleSettingProvider);
+        final boundToNetwork =
+            original.enable ||
+            current.enable ||
+            proposed.exitNode != original.exitNode;
+        if (select(current) != select(original) ||
+            boundToNetwork && current.registration != original.registration) {
+          return null;
+        }
+        if (pick != null && !_accepts(pick)) return null;
+        final next = edit(current);
+        final active =
+            ref.read(coreStatusProvider) == CoreStatus.connected && run.settled
+            ? appliedTailnet
+            : null;
+        final status = active?.enable == true
+            ? ref.read(tailnetStatusProvider).current
+            : null;
+        final via = switch (globalState.appliedConfig) {
+          AppliedRunning(:final via) when pick != null => via,
+          _ => null,
+        };
+        final evidence = (
+          registration: (active?.registration, current.registration, via),
+          phase: status?.state,
+          boundNode: status?.localNode ?? approved?.boundNode,
+          disabling: !next.enable,
+          identity: (active ?? current).registration != next.registration,
+        );
+        if (approved != null &&
+            (approved.registration != evidence.registration ||
+                approved.boundNode != null &&
+                    approved.boundNode != evidence.boundNode)) {
+          return null;
+        }
+        if ((current.enable || next.enable) &&
+            !_unaffected(active, next, via != pick?.name) &&
+            evidence != approved) {
+          return evidence;
+        }
+        if (pick == null) {
+          ref.read(tailscaleSettingProvider.notifier).value = next;
+        } else {
+          final profiles = ref.read(profilesProvider.notifier);
+          profiles.updateProfile(
+            pick.profile.id,
+            (p) => p.copyWith(
+              overrides: p.overrides.copyWith(tailscaleDialerProxy: pick.name),
+            ),
+          );
+          if (current.enable) applyProfileDebounce(silence: true);
+        }
+        return null;
+      });
+      if (question == null) return;
+      if (!await confirm(
+        question.phase,
+        question.disabling,
+        question.identity,
+      )) {
+        return;
+      }
+      approved = question;
+    }
+  }
+
+  bool _unaffected(Tailscale? active, Tailscale next, bool changedPath) {
+    if (_runMark.idle && ref.read(initProvider)) return true;
+    if (active == null) return false;
+    if (!active.enable) return true;
+    if (!next.enable || changedPath) return false;
+    if (active.hostname.isNotEmpty && next.hostname.isNotEmpty) {
+      return active == next;
+    }
+    final name = ref.read(tailnetDefaultHostnameProvider).asData?.value;
+    if (name == null || name.isEmpty) return false;
+    Tailscale resolve(Tailscale s) =>
+        s.hostname.isEmpty ? s.copyWith(hostname: name) : s;
+    return resolve(active) == resolve(next);
+  }
+
+  Future<bool> selectTailnetExit(MeshPeer? peer) async {
+    final wanted = ref.read(tailscaleSettingProvider);
+    final address = peer?.addrs.firstOrNull ?? '';
+    final run = _runMark.request;
+    final session = _core.session;
+    final node = ref.read(tailnetStatusProvider).current?.localNode;
+    late final ProviderSubscription<AsyncValue<MeshStatus?>> watch;
+    watch = ref.listen(tailnetStatusProvider, (_, next) {
+      if (next.current?.state != MeshState.running ||
+          next.current?.localNode != node) {
+        watch.close();
+      }
+    });
+    bool eligible() {
+      if (watch.closed ||
+          run != _runMark.request ||
+          _core.session != session ||
+          ref.read(tailscaleSettingProvider) != wanted ||
+          !ref.read(tailnetAppliedProvider)) {
+        return false;
+      }
+      final status = watch.read().current;
+      return status != null &&
+          status.state == MeshState.running &&
+          (peer == null ||
+              address.isNotEmpty &&
+                  status.peers.any(
+                    (p) =>
+                        p.id == peer.id &&
+                        p.online &&
+                        p.exitOption &&
+                        p.addrs.contains(address),
+                  ));
+    }
+
+    try {
+      return await _setupScheduler.run(() async {
+        if (!eligible()) return false;
+        // A host taking over between the RPC and the next apply must push even the old YAML.
+        await preferences.saveAppliedConfigMark(const AppliedConfigMark.none());
+        if (!eligible()) return false;
+        var uncertain = true;
+        try {
+          await ref.read(coreHandlerProvider).api.setExitNode(address);
+          if (!eligible()) return false;
+          ref
+              .read(tailscaleSettingProvider.notifier)
+              .update((current) => current.copyWith(exitNode: address));
+          return true;
+        } on CoreMethodException catch (error) {
+          if (!isUnansweredCoreError(error) && error.code != 'cancelled') {
+            uncertain = false;
+            rethrow;
+          }
+          return false;
+        } on TimeoutException {
+          return false;
+        } finally {
+          if (ref.mounted && uncertain) {
+            _applier.recordConfig(const AppliedUnknown());
+            applyProfileDebounce(force: true, silence: true);
+          }
+        }
+      });
+    } finally {
+      watch.close();
+    }
   }
 }

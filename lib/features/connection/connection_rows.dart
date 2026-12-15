@@ -83,6 +83,16 @@ class ConnectionRows extends ChangeNotifier implements MinuteRows<int> {
 
   bool get following => _following;
 
+  bool canDeferUpdate(ConnectionLog log) {
+    if (!_following) {
+      return false;
+    }
+    if (!identical(_log?.lineage, log.lineage)) {
+      return _held.isEmpty && _log?.length == 0;
+    }
+    return _active == 0 || log.activeCount > 0;
+  }
+
   bool get _ranked => _order != ConnectionOrder.time;
 
   /// Whether new rows wait and ranked rows keep still, so a row does not move

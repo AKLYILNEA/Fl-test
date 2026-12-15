@@ -170,6 +170,46 @@ final class TailnetDefaultHostnameProvider
 String _$tailnetDefaultHostnameHash() =>
     r'f40ee5238b95e9bfe3168ec16d2465c9dcc6f0f1';
 
+@ProviderFor(tailnetApplied)
+final tailnetAppliedProvider = TailnetAppliedProvider._();
+
+final class TailnetAppliedProvider extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  TailnetAppliedProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'tailnetAppliedProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$tailnetAppliedHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return tailnetApplied(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$tailnetAppliedHash() => r'dc52e747996d1d9e747b7407829d2f097e782e7a';
+
 @ProviderFor(tailnetStatus)
 final tailnetStatusProvider = TailnetStatusProvider._();
 
@@ -207,17 +247,13 @@ final class TailnetStatusProvider
   }
 }
 
-String _$tailnetStatusHash() => r'46cabfd047f3f0c793287f78324edb991277d62c';
-
-/// Whether the user asked to sign in and the link has not arrived yet.
+String _$tailnetStatusHash() => r'b99841b7a113e37bb853bbba3844a4095474e5aa';
 
 @ProviderFor(TailnetSignIn)
 final tailnetSignInProvider = TailnetSignInProvider._();
 
-/// Whether the user asked to sign in and the link has not arrived yet.
 final class TailnetSignInProvider
     extends $NotifierProvider<TailnetSignIn, bool> {
-  /// Whether the user asked to sign in and the link has not arrived yet.
   TailnetSignInProvider._()
     : super(
         from: null,
@@ -245,9 +281,7 @@ final class TailnetSignInProvider
   }
 }
 
-String _$tailnetSignInHash() => r'7064d38391193c1917fceccf8c49874cad370572';
-
-/// Whether the user asked to sign in and the link has not arrived yet.
+String _$tailnetSignInHash() => r'49850f5e78569103300e6f93be8deabd5ced2d62';
 
 abstract class _$TailnetSignIn extends $Notifier<bool> {
   bool build();
@@ -260,6 +294,58 @@ abstract class _$TailnetSignIn extends $Notifier<bool> {
             as $ClassProviderElement<
               AnyNotifier<bool, bool>,
               bool,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(TailnetExit)
+final tailnetExitProvider = TailnetExitProvider._();
+
+final class TailnetExitProvider
+    extends $NotifierProvider<TailnetExit, String?> {
+  TailnetExitProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'tailnetExitProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$tailnetExitHash();
+
+  @$internal
+  @override
+  TailnetExit create() => TailnetExit();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(String? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<String?>(value),
+    );
+  }
+}
+
+String _$tailnetExitHash() => r'38dee425049892b3d1389abe40ee4bd9e80db582';
+
+abstract class _$TailnetExit extends $Notifier<String?> {
+  String? build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<String?, String?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<String?, String?>,
+              String?,
               Object?,
               Object?
             >;
@@ -306,4 +392,44 @@ final class TailnetPhaseProvider
   }
 }
 
-String _$tailnetPhaseHash() => r'99fb92cdfdc38aa5fb2467c6382b9cce3f88ee06';
+String _$tailnetPhaseHash() => r'8f4550513f7d190a91296a272277637ad4c29df3';
+
+@ProviderFor(tailnetLive)
+final tailnetLiveProvider = TailnetLiveProvider._();
+
+final class TailnetLiveProvider extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  TailnetLiveProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'tailnetLiveProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$tailnetLiveHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return tailnetLive(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$tailnetLiveHash() => r'7649f71454c6d043c56af22aa56dbb93e06a19e1';

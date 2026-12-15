@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/features/usage/usage_period.dart';
+import 'package:fl_clash/models/usage_period.dart';
 import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';

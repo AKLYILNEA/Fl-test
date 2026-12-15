@@ -78,7 +78,7 @@ final class StateChangedEvent extends CoreEventDto {
           group: change['group'] as String,
           proxy: change['proxy'] as String,
         ),
-        'general' => GeneralChange.fromJson(change),
+        'general' => GeneralStateDto.fromJson(change),
         'applied' => const AppliedChange(),
         _ => const UnknownStateChange(),
       },
@@ -99,33 +99,34 @@ final class SelectedChange extends StateChange {
 }
 
 /// Only the settings a dashboard can change; the rest are the host's own.
-final class GeneralChange extends StateChange {
-  final String? mode;
-  final String? logLevel;
-  final bool? allowLan;
-  final bool? ipv6;
-  final int? mixedPort;
-  final bool? tcpConcurrent;
-  final String? findProcessMode;
+@immutable
+class GeneralSettings {
+  final String mode;
+  final String logLevel;
+  final bool allowLan;
+  final bool ipv6;
+  final int mixedPort;
+  final bool tcpConcurrent;
+  final String findProcessMode;
 
-  const GeneralChange({
-    this.mode,
-    this.logLevel,
-    this.allowLan,
-    this.ipv6,
-    this.mixedPort,
-    this.tcpConcurrent,
-    this.findProcessMode,
+  const GeneralSettings({
+    required this.mode,
+    required this.logLevel,
+    required this.allowLan,
+    required this.ipv6,
+    required this.mixedPort,
+    required this.tcpConcurrent,
+    required this.findProcessMode,
   });
 
-  factory GeneralChange.fromJson(JsonMap json) => GeneralChange(
-    mode: json['mode'] as String?,
-    logLevel: json['logLevel'] as String?,
-    allowLan: json['allowLan'] as bool?,
-    ipv6: json['ipv6'] as bool?,
-    mixedPort: json['mixedPort'] as int?,
-    tcpConcurrent: json['tcpConcurrent'] as bool?,
-    findProcessMode: json['findProcessMode'] as String?,
+  factory GeneralSettings.fromJson(JsonMap json) => GeneralSettings(
+    mode: json['mode'] as String,
+    logLevel: json['logLevel'] as String,
+    allowLan: json['allowLan'] as bool,
+    ipv6: json['ipv6'] as bool,
+    mixedPort: json['mixedPort'] as int,
+    tcpConcurrent: json['tcpConcurrent'] as bool,
+    findProcessMode: json['findProcessMode'] as String,
   );
 }
 
@@ -137,10 +138,10 @@ final class UnknownStateChange extends StateChange {
   const UnknownStateChange();
 }
 
-@immutable
-class GeneralStateDto {
+/// The answer of `config.general`, which a general change carries too.
+final class GeneralStateDto extends StateChange {
   final int seq;
-  final GeneralChange general;
+  final GeneralSettings general;
   final Map<String, String> selections;
   final bool fellBack;
 
@@ -153,7 +154,7 @@ class GeneralStateDto {
 
   factory GeneralStateDto.fromJson(JsonMap json) => GeneralStateDto(
     seq: json['seq'] as int,
-    general: GeneralChange.fromJson(json),
+    general: GeneralSettings.fromJson(json),
     selections: {
       for (final MapEntry(:key, :value) in _map(json['selections']).entries)
         key: value as String,

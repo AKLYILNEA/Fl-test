@@ -64,7 +64,17 @@ class StatusCard extends ConsumerWidget {
       appSettingProvider.select((state) => state.statusCardExitAddress),
     );
     final running = ref.watch(isStartProvider);
-    final suspended = running && ref.watch(suspendProvider);
+    final suspended = running && ref.watch(servicePausedProvider);
+    final active =
+        ref.watch(
+          androidServiceViewProvider.select(
+            (s) => s.last == null ? null : s.last!.run != null,
+          ),
+        ) ??
+        running;
+    final animate =
+        ref.watch(androidServiceViewProvider.select((s) => s.animation)) ??
+        running;
     final metrics = statusMetricsOf(density);
     final button = _buttonOf(style, density);
     final shape = AppShape.all(dashboardCardRadius(density));
@@ -75,9 +85,9 @@ class StatusCard extends ConsumerWidget {
           child: ClipRSuperellipse(
             borderRadius: AppRadius.all(dashboardCardRadius(density)),
             child: switch (style) {
-              StatusCardStyle.classic => _cookieOf(density, running: running),
+              StatusCardStyle.classic => _cookieOf(density, running: animate),
               StatusCardStyle.bloom => GlowBackdrop(
-                running: running,
+                running: animate,
                 centerFromEnd: button.end + button.slot / 2,
                 buttonSize: button.size,
               ),
@@ -93,12 +103,12 @@ class StatusCard extends ConsumerWidget {
                   : preview
                   ? ExitStatusPreview(
                       header: header,
-                      running: running,
+                      running: active,
                       suspended: suspended,
                     )
                   : ExitStatusContent(
                       header: header,
-                      running: running,
+                      running: active,
                       suspended: suspended,
                     ),
             ),
@@ -110,12 +120,12 @@ class StatusCard extends ConsumerWidget {
                   child: switch (style) {
                     StatusCardStyle.classic => OutboundStartToggle(
                       size: button.size,
-                      running: running,
+                      running: animate,
                       suspended: suspended,
                     ),
                     StatusCardStyle.bloom => BloomStartToggle(
                       size: button.size,
-                      running: running,
+                      running: animate,
                       suspended: suspended,
                     ),
                   },

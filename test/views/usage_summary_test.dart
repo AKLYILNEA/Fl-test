@@ -1,6 +1,7 @@
 import 'package:fl_clash/database/usage.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/usage/usage_period.dart';
+import 'package:fl_clash/models/usage_period.dart';
+import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/views/usage/usage_summary.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +14,11 @@ Future<void> _show(
   UsagePeriod period,
   int offset, {
   int? selected,
+  bool wide = false,
 }) async {
-  tester.view.physicalSize = const Size(400, 800);
+  tester.view.physicalSize = wide
+      ? const Size(1000, 800)
+      : const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final range = UsageRange(period, offset, DateTime(2024, 3, 14));
@@ -29,7 +33,7 @@ Future<void> _show(
           onSelect: (_) {},
           onOlder: () {},
           onNewer: () {},
-          wide: false,
+          wide: wide,
         ),
       ),
     ),
@@ -48,6 +52,34 @@ void _expectHeader(WidgetTester tester, String first, String second) {
 
 void main() {
   setUpAll(initializeDateFormatting);
+
+  testWidgets('the ring distinguishes no traffic from direct-only traffic', (
+    tester,
+  ) async {
+    for (final (sum, value, label) in [
+      (const UsageSum(), '—', 'No traffic yet'),
+      (const UsageSum(directDown: 1), '0%', '0% proxied'),
+      (const UsageSum(proxyUp: 1, directDown: 99), '1%', '1% proxied'),
+      (const UsageSum(proxyDown: 1), '100%', '100% proxied'),
+    ]) {
+      await tester.pumpWidget(
+        TestApp(
+          child: Center(
+            child: SizedBox(
+              width: 260,
+              child: UsageFigures(sum: sum, ringSize: 70),
+            ),
+          ),
+        ),
+      );
+      expect(find.text(value), findsOneWidget);
+      expect(
+        find.text('Proxy'),
+        sum.total == 0 ? findsNothing : findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
+  });
 
   for (final (period, offset, first, second) in [
     (UsagePeriod.day, 0, 'Today', 'Mar 14 Thu'),
@@ -68,6 +100,51 @@ void main() {
       _expectHeader(tester, first, second);
     });
   }
+
+  for (final (name, insets, left, top) in [
+    ('narrow', LargeCardInsets.narrow, 20.0, 18.0),
+    ('wide', LargeCardInsets.wide, 22.0, 20.0),
+  ]) {
+    testWidgets('the $name card insets are $left and $top', (tester) async {
+      await tester.pumpWidget(
+        TestApp(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: UsageCard(
+              padding: insets,
+              child: const SizedBox(key: Key('content'), width: 50, height: 50),
+            ),
+          ),
+        ),
+      );
+
+      final card = tester.getRect(find.byType(UsageCard));
+      final content = tester.getRect(find.byKey(const Key('content')));
+      expect(content.left - card.left, left);
+      expect(content.top - card.top, top);
+      expect(card.right - content.right, left);
+      expect(card.bottom - content.bottom, top);
+    });
+  }
+
+  testWidgets('the wide card keeps its title against its figures as a phone '
+      'does and leaves the spare height under them', (tester) async {
+    await _show(tester, UsagePeriod.day, 0);
+    final phoneGap =
+        tester.getTopLeft(find.byType(UsageFigures)).dy -
+        tester.getTopLeft(find.text('Today')).dy;
+    await _show(tester, UsagePeriod.day, 0, wide: true);
+
+    final figures = tester.getRect(find.byType(UsageFigures));
+    final split = tester.getRect(find.byType(UsageSplit));
+    final bars = tester.getRect(find.byType(UsageBars));
+    expect(figures.top - tester.getTopLeft(find.text('Today')).dy, phoneGap);
+    expect(split.top - figures.bottom, greaterThan(14));
+    final card = tester.getRect(find.byType(UsageCard));
+    expect(split.bottom, card.bottom - LargeCardInsets.wide.bottom);
+    expect(bars.bottom + 6 + 14, split.bottom);
+    expect(card.height, 278);
+  });
 
   testWidgets('a picked bar is named above its period', (tester) async {
     await _show(tester, UsagePeriod.week, 2, selected: 0);

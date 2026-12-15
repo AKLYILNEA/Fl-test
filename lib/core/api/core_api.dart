@@ -167,18 +167,9 @@ sealed class ProxyUpdate {
 /// The whole listing, on subscribing and after a resync. One from the Core
 /// decodes when [groups] is first read, which is left to the proxy worker.
 abstract base class ProxiesReset extends ProxyUpdate {
-  const factory ProxiesReset(ProxyGroupsDto groups) = _DecodedProxiesReset;
-
-  const ProxiesReset.base();
+  const ProxiesReset();
 
   ProxyGroupsDto get groups;
-}
-
-final class _DecodedProxiesReset extends ProxiesReset {
-  @override
-  final ProxyGroupsDto groups;
-
-  const _DecodedProxiesReset(this.groups) : super.base();
 }
 
 final class ProxiesChanged extends ProxyUpdate {
@@ -236,7 +227,7 @@ abstract interface class CoreApi {
 
   Future<void> releaseMemory();
 
-  Future<CoreStats> stats();
+  Future<CoreStats> stats({StatsView? view});
 
   Future<CapabilitiesInfo> capabilities();
 
@@ -396,11 +387,6 @@ abstract interface class CoreApi {
   Stream<List<CoreEventDto>> watchEvents({
     bool delays = false,
     bool state = false,
-  });
-
-  Future<RouteCheckResult> checkRoutes(
-    List<List<RouteHitDto>> routes, {
-    Duration? timeout,
   });
 
   Future<OutboundIp> outboundIp(

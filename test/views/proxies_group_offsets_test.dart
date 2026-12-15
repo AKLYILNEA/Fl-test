@@ -9,24 +9,47 @@ import 'package:freezed_annotation/freezed_annotation.dart'
 Group _group(String name) => Group(type: GroupType.Selector, name: name);
 
 void main() {
-  test('an offset is looked up in the very list it was measured from', () {
-    const offsets = GroupOffsets([], []);
-
-    expect(offsets.isEmpty, isTrue);
-    expect(offsets.offsetOf('anything'), 0);
+  test('group offsets share a row only when both columns and the gap fit', () {
+    expect(getGroupColumns(ViewMode.mobile, 1440, 12), 1);
+    expect(getGroupColumns(ViewMode.desktop, 731, 12), 1);
+    expect(getGroupColumns(ViewMode.desktop, 732, 12), 2);
+    expect(getGroupColumns(ViewMode.desktop, 1104, 12), 3);
+    expect(getGroupColumns(ViewMode.desktop, 1800, 12), 3);
   });
 
-  test('a filtered list resolves its own indexes', () {
-    final offsets = GroupOffsets([_group('b'), _group('d')], const [0, 120]);
+  test('a filtered list measures only preceding groups in the same column', () {
+    final measured = <String>[];
+    final groups = ['a', 'c', 'd', 'f', 'g', 'i'].map(_group).toList();
+    double offset(String name) => groupOffset(
+      groups: groups,
+      groupName: name,
+      groupColumns: 2,
+      extentOf: (group) {
+        measured.add(group.name);
+        return group.name == 'c' ? 120 : 80;
+      },
+    );
 
-    expect(offsets.offsetOf('b'), 0);
-    expect(offsets.offsetOf('d'), 120);
+    expect(offset('c'), 0);
+    expect(offset('i'), 200);
+    expect(measured, ['c', 'f']);
   });
 
-  test('a group the measured list does not carry falls back to the top', () {
-    final offsets = GroupOffsets([_group('b')], const [0]);
-
-    expect(offsets.offsetOf('a'), 0);
+  test('a missing group falls back to the top without measuring any rows', () {
+    for (final groups in [
+      <Group>[],
+      [_group('b')],
+    ]) {
+      expect(
+        groupOffset(
+          groups: groups,
+          groupName: 'a',
+          groupColumns: 1,
+          extentOf: (_) => fail('no group precedes a missing target'),
+        ),
+        0,
+      );
+    }
   });
 
   test('proxyIndexFinder and selectedRowOffset track reordered proxies', () {

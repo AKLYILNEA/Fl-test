@@ -648,6 +648,76 @@ class AppLocalizationsKo extends AppLocalizations {
   String get requests => '요청';
 
   @override
+  String get captureOverview => '캡처 개요';
+
+  @override
+  String get captureSnapshot => 'HTTP 스냅샷';
+
+  @override
+  String get captureUnread => 'HTTP 읽기 전';
+
+  @override
+  String get captureRecording => '캡처 중';
+
+  @override
+  String get captureInactive => 'HTTP 캡처 꺼짐';
+
+  @override
+  String get captureLive => '활성 연결';
+
+  @override
+  String get captureFailures => '연결 실패';
+
+  @override
+  String get captureRetained => '기록 내';
+
+  @override
+  String get captureThroughput => '처리량';
+
+  @override
+  String get captureQuality => '라우팅 및 품질';
+
+  @override
+  String captureRecent(Object count) {
+    return '최근 연결 $count개';
+  }
+
+  @override
+  String get captureHttpMean => '평균 HTTP';
+
+  @override
+  String get captureDnsMean => '평균 DNS';
+
+  @override
+  String get captureHitRate => '캐시 적중';
+
+  @override
+  String get captureSuccessRate => '성공률';
+
+  @override
+  String get captureHosts => '상위 호스트';
+
+  @override
+  String get captureCount => '연결';
+
+  @override
+  String get captureByCount => '연결순';
+
+  @override
+  String get captureByTraffic => '트래픽순';
+
+  @override
+  String get captureBlocked => '차단';
+
+  @override
+  String get captureMixed => '여러 개';
+
+  @override
+  String captureSamples(Object count) {
+    return '최근 HTTP 요청 $count개';
+  }
+
+  @override
   String get recentRequests => '최근 요청';
 
   @override
@@ -984,6 +1054,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get backgroundBlur => '배경 흐림';
+
+  @override
+  String get listIcons => '목록 아이콘';
+
+  @override
+  String get filledIcons => '채워진 아이콘';
 
   @override
   String get liquidGlass => 'Liquid Glass';
@@ -1478,6 +1554,20 @@ class AppLocalizationsKo extends AppLocalizations {
   String get copyEnvVar => '환경 변수 복사';
 
   @override
+  String get memoryCardSettings => '메모리 카드 설정';
+
+  @override
+  String get memoryDistribution => '분포';
+
+  @override
+  String get memoryTrend => '추이';
+
+  @override
+  String secondsAgoShort(Object count) {
+    return '$count초 전';
+  }
+
+  @override
   String get memoryInfo => '메모리 정보';
 
   @override
@@ -1487,40 +1577,190 @@ class AppLocalizationsKo extends AppLocalizations {
   String get releaseMemory => '메모리 해제';
 
   @override
-  String get memoryCoreHeapInuse => '사용 중인 힙';
-
-  @override
-  String get memoryCoreHeapIdle => '유휴 힙';
-
-  @override
-  String get memoryCoreStack => '고루틴 스택';
-
-  @override
-  String get memoryCoreRuntime => '런타임 오버헤드';
-
-  @override
   String get memoryCoreNotRunning => '코어가 실행 중이 아닙니다';
 
   @override
-  String get memoryAppResident => '상주 메모리';
+  String get memoryStale => '업데이트하지 못해 이전 측정값을 표시합니다.';
 
   @override
-  String get memoryAppShared => '앱 및 공유';
+  String get memoryBody => 'MITM 본문 풀';
+
+  @override
+  String get memoryCapture => '캡처 기록';
+
+  @override
+  String get memoryQuickJs => 'QuickJS 할당량';
+
+  @override
+  String get memoryJq => 'jq 구문 트리';
+
+  @override
+  String get memoryUdpFlows => 'UDP 흐름';
+
+  @override
+  String get memoryDns => '기본 DNS 캐시';
+
+  @override
+  String get memoryRules => '기본 규칙 테이블';
+
+  @override
+  String get memoryProgramEstimated => '규칙 프로그램(기본 표 포함)';
+
+  @override
+  String get memoryProviderCount => '규칙 세트 수';
+
+  @override
+  String get memoryProviderEstimated => '규칙 세트(추정)';
+
+  @override
+  String get memoryCachedLeafCount => '캐시된 리프 인증서 수';
+
+  @override
+  String get memoryCachedLeafDer => '리프 인증서(DER)';
+
+  @override
+  String get memoryRecordEstimated => '연결 기록(추정)';
+
+  @override
+  String get memoryUdpStateEstimated => 'UDP 상태(추정)';
+
+  @override
+  String get memoryCacheEntries => 'DNS 캐시 항목 수';
+
+  @override
+  String get memoryCacheStorageEstimated => 'DNS 캐시(추정)';
+
+  @override
+  String get memoryFakeIpV4 => 'Fake-IP(IPv4)';
+
+  @override
+  String get memoryFakeIpV6 => 'Fake-IP(IPv6)';
+
+  @override
+  String get memoryFakeIpStorageEstimated => 'Fake-IP 저장 공간(추정)';
+
+  @override
+  String get memoryIpSource => 'GeoIP 원본 크기';
+
+  @override
+  String get memoryAsnSource => 'ASN 원본 크기';
+
+  @override
+  String get memorySiteEstimated => 'GeoSite(추정)';
+
+  @override
+  String get memorySiteCount => 'GeoSite 세트 수';
+
+  @override
+  String get memoryRssAnon => '익명 RSS';
+
+  @override
+  String get memoryRssFile => '파일 기반 RSS';
+
+  @override
+  String get memoryRssShmem => '공유 메모리 RSS';
+
+  @override
+  String get memoryPhysicalFootprint => '물리 메모리 사용량';
+
+  @override
+  String get memoryPrivateCommit => '전용 커밋';
+
+  @override
+  String get memoryNativeHeapInUse => '네이티브 힙 사용량';
+
+  @override
+  String get memoryNativeHeapReserved => '네이티브 힙 예약량';
+
+  @override
+  String get memoryProcess => '프로세스 메모리';
+
+  @override
+  String get memoryTailscale => 'Tailscale(Go 런타임 포함)';
+
+  @override
+  String get memoryGoNote =>
+      'Tailscale 수치는 Go 런타임이 보고한 값으로, 시스템과 메모리 집계 방식이 다릅니다.';
+
+  @override
+  String get memoryBuffers => '유휴 공유 버퍼';
+
+  @override
+  String get memoryJsSlots => 'QuickJS 동시 실행';
+
+  @override
+  String get memoryJqSlots => 'jq 동시 실행';
+
+  @override
+  String get memoryNat => 'NAT 슬롯';
+
+  @override
+  String get memoryRuleCount => '기본 규칙 수';
+
+  @override
+  String get memoryDiagnostics => '진단';
+
+  @override
+  String get memoryScriptNetwork => '스크립트 및 네트워크';
+
+  @override
+  String get memoryRx => '수신 패킷';
+
+  @override
+  String get memoryDrop => '폐기 패킷';
+
+  @override
+  String get memoryTxErrors => '전송 오류';
+
+  @override
+  String get memoryHijack => 'DNS 가로채기';
+
+  @override
+  String get memoryIcmp => 'ICMP 에코';
+
+  @override
+  String get memoryTcpActive => '활성 TCP 연결';
+
+  @override
+  String get memoryTcpAccepted => '수락한 TCP 연결';
+
+  @override
+  String get memoryTcpRefused => '거부한 TCP 연결';
+
+  @override
+  String get memoryUdpSessions => 'UDP 세션';
+
+  @override
+  String get memoryUdpPackets => '수신 UDP 패킷';
+
+  @override
+  String get memoryUdpReplies => 'UDP 응답';
+
+  @override
+  String get memoryUdpOversize => '크기 초과 UDP 패킷';
+
+  @override
+  String get memoryRuntime => 'Tokio 런타임';
+
+  @override
+  String get memoryWorkers => '작업 스레드';
+
+  @override
+  String get memoryTasks => '활성 작업';
+
+  @override
+  String get memoryQueue => '전역 준비 큐';
 
   @override
   String get memoryEstimateDesc =>
       '프로세스 상주 메모리로 추정한 값이며 시스템에 표시되는 값과 다를 수 있습니다.';
 
   @override
-  String get memoryEstimateSharedDesc =>
-      '코어는 앱 프로세스 안에서 실행됩니다. 코어의 점유량은 런타임 통계로 추정하며, 나머지는 앱 및 공유 메모리로 집계합니다.';
-
-  @override
-  String get memoryReleased => '메모리를 해제했습니다';
+  String get memoryReleased => '메모리 해제를 요청했습니다';
 
   @override
   String memoryReleasedSize(Object size) {
-    return '$size 해제됨';
+    return '관측된 메모리 감소량은 $size입니다';
   }
 
   @override
@@ -3708,11 +3948,11 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String customImportDroppedSubRules(num count, Object label) {
+  String customImportSkipped(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '사용자 지정 프로필은 하위 규칙을 지원하지 않아 SUB-RULE 규칙 $label개를 제외했습니다',
+      other: '편집기에서 지원하지 않는 설정 $count개를 건너뛰었습니다',
     );
     return '$_temp0';
   }
@@ -4471,6 +4711,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get liveStatus => '실시간 상태';
 
   @override
+  String get coreDisconnected => '코어 연결 끊김';
+
+  @override
+  String get serviceStillRunning => '서비스는 계속 실행 중입니다. 코어에 다시 연결할 수 있습니다.';
+
+  @override
   String get coreStopped => '코어가 중지됨';
 
   @override
@@ -4646,6 +4892,130 @@ class AppLocalizationsKo extends AppLocalizations {
   String get enableTailscale => 'Tailscale 사용';
 
   @override
+  String get tailnetProxy => '업스트림 프록시';
+
+  @override
+  String tailnetProxyNote(Object name) {
+    return 'Tailscale 자체 연결에 이 프록시를 사용합니다. 현재 프로필 “$name”에만 적용되며 프로필을 전환하면 해당 프로필의 설정을 따릅니다.';
+  }
+
+  @override
+  String get tailnetProxyNoProfile => '프로필을 선택한 후 설정할 수 있습니다.';
+
+  @override
+  String get tailnetSettings => 'Tailscale 설정';
+
+  @override
+  String get tailnetViewStatus => 'Tailscale 상태 보기';
+
+  @override
+  String get tailnetThisDevice => '이 기기';
+
+  @override
+  String get tailnetEnableHint => '같은 네트워크의 기기에 연결하려면 Tailscale을 켜세요.';
+
+  @override
+  String get tailnetWaiting => '서비스 시작 대기 중';
+
+  @override
+  String get tailnetLoginFailed => '로그인 실패';
+
+  @override
+  String get tailnetNewLink => '새 링크 받기';
+
+  @override
+  String get tailnetStartHint => 'FlClash 서비스가 시작되면 Tailscale이 자동으로 연결됩니다.';
+
+  @override
+  String get tailnetRetryHint => '다시 시도하면 재연결 없이 Tailscale 상태만 다시 확인합니다.';
+
+  @override
+  String get tailnetFailureHint => '네트워크 연결과 제어 서버 주소를 확인하세요.';
+
+  @override
+  String get tailnetWatchFailed => '네트워크 상태를 가져올 수 없음';
+
+  @override
+  String get tailnetEmpty => '다른 기기가 없습니다';
+
+  @override
+  String get tailnetPeerGone => '이 기기는 더 이상 사용할 수 없습니다.';
+
+  @override
+  String get tailnetCurrentExit => '현재 출구';
+
+  @override
+  String get tailnetExitOption => '출구로 사용 가능';
+
+  @override
+  String tailnetRouteCount(Object count) {
+    return '서브넷 경로 $count개';
+  }
+
+  @override
+  String get tailnetNoExit => '사용 안 함';
+
+  @override
+  String get tailnetUnavailable => '사용 불가';
+
+  @override
+  String get tailnetNoCandidates => '사용 가능한 기기 없음';
+
+  @override
+  String tailnetSwitching(Object name) {
+    return '$name(으)로 변경 중';
+  }
+
+  @override
+  String tailnetSavedExit(Object name) {
+    return '저장된 출구 노드 $name';
+  }
+
+  @override
+  String get tailnetCheckExit => '현재 출구 노드를 확인하고 다시 시도하세요.';
+
+  @override
+  String get tailnetRouting => '라우팅';
+
+  @override
+  String get tailnetOfficial => 'Tailscale 공식';
+
+  @override
+  String get tailnetBrowser => '브라우저로 로그인';
+
+  @override
+  String get tailnetChange => 'Tailscale 설정을 변경할까요?';
+
+  @override
+  String get tailnetTurnOff => 'Tailscale을 끌까요?';
+
+  @override
+  String get tailnetReconnect => '변경 후 다시 연결';
+
+  @override
+  String get tailnetReconnectTip => 'Tailscale 연결이 끊겼다가 다시 연결됩니다.';
+
+  @override
+  String get tailnetMayInterrupt => '현재 Tailscale 연결이 끊길 수 있습니다.';
+
+  @override
+  String get tailnetJoinAgain =>
+      'Tailscale이 연결을 다시 시도합니다. 다시 로그인하거나 승인을 요청해야 할 수 있습니다.';
+
+  @override
+  String get tailnetStopTip =>
+      '활성 Tailscale 연결이 종료됩니다. 이 기기는 더 이상 자동으로 연결되지 않습니다.';
+
+  @override
+  String get tailnetSignInAgain => '다시 로그인해야 할 수 있습니다.';
+
+  @override
+  String get tailnetSend => '보낸 데이터';
+
+  @override
+  String get tailnetReceive => '받은 데이터';
+
+  @override
   String get tailnetOff => '꺼짐';
 
   @override
@@ -4659,9 +5029,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailnetFailed => '오류';
-
-  @override
-  String get localAddress => '이 기기의 주소';
 
   @override
   String get meshTunOffNote => 'TUN이 꺼져 있으면 프록시를 지원하는 앱만 이 네트워크에 접근할 수 있습니다.';
@@ -4709,12 +5076,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get optionalUsesOfficialControl => '선택 사항, 비우면 Tailscale 공식';
 
   @override
-  String get authKeyEmptyTip => '선택 사항, 비우면 브라우저 로그인';
-
-  @override
-  String get advancedOptions => '고급';
-
-  @override
   String get ephemeralDevice => '임시 기기';
 
   @override
@@ -4727,8 +5088,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get signOutTailscaleTip => '다시 로그인할 때까지 이 기기는 tailnet에서 나갑니다.';
 
   @override
-  String get signOutAuthKeyTip =>
-      '저장된 인증 키는 다시 사용되지 않습니다. 키로 로그인하려면 새 키를 입력하세요.';
+  String get signOutAuthKeyTip => '이 기기의 현재 노드는 더 이상 이 인증 키를 자동으로 사용하지 않습니다.';
 
   @override
   String onlineDevices(Object count) {
@@ -4790,9 +5150,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailnetFailedTitle => 'Tailscale 연결 실패';
-
-  @override
-  String get manage => '관리';
 
   @override
   String get notSignedIn => '로그인하지 않음';

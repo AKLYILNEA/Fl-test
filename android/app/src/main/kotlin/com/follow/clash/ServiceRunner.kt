@@ -55,6 +55,12 @@ internal class ServiceRunner(
     private var bound: Bound? = null
     private var serial = 0L
 
+    val bindingIdentity: Any? get() = bound
+
+    suspend fun retire() {
+        if (bound?.lost == true) release() else stop()
+    }
+
     suspend fun start(
         options: VpnOptions,
         admitted: () -> Boolean,
@@ -87,8 +93,8 @@ internal class ServiceRunner(
         bound?.takeUnless { it.lost }?.binding?.connectedService()?.holds(run) == true
 
     suspend fun stop() {
-        tearDown(bound.also { bound = null })
-        release()
+        tearDown(bound)
+        release(unbind = false)
     }
 
     private suspend fun bindFor(mode: ServiceMode, retired: Bound?): Bound? {
@@ -130,8 +136,9 @@ internal class ServiceRunner(
     }
 
     // The Core listens exactly while a run exists, so every path that ends one closes it.
-    private fun release() {
-        bound.also { bound = null }?.binding?.unbind()
+    private fun release(unbind: Boolean = true) {
+        if (unbind) bound?.binding?.unbind()
         system.stopListener()
+        bound = null
     }
 }

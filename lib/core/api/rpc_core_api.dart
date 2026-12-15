@@ -177,8 +177,11 @@ final class RpcCoreApi implements CoreApi {
   Future<void> releaseMemory() => _command('core.releaseMemory');
 
   @override
-  Future<CoreStats> stats() =>
-      _call('core.stats', (r) => CoreStats.fromJson(_object(r)));
+  Future<CoreStats> stats({StatsView? view}) => _call(
+    'core.stats',
+    (r) => CoreStats.fromJson(_object(r)),
+    params: view == null ? null : {'view': view.name},
+  );
 
   @override
   Future<CapabilitiesInfo> capabilities() =>
@@ -622,21 +625,6 @@ final class RpcCoreApi implements CoreApi {
   }
 
   @override
-  Future<RouteCheckResult> checkRoutes(
-    List<List<RouteHitDto>> routes, {
-    Duration? timeout,
-  }) => _call(
-    'route.check',
-    (r) => RouteCheckResult.fromJson(_object(r)),
-    params: {
-      'routes': [
-        for (final route in routes) [for (final hit in route) hit.toJson()],
-      ],
-    },
-    timeout: timeout,
-  );
-
-  @override
   Future<OutboundIp> outboundIp(
     String proxy,
     List<String> urls, {
@@ -824,7 +812,7 @@ Object? _resultOrNull(Object? result) => _object(result)['result'];
 final class _EncodedProxiesReset extends ProxiesReset {
   final EncodedSnapshot _snapshot;
 
-  _EncodedProxiesReset(this._snapshot) : super.base();
+  _EncodedProxiesReset(this._snapshot);
 
   @override
   late final ProxyGroupsDto groups = ProxyGroupsDto.fromJson(

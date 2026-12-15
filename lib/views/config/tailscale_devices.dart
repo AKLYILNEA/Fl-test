@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -10,65 +11,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _pingTimeout = Duration(seconds: 5);
 
-const _dotSize = 8.0;
-
 DateTime _time(int millis) => DateTime.fromMillisecondsSinceEpoch(millis);
 
-class TailnetDevicesView extends ConsumerWidget {
-  const TailnetDevicesView({super.key});
+class TailnetDevices extends ConsumerWidget {
+  const TailnetDevices({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appLocalizations = context.appLocalizations;
-    final status = ref.watch(tailnetStatusProvider).value;
+    final l = context.appLocalizations;
+    final status = ref.watch(tailnetStatusProvider).current;
     final peers = [...?status?.peers]
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final online = [
-      for (final peer in peers)
-        if (peer.online) peer,
-    ];
-    final offline = [
-      for (final peer in peers)
-        if (!peer.online) peer,
-    ];
+      ..sort((a, b) {
+        final order = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
+    if (peers.isEmpty) {
+      return SliverToBoxAdapter(
+        child: generateSection(
+          title: l.meshDevices,
+          items: [ListItem(title: Text(l.tailnetEmpty))],
+        ),
+      );
+    }
+    final online = peers.where((p) => p.online).toList();
+    final offline = peers.where((p) => !p.online).toList();
     Widget row(MeshPeer peer) => _PeerItem(
       peer: peer,
       isExit: peer.id == status?.exitNode,
       key: ValueKey(peer.id),
     );
-    final margin = context.listInsets.page();
-    return BaseScaffold(
-      title: appLocalizations.meshDevices,
-      body: peers.isEmpty
-          ? NullStatus(
-              illustration: NullStatusIllustration.connections,
-              label: appLocalizations.nullTip(appLocalizations.meshDevices),
-            )
-          : CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: margin.copyWith(
-                    top: context.sectionsTopPadding,
-                    bottom: 16 + context.bottomInset,
-                  ),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      generateSliverSection(
-                        title: appLocalizations.onlineDevices(online.length),
-                        items: online,
-                        itemBuilder: row,
-                      ),
-                      generateSliverSection(
-                        title: appLocalizations.offlineDevices(offline.length),
-                        items: offline,
-                        itemBuilder: row,
-                        last: true,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    return SliverMainAxisGroup(
+      slivers: [
+        generateSliverSection(
+          title: l.onlineDevices(online.length),
+          items: online,
+          itemBuilder: row,
+        ),
+        generateSliverSection(
+          title: l.offlineDevices(offline.length),
+          items: offline,
+          itemBuilder: row,
+          last: true,
+        ),
+      ],
     );
   }
 }
@@ -81,44 +66,56 @@ class _PeerItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
+    final l = context.appLocalizations;
     final address = peer.addrs.firstOrNull;
+    final badge = isExit
+        ? l.tailnetCurrentExit
+        : peer.exitOption
+        ? l.tailnetExitOption
+        : peer.routes.isEmpty
+        ? null
+        : l.tailnetRouteCount(peer.routes.length);
     return ListItem(
-      leading: SizedBox.square(
-        dimension: _dotSize,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: peer.online ? colorScheme.success : colorScheme.outline,
-            shape: AppShape.circle,
-          ),
-        ),
-      ),
+      leading: const GlyphIcon(AppGlyphs.computer),
       title: Text(peer.name),
       subtitle: address == null ? null : Text(address),
-      trailing: isExit ? Text(context.appLocalizations.exitNode) : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: infoSectionContentGap,
+        children: [
+          if (badge != null)
+            Flexible(
+              child: RecordLabel(
+                label: badge,
+                tone: isExit ? RecordTone.success : RecordTone.neutral,
+              ),
+            ),
+          const GlyphIcon(AppGlyphs.chevronForward),
+        ],
+      ),
       onTap: () => unawaited(
-        showNestedSheet<void>(context, builder: (_) => _PeerSheet(peer: peer)),
+        showNestedSheet<void>(context, builder: (_) => _PeerSheet(id: peer.id)),
       ),
     );
   }
 }
 
 class _PeerSheet extends ConsumerWidget {
-  const _PeerSheet({required this.peer});
+  const _PeerSheet({required this.id});
 
-  final MeshPeer peer;
+  final String id;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
-    final peer =
-        ref
-            .watch(tailnetStatusProvider)
-            .value
-            ?.peers
-            .where((item) => item.id == this.peer.id)
-            .firstOrNull ??
-        this.peer;
+    final status = ref.watch(tailnetStatusProvider).current;
+    final peer = status?.peers.where((item) => item.id == id).firstOrNull;
+    if (peer == null) {
+      return DetailSheet(
+        title: appLocalizations.meshDevices,
+        child: Center(child: Text(appLocalizations.tailnetPeerGone)),
+      );
+    }
     final dnsName = peer.dnsName.endsWith('.')
         ? peer.dnsName.substring(0, peer.dnsName.length - 1)
         : peer.dnsName;
@@ -136,6 +133,18 @@ class _PeerSheet extends ConsumerWidget {
               atTop: true,
               last: !peer.online || address == null,
               items: [
+                DetailRow.text(
+                  title: appLocalizations.deviceName,
+                  value: peer.name,
+                  copyable: true,
+                ),
+                if (peer.exitOption || status?.exitNode == id)
+                  DetailRow.text(
+                    title: appLocalizations.exitNode,
+                    value: status?.exitNode == id
+                        ? appLocalizations.tailnetCurrentExit
+                        : appLocalizations.tailnetExitOption,
+                  ),
                 for (final item in peer.addrs)
                   DetailRow.text(
                     title: appLocalizations.address,
@@ -174,7 +183,10 @@ class _PeerSheet extends ConsumerWidget {
               ],
             ),
             if (peer.online && address != null)
-              generateSection(last: true, items: [_PingItem(address)]),
+              generateSection(
+                last: true,
+                items: [_PingItem(address, key: ValueKey(address))],
+              ),
           ],
         ),
       ),
@@ -183,7 +195,7 @@ class _PeerSheet extends ConsumerWidget {
 }
 
 class _PingItem extends ConsumerStatefulWidget {
-  const _PingItem(this.address);
+  const _PingItem(this.address, {super.key});
 
   final String address;
 

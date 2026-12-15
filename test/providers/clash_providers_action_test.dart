@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
@@ -7,10 +8,12 @@ import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod/riverpod.dart';
@@ -52,6 +55,7 @@ void main() {
   late RuleSetInfo inspected;
   late Exception? inspectError;
   late Completer<void>? inspectGate;
+  late Completer<void> inspecting;
   late List<({String name, String url})> inspects;
   late List<String> reloads;
   late Exception? reloadError;
@@ -94,6 +98,7 @@ void main() {
     );
     inspectError = null;
     inspectGate = null;
+    inspecting = Completer();
     inspects = [];
     reloads = [];
     reloadError = null;
@@ -109,6 +114,7 @@ void main() {
     ).thenAnswer((invocation) async {
       final name = invocation.positionalArguments.single as String;
       final url = invocation.namedArguments[#url] as String? ?? '';
+      if (!inspecting.isCompleted) inspecting.complete();
       await inspectGate?.future;
       inspects.add((name: name, url: url));
       if (inspectError case final error?) throw error;
@@ -451,6 +457,126 @@ void main() {
     expect(setup.forced, [true, false]);
   });
 
+  group('a deleted remote set', () {
+    const remote = ClashProvider(
+      id: 42,
+      label: 'Gone',
+      url: 'https://a.test/r',
+    );
+
+    test('stays deleted when auto update reaches its snapshot', () async {
+      final first = remote.copyWith(
+        id: 41,
+        label: 'First',
+        url: 'https://b.test/r',
+      );
+      await testDatabase.clashProvidersDao.putAll([
+        first.toCompanion(),
+        remote.toCompanion(),
+      ]);
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+      inspectGate = Completer();
+      final updating = container
+          .read(resourcesActionProvider.notifier)
+          .autoUpdate();
+      await inspecting.future;
+      action().delProvider(remote);
+      await pumpEventQueue();
+      expect(await testDatabase.clashProvidersDao.query().get(), [first]);
+      inspectGate!.complete();
+      await updating;
+      await pumpEventQueue();
+
+      expect(
+        (await testDatabase.clashProvidersDao.query().get()).single.id,
+        first.id,
+      );
+      expect(File(await remote.path).existsSync(), isFalse);
+    });
+
+    for (final method in ['syncRemote', 'prepare']) {
+      test('stays deleted when $method receives its snapshot', () async {
+        await testDatabase.clashProvidersDao.putAll([remote.toCompanion()]);
+        await pumpEventQueue();
+        action().delProvider(remote);
+        await pumpEventQueue();
+        expect(await testDatabase.clashProvidersDao.query().get(), isEmpty);
+
+        if (method == 'syncRemote') {
+          await action().syncRemote(remote);
+        } else {
+          await action().prepare(remote);
+        }
+
+        expect(await testDatabase.clashProvidersDao.query().get(), isEmpty);
+        expect(File(await remote.path).existsSync(), isFalse);
+      });
+    }
+  });
+
+  test('a rejected remote import reload logs the rule set and error', () async {
+    const url = 'https://example.com/r.list';
+    const label = 'https://user:pass@a.test/r?token=private-value';
+    reloadError = const CoreMethodException(
+      code: 'not_found',
+      message: 'private-message',
+      details: 'private-detail',
+    );
+    container
+      ..listen(customProxiesProvider, (_, _) {})
+      ..listen(proxyGroupsProvider(profileId), (_, _) {})
+      ..listen(profileRulesProvider(profileId), (_, _) {})
+      ..listen(proxyDialersProvider(profileId), (_, _) {});
+    await pumpEventQueue();
+    final logs = <String>[];
+    final previous = debugPrint;
+    addTearDown(() => debugPrint = previous);
+    debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
+    final profiles = container.read(profilesActionProvider.notifier);
+    final config = await profiles.readCustomImport(
+      profileId,
+      utf8.encode('''
+rule-providers:
+  "$label": {type: http, url: $url}
+rules:
+  - "RULE-SET,$label,REJECT"
+'''),
+    );
+    await profiles.importCustomProfile(profileId, config);
+    await pumpEventQueue();
+
+    expect(inspects.single.url, url);
+    expect(reloads, [label]);
+    expect(setup.forced, [true]);
+    expect(logs, contains('[APP] reload $label failed: $reloadError'));
+  });
+
+  test('an inline import is applied without a reload, the Core never having '
+      'had the set', () async {
+    container
+      ..listen(customProxiesProvider, (_, _) {})
+      ..listen(proxyGroupsProvider(profileId), (_, _) {})
+      ..listen(profileRulesProvider(profileId), (_, _) {})
+      ..listen(proxyDialersProvider(profileId), (_, _) {});
+    await pumpEventQueue();
+    final profiles = container.read(profilesActionProvider.notifier);
+    final config = await profiles.readCustomImport(
+      profileId,
+      utf8.encode('''
+rule-providers:
+  Local: {type: inline, payload: [example.com]}
+rules:
+  - RULE-SET,Local,REJECT
+'''),
+    );
+    await profiles.importCustomProfile(profileId, config);
+    await pumpEventQueue();
+
+    expect(inspects.single.url, '');
+    expect(reloads, isEmpty);
+    expect(setup.forced, [true]);
+  });
+
   group('a refreshed remote set', () {
     const remote = ClashProvider(
       id: 41,
@@ -468,7 +594,7 @@ void main() {
     });
 
     Future<void> refresh() async {
-      await action().putProvider(saved, previous: saved, refresh: true);
+      await action().refreshProvider(saved);
       await pumpEventQueue();
     }
 
@@ -524,7 +650,7 @@ void main() {
       url: 'https://example.com/r.list',
     );
     late ClashProvider saved;
-    late Future<ClashProvider> updating;
+    late Future<void> updating;
 
     setUp(() async {
       await ruleSetIn(profileId, 'Remote', id: 30);
@@ -532,7 +658,7 @@ void main() {
       await pumpEventQueue();
       saved = await stored(remote.id);
       inspectGate = Completer();
-      updating = action().putProvider(saved, previous: saved, refresh: true);
+      updating = action().refreshProvider(saved);
       await pumpEventQueue();
     });
 
@@ -591,16 +717,26 @@ void main() {
   });
 
   test('prepare goes on when the old mrs cannot be removed', () async {
-    File(await rules.path)
+    final named = rules.copyWith(
+      label: 'https://user:pass@a.test/r?token=private-value',
+    );
+    File(await named.path)
       ..createSync(recursive: true)
       ..writeAsStringSync('example.com');
-    File(await rules.legacyCompiledPath).writeAsStringSync('old mrs');
-    final cache = File(await rules.path).parent.path;
+    File(await named.legacyCompiledPath).writeAsStringSync('old mrs');
+    final cache = File(await named.path).parent.path;
     Process.runSync('chmod', ['555', cache]);
     addTearDown(() => Process.runSync('chmod', ['755', cache]));
 
-    expect(await action().prepare(rules), rules);
-    expect(File(await rules.legacyCompiledPath).existsSync(), isTrue);
+    final logs = <String>[];
+    final previous = debugPrint;
+    addTearDown(() => debugPrint = previous);
+    debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
+
+    expect(await action().prepare(named), named);
+    expect(File(await named.legacyCompiledPath).existsSync(), isTrue);
+    expect(logs.join(), contains('drop old mrs of ${named.label}:'));
+    expect(logs.join(), contains(await named.legacyCompiledPath));
   }, skip: Platform.isWindows);
 
   test('prepare downloads a remote set whose source is gone', () async {

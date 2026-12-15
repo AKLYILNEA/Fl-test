@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:dio/dio.dart' show CancelToken, ProgressCallback;
+import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -165,6 +166,15 @@ class App extends AppIconSource {
     });
   }
 
+  Future<bool> isBootRestoreEnabled() async =>
+      await methodChannel.invokeMethod<bool>('isBootRestoreEnabled') ?? false;
+
+  Future<bool> setBootRestore(bool enabled) async =>
+      await methodChannel.invokeMethod<bool>('setBootRestore', {
+        'enabled': enabled,
+      }) ??
+      false;
+
   Future<void> extractAsset(String asset, String path) async {
     await methodChannel.invokeMethod<bool>('extractAsset', {
       'asset': asset,
@@ -325,6 +335,8 @@ List<String> _parsePackageNames(String raw) {
 }
 
 final app = system.isAndroid ? App() : null;
+
+final bootGuard = BootGuard(readExitInfo: () async => app?.getLastExitInfo());
 
 // Android's host name is "localhost".
 Future<List<String>> readDeviceNames() async =>

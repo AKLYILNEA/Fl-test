@@ -441,12 +441,10 @@ enum FunctionTag {
   switchProfile,
   savePreferences,
   changeProxy,
-  updateDelay,
   autoLaunch,
   logs,
   requests,
   dnsQueries,
-  loadedProvider,
   saveSharedFile,
   suspend,
   coreErrorNotifier,
@@ -1134,7 +1132,6 @@ enum LoadingTag {
   backup_restore,
   access,
   proxies,
-  checkUpdate,
   mitm,
 }
 

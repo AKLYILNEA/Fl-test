@@ -61,7 +61,7 @@ const ERROR_SERVICE_MARKED_FOR_DELETE: i32 = 1072;
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 const ACCESS_ALLOWED_CALLBACK_ACE_TYPE: u8 = 9;
 
-// Coupled to `helperInsecureInstallDirExitCode` in `lib/common/system.dart`.
+// Coupled to `helperInsecureInstallDirExitCode` in `lib/core/desktop/privilege.dart`.
 pub const EXIT_CODE_INSECURE_INSTALL_DIR: u8 = 78;
 
 static OWNER_SID: OnceLock<String> = OnceLock::new();

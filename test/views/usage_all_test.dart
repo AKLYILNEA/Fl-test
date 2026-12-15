@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show TableUpdate, TableUpdateQuery;
 import 'package:drift/native.dart';
 import 'package:fl_clash/database/usage.dart';
+import 'package:fl_clash/models/usage_period.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/ui/icons/icons.dart';

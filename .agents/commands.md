@@ -3,9 +3,9 @@
 `make` is the entry point on macOS and Linux: `make help` lists every target with its variables, generated from the
 `##` comments in the `Makefile`, and `test/tool/makefile_test.dart` keeps the two in step. Each target only calls the
 command this file documents, so the logic stays in `tool/` and `xtask`; `make doctor` names a missing toolchain,
-`make check` is CI's `dart` job, `make core-gate` the Concord gate (without the `check-go`,
-`test-h2`, `cargo doc` and `check-commits` steps of Concord's full gate), and `make run` starts the safe mode build, the only
-kind a shared host may run.
+`make check` is CI's `dart` job, `make core-gate` the Concord gate (without the `check-go`, `test-h2`, `test-vendor`,
+`check-vendor-advisories`, `cargo doc` and `check-commits` steps of Concord's full gate), and `make run` starts the safe
+mode build, the only kind a shared host may run.
 
 ## Building
 
@@ -91,7 +91,6 @@ Use the default Flutter SDK directly:
 
 ```bash
 flutter pub get
-flutter run
 flutter test
 ```
 
@@ -161,16 +160,15 @@ dart run tool/generate_status_icons.dart  # tray icons only, after editing statu
 `app.svg` is the app icon: `#base` is the plate, an Apple continuous-corner square whose 234 units map to the
 824 px plate of the macOS template; `#plate-fill` is its color over the whole square; `#art` is the glyph with its
 shadows, scaled by the `#mask` factor so it stands 596/824 of the plate; `#body` is the glyph's own colors, the part
-of `#art` that needs no plate under it. `generate_app_icons.dart` renders every app icon from those layers and keeps
-each platform's glyph at the size it had on `main`:
+of `#art` that needs no plate under it. `generate_app_icons.dart` renders every app icon from those layers.
 
 | Output | Layout |
 | --- | --- |
 | `assets/images/icon.png`, `assets/images/icon.ico`, `windows/runner/resources/app_icon.ico` | `#body` alone on a clear canvas, 98.2% of its height: Windows and Linux icons carry no plate |
 | macOS `Runner/AppIcon.icon` | `#plate-fill` and `#art` as two full-bleed layers with glass, specular and shadow off |
 | `site/icon.png`, the site's apple-touch icon | the same two layers flattened at 180 px: iOS rounds the corners and fills nothing in, so the image is opaque and square |
-| Android adaptive layers | `ic_launcher_plate` full bleed as a vector drawable of the `#plate-fill` gradients, `ic_launcher_art` inset so the glyph is 45.69 of 108 dp |
-| Android monochrome layer | the glyph paths at the same 45.69 dp |
+| Android adaptive layers | `ic_launcher_plate` full bleed as a vector drawable of the `#plate-fill` gradients, `ic_launcher_art` inset to center a 45.69 dp tall glyph inside the 66 dp safe circle on a 108 dp canvas |
+| Android monochrome layer | the glyph paths at the same 45.69 dp height |
 | Android TV foreground and TV launcher rasters | full bleed, glyph 70.12 of 108 dp |
 | Play Store image | full bleed, glyph 336 of 512 px |
 | Pre-O `ic_launcher` and `ic_launcher_round` | Android Studio's legacy frames: square 152 of 192 px, round 176, both with a 2 px shadow, showing the adaptive icon's visible 72 dp |
@@ -237,8 +235,8 @@ directory, which is also what CI runs; `tool/check_plugins.sh` does not descend 
 `.github/ISSUE_TEMPLATE/`; no workflow runs it, so run it after changing the script or a form.
 
 Native plugin code under `plugins/*/{linux,macos,windows}` is compiled by the CI `desktop` job, which runs
-`flutter build <platform> --debug` on every branch push, and by the release matrix on a tag; `tool/check_plugins.sh`
-only analyzes and tests the Dart side.
+`flutter build <platform> --debug` on every branch push to the public repository, and by the release matrix on a tag;
+`tool/check_plugins.sh` only analyzes and tests the Dart side.
 
 Root `flutter test` only discovers the root package's `test/` directory by default. Include bundled plugin Dart tests by passing paths explicitly, or run `flutter test` from that plugin package directory, or run `bash tool/check_plugins.sh` to analyze and test every plugin package the way CI does. Native plugin tests under platform folders are not run by `flutter test`.
 
@@ -270,8 +268,9 @@ What those suites own:
 
 ## Native Component Verification
 
-`plugins/rust_api/rust` is checked the same way as the Helper below; `make rust-check` runs both crates' format
-checks and tests as CI does. Tests under `cfg(target_os = "linux")` compile and run only on Linux:
+`plugins/rust_api/rust` is checked the same way as the Helper below; `make rust-check` runs the format checks and
+tests of both and of the Android JNI glue in `android/core/jni`, as CI does. Tests under `cfg(target_os = "linux")`
+compile and run only on Linux:
 
 ```bash
 cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
@@ -300,10 +299,10 @@ export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 ./gradlew :app:compileDebugKotlin
 ```
 
-Run the JVM unit tests of `:common`, `:service` and `:app` as the CI `android` job does. No test loads the Core or
-the Flutter build, but `:core` builds the Concord library, so `cargo`, the pinned toolchain and the NDK are needed and
-one ABI is built. `android/gradlew` and `android/local.properties` are ignored by git; CI copies the wrapper from
-Flutter's cache and writes the SDK paths, and a checkout without them needs the same:
+Run the JVM unit tests of `:common`, `:service`, `:app` and `:core` as the CI `android` job does. No test loads the
+Core or the Flutter build, but `:core` builds the Concord library, so `cargo`, the pinned toolchain and the NDK are
+needed and one ABI is built. `android/gradlew` and `android/local.properties` are ignored by git; CI copies the
+wrapper from Flutter's cache and writes the SDK paths, and a checkout without them needs the same:
 
 ```bash
 cd android
@@ -311,7 +310,7 @@ flutter_root="$(flutter --version --machine | jq -r .flutterRoot)"
 test -f gradlew || { cp -R "$flutter_root/bin/cache/artifacts/gradle_wrapper/." . && chmod +x gradlew; }
 test -f local.properties ||
   printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$flutter_root" "${ANDROID_HOME:?the Android SDK}" > local.properties
-./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest \
+./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest :core:testDebugUnitTest \
   -Ptarget-platform=android-arm64 -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug
 ```
 
@@ -351,8 +350,8 @@ do not `cargo clean` a tree someone else is building. Release uses fat LTO, so b
 the question. Run `cargo` with `CARGO_INCREMENTAL=0` and without a stale `all_proxy`.
 
 CI runs the `rust-core` job in `build.yaml`, and `concord/.github/workflows/ci.yaml` runs Concord's own gate inside the
-Concord repository, with its own `CORE_MAX_BYTES`. The first checks the public `concord-net/concord` submodule out into `concord/` without a token and
-is not a release gate: `upload` does not wait for it.
+Concord repository, with its own `CORE_MAX_BYTES`. The first checks the public `concord-net/concord` submodule out into
+`concord/` without a token, and `upload` waits for it before publishing a release.
 
 ## Changelog And Release
 
@@ -381,7 +380,8 @@ dart run tool/changelog.dart release --version X.Y.Z
 # edit changelog.json, then:
 dart run tool/changelog.dart markdown
 dart run tool/changelog.dart verify
-git commit -am "chore(release): vX.Y.Z"
+git add CHANGELOG.md changelog.json pubspec.yaml
+git commit -m "chore(release): vX.Y.Z"
 git tag vX.Y.Z
 git push origin main && git push origin vX.Y.Z
 ```
@@ -591,9 +591,9 @@ Release builds run only for `v*` tag pushes; pull requests trigger nothing.
 Root analysis excludes `plugins/**`, and root tests do not discover nested
 plugin packages, so parallel jobs validate the rest from their own package
 directories: `plugins` (local Flutter packages and the setup build tool), `android` (JVM unit tests
-for `:common`, `:service` and `:app`, with the Flutter compile tasks excluded
-and the Core built for one ABI), `rust` (both crates), `rust-core` (the Concord
-workspace), and a
+for `:common`, `:service`, `:app` and `:core`, with the Flutter compile tasks
+excluded and the Core built for one ABI), `rust` (the Helper, `rust_api` and the
+JNI glue), `rust-core` (the Concord workspace), and a
 Windows runner for the helper's `windows-service` feature. On branch pushes a
 `desktop` job also compiles a debug build per desktop platform; a tag skips it,
 since its release matrix compiles the same native code. Release builds run only

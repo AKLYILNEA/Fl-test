@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+
+import 'print.dart';
 
 void _applyAndReport(dynamic tag, Function func, List<dynamic>? args) {
   void report(Object error, StackTrace stackTrace) {
@@ -123,20 +123,4 @@ void runAfterFrame(VoidCallback callback) {
   }
   binding.addPostFrameCallback((_) => callback());
   binding.scheduleFrame();
-}
-
-FutureOr<T> handleWatch<T>({
-  required Function function,
-  required void Function() onStart,
-  required void Function(T data, int elapsedMilliseconds) onEnd,
-}) async {
-  if (kDebugMode && watchExecution) {
-    onStart();
-    final stopwatch = Stopwatch()..start();
-    final res = await function();
-    stopwatch.stop();
-    onEnd(res, stopwatch.elapsedMilliseconds);
-    return res;
-  }
-  return await function();
 }

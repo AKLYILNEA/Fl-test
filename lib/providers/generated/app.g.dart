@@ -240,52 +240,57 @@ abstract class _$TunAuthorizationState extends $Notifier<TunAuthorization> {
   }
 }
 
-@ProviderFor(UpdateDownloadState)
-final updateDownloadStateProvider = UpdateDownloadStateProvider._();
+/// Written by `UpdateAction` alone.
 
-final class UpdateDownloadStateProvider
-    extends $NotifierProvider<UpdateDownloadState, UpdateDownload?> {
-  UpdateDownloadStateProvider._()
+@ProviderFor(AppUpdateState)
+final appUpdateStateProvider = AppUpdateStateProvider._();
+
+/// Written by `UpdateAction` alone.
+final class AppUpdateStateProvider
+    extends $NotifierProvider<AppUpdateState, UpdateState> {
+  /// Written by `UpdateAction` alone.
+  AppUpdateStateProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'updateDownloadStateProvider',
+        name: r'appUpdateStateProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$updateDownloadStateHash();
+  String debugGetCreateSourceHash() => _$appUpdateStateHash();
 
   @$internal
   @override
-  UpdateDownloadState create() => UpdateDownloadState();
+  AppUpdateState create() => AppUpdateState();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(UpdateDownload? value) {
+  Override overrideWithValue(UpdateState value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<UpdateDownload?>(value),
+      providerOverride: $SyncValueProvider<UpdateState>(value),
     );
   }
 }
 
-String _$updateDownloadStateHash() =>
-    r'31a28cbffa1d4a3c35a478262ef61c10271048c9';
+String _$appUpdateStateHash() => r'9164a2f0c1bbdd16ac310de5d3521180f0a27345';
 
-abstract class _$UpdateDownloadState extends $Notifier<UpdateDownload?> {
-  UpdateDownload? build();
+/// Written by `UpdateAction` alone.
+
+abstract class _$AppUpdateState extends $Notifier<UpdateState> {
+  UpdateState build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<UpdateDownload?, UpdateDownload?>;
+    final ref = this.ref as $Ref<UpdateState, UpdateState>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<UpdateDownload?, UpdateDownload?>,
-              UpdateDownload?,
+              AnyNotifier<UpdateState, UpdateState>,
+              UpdateState,
               Object?,
               Object?
             >;
@@ -1386,61 +1391,52 @@ abstract class _$RunTime extends $Notifier<int?> {
   }
 }
 
-/// What the running Android service was started with: it builds the tunnel
-/// once, so a later change waits for a restart.
+@ProviderFor(AndroidServiceView)
+final androidServiceViewProvider = AndroidServiceViewProvider._();
 
-@ProviderFor(RunningVpnOptions)
-final runningVpnOptionsProvider = RunningVpnOptionsProvider._();
-
-/// What the running Android service was started with: it builds the tunnel
-/// once, so a later change waits for a restart.
-final class RunningVpnOptionsProvider
-    extends $NotifierProvider<RunningVpnOptions, VpnOptions?> {
-  /// What the running Android service was started with: it builds the tunnel
-  /// once, so a later change waits for a restart.
-  RunningVpnOptionsProvider._()
+final class AndroidServiceViewProvider
+    extends $NotifierProvider<AndroidServiceView, ServiceView> {
+  AndroidServiceViewProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'runningVpnOptionsProvider',
+        name: r'androidServiceViewProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$runningVpnOptionsHash();
+  String debugGetCreateSourceHash() => _$androidServiceViewHash();
 
   @$internal
   @override
-  RunningVpnOptions create() => RunningVpnOptions();
+  AndroidServiceView create() => AndroidServiceView();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(VpnOptions? value) {
+  Override overrideWithValue(ServiceView value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<VpnOptions?>(value),
+      providerOverride: $SyncValueProvider<ServiceView>(value),
     );
   }
 }
 
-String _$runningVpnOptionsHash() => r'9025007c52157af09895d6e0b3ab3c1f0fa801ca';
+String _$androidServiceViewHash() =>
+    r'3a86ede9a6c4de52f354ec948b2d95e7f646d613';
 
-/// What the running Android service was started with: it builds the tunnel
-/// once, so a later change waits for a restart.
-
-abstract class _$RunningVpnOptions extends $Notifier<VpnOptions?> {
-  VpnOptions? build();
+abstract class _$AndroidServiceView extends $Notifier<ServiceView> {
+  ServiceView build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<VpnOptions?, VpnOptions?>;
+    final ref = this.ref as $Ref<ServiceView, ServiceView>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<VpnOptions?, VpnOptions?>,
-              VpnOptions?,
+              AnyNotifier<ServiceView, ServiceView>,
+              ServiceView,
               Object?,
               Object?
             >;
@@ -2133,7 +2129,7 @@ final class DelayDataSourceProvider
   }
 }
 
-String _$delayDataSourceHash() => r'f086b8d6a8a624ba1b7779eac61202504155f371';
+String _$delayDataSourceHash() => r'20978faefa914af4ddfdbf5811d188aa3c90d7bd';
 
 abstract class _$DelayDataSource extends $Notifier<DelayMap> {
   DelayMap build();
@@ -2842,7 +2838,7 @@ final class UpdatingKeysProvider
   }
 }
 
-String _$updatingKeysHash() => r'db5de1510c55c26685ac3055f199535e7eba42c3';
+String _$updatingKeysHash() => r'769efeeb19d477dfa51023964b286edac195c2ec';
 
 abstract class _$UpdatingKeys extends $Notifier<Set<String>> {
   Set<String> build();

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:rust_api/link.dart';
 
 import 'constant.dart';
-import 'print.dart';
 import 'protocol.dart';
 import 'string.dart';
 
@@ -103,7 +102,7 @@ class LinkManager {
     if (!protocolSchemes.contains(uri.scheme)) {
       return;
     }
-    commonPrint.log('onAppLink: ${uri.scheme}://${uri.host}');
+
     final url = _installConfigUrl(uri);
     if (url != null) {
       installConfigCallBack(url);

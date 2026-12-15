@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
-import 'package:fl_clash/common/migration.dart';
 import 'package:fl_clash/common/tray.dart';
 import 'package:fl_clash/common/window.dart';
 import 'package:fl_clash/database/database.dart';
+import 'package:fl_clash/database/migration.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/disclaimer.dart';
@@ -42,6 +42,7 @@ class Bootstrap {
     windowPort = window;
     trayPort = appTray;
     navigationPort = navigation;
+    logPort = globalState.addLog;
     final dynamicColor = await _initDynamicColor();
     return _initData(version, dynamicColor);
   }
@@ -163,15 +164,8 @@ class Bootstrap {
 
   Future<void> _initApp() async {
     unawaited(_container.read(systemActionProvider.notifier).updateTray());
-    if (!_bootDecision.isDegraded) {
-      unawaited(
-        _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
-      );
-    }
-    unawaited(
-      _container.read(commonActionProvider.notifier).settleUpdateDownloads(),
-    );
-    unawaited(_container.read(commonActionProvider.notifier).autoCheckUpdate());
+    unawaited(_container.read(updateActionProvider.notifier).settle());
+    unawaited(_container.read(updateActionProvider.notifier).checkUpdate());
     unawaited(
       autoLaunch?.updateStatus(_container.read(appSettingProvider).autoLaunch),
     );
@@ -202,9 +196,6 @@ class Bootstrap {
     }
     if (!_bootDecision.isDegraded) {
       unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
-      unawaited(
-        _container.read(mitmModulesActionProvider.notifier).autoUpdate(),
-      );
     }
     await bootGuard.markRunning();
     unawaited(_container.read(locationPermissionsProvider.notifier).refresh());

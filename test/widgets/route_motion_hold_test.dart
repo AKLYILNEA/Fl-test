@@ -10,9 +10,10 @@ import '../helpers/test_app.dart';
 import '../helpers/host_scaffold.dart';
 
 class _Feed extends StatefulWidget {
-  const _Feed({required this.source});
+  const _Feed({required this.source, this.applied});
 
   final ValueNotifier<int> source;
+  final List<int>? applied;
 
   @override
   State<_Feed> createState() => _FeedState();
@@ -34,7 +35,10 @@ class _FeedState extends State<_Feed> with RouteMotionHoldMixin<_Feed> {
   }
 
   void _handleSource() {
-    updateWhenRouteSettled(() => setState(() => _shown = widget.source.value));
+    updateWhenRouteSettled(() {
+      widget.applied?.add(widget.source.value);
+      setState(() => _shown = widget.source.value);
+    });
   }
 
   @override
@@ -343,7 +347,11 @@ void main() {
   });
 
   group('under a sheet', () {
-    Future<void> pumpOpener(WidgetTester tester, Widget content) async {
+    Future<void> pumpOpener(
+      WidgetTester tester,
+      Widget content, {
+      List<int>? applied,
+    }) async {
       const view = Size(400, 900);
       tester.view.physicalSize = view;
       tester.view.devicePixelRatio = 1;
@@ -355,7 +363,7 @@ void main() {
           child: HostScaffold(
             body: Column(
               children: [
-                _Feed(source: source),
+                _Feed(source: source, applied: applied),
                 Builder(
                   builder: (context) => TextButton(
                     onPressed: () => showSnapSheet<void>(
@@ -413,6 +421,128 @@ void main() {
     });
   });
 
+  group('refresh counts', () {
+    testWidgets('a page under a sheet dragged between its detents refreshes '
+        'not once in the drag or the settle, then once at rest', (
+      tester,
+    ) async {
+      final applied = <int>[];
+      const view = Size(400, 900);
+      tester.view.physicalSize = view;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        HostApp(
+          navigatorKey: navigator,
+          home: HostScaffold(
+            body: _Feed(source: source, applied: applied),
+          ),
+        ),
+      );
+      unawaited(
+        navigator.currentState!.push(
+          SnapSheetRoute<void>(
+            builder: (_, _) => const Text('sheet'),
+            sheetBarrierColor: const Color(0x42000000),
+            barrierLabel: '',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      source.value = 1;
+      await tester.pump();
+      expect(applied, [1]);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('sheet')),
+      );
+      await gesture.moveBy(const Offset(0, -kDragSlopDefault));
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(0, -20));
+        source.value++;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(applied, [1]);
+
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      source.value++;
+      await tester.pump();
+      expect(applied, [1]);
+
+      await tester.pumpAndSettle();
+      expect(applied, [1, 7]);
+
+      source.value++;
+      await tester.pump();
+      expect(applied, [1, 7, 8]);
+    });
+
+    testWidgets('a page dragged back refreshes not once in the drag or the '
+        'release, then once at rest', (tester) async {
+      final applied = <int>[];
+      await tester.pumpWidget(
+        HostApp(navigatorKey: navigator, home: const HostScaffold()),
+      );
+      unawaited(
+        navigator.currentState!.push(
+          CardPageRoute<void>(
+            builder: (_) => HostScaffold(
+              body: _Feed(source: source, applied: applied),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(const Offset(4, 300));
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(navigator.currentState!.userGestureInProgress, isTrue);
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(10, 0));
+        source.value++;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(applied, isEmpty);
+
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      source.value++;
+      await tester.pump();
+      expect(applied, isEmpty);
+
+      await tester.pumpAndSettle();
+      expect(find.byType(_Feed), findsOneWidget);
+      expect(applied, [6]);
+    });
+  });
+
+  group('RouteSettledMixin under motion', () {
+    testWidgets('a page that arrives under a drag settles when the drag ends', (
+      tester,
+    ) async {
+      final settles = <String>[];
+      await tester.pumpWidget(
+        HostApp(navigatorKey: navigator, home: const HostScaffold()),
+      );
+      navigator.currentState!.didStartUserGesture();
+      navigator.currentState!.push(
+        HostPageRoute<void>(builder: (_) => _Arrival(settles: settles)),
+      );
+      await tester.pumpAndSettle();
+      expect(settles, isEmpty);
+
+      navigator.currentState!.didStopUserGesture();
+      await tester.pump();
+      expect(settles, ['settled']);
+    });
+  });
+
   group('ArrivalCacheExtentMixin', () {
     testWidgets('builds rows ahead only once nothing animates', (tester) async {
       final spinner = AnimationController(
@@ -460,22 +590,13 @@ void main() {
   });
 
   group('NextFrame', () {
-    testWidgets('mounts child on the frame after the placeholder', (
-      tester,
-    ) async {
+    testWidgets('mounts child on the frame after itself', (tester) async {
       await tester.pumpWidget(
-        const HostApp(
-          home: NextFrame(
-            placeholder: Text('placeholder'),
-            child: Text('content'),
-          ),
-        ),
+        const HostApp(home: NextFrame(child: Text('content'))),
       );
-      expect(find.text('placeholder'), findsOneWidget);
       expect(find.text('content'), findsNothing);
 
       await tester.pump();
-      expect(find.text('placeholder'), findsNothing);
       expect(find.text('content'), findsOneWidget);
     });
   });

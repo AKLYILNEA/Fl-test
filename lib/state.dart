@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fl_clash/core/error_message.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -28,9 +29,10 @@ final class AppliedFallback extends AppliedConfig {
 }
 
 final class AppliedRunning extends AppliedConfig {
-  const AppliedRunning(this.md5, [this.built]);
+  const AppliedRunning(this.md5, [this.built, this.via]);
 
   final String md5;
+  final String? via;
 
   /// Absent for a run taken over by its saved md5.
   final ({ConfigCounts counts, AppliedInputs inputs})? built;
@@ -118,7 +120,6 @@ class GlobalState {
   Future<void> batchRun<T>(
     List<T> items,
     Future<void> Function(T item) task, {
-    required String Function(T item) label,
     required int concurrency,
     required LoadingTag? tag,
   }) async {
@@ -130,15 +131,17 @@ class GlobalState {
           pool.run(() async {
             try {
               await task(item);
-            } catch (e, s) {
+            } catch (e) {
+              final label = '#${index + 1}';
+              final message = userFacingErrorMessage(
+                e,
+                currentAppLocalizations,
+              );
               commonPrint.log(
-                '${label(item)} ===> ${compactError(e)}, $s',
+                '$label ===> $message',
                 logLevel: LogLevel.warning,
               );
-              failures[index] = UpdatingMessage(
-                label: label(item),
-                message: userFacingErrorMessage(e, currentAppLocalizations),
-              );
+              failures[index] = UpdatingMessage(label: label, message: message);
             }
           }),
       ]),

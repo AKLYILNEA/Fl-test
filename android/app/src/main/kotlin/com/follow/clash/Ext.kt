@@ -16,7 +16,6 @@ import com.google.gson.Gson
 import com.google.gson.JsonParser
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.plugins.FlutterPlugin
-import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -28,11 +27,21 @@ private val Application.flutterPreferences
 
 val Application.sharedState: SharedState
     get() = try {
-        Gson().fromJson(flutterPreferences.getString("flutter.sharedState", null), SharedState::class.java)
-            ?: SharedState()
+        sharedStateFrom(flutterPreferences.getString("flutter.sharedState", null))
     } catch (_: Exception) {
         SharedState()
     }
+
+internal fun sharedStateFrom(stored: String?): SharedState {
+    val state = stored?.let(JsonParser::parseString)?.takeIf { it.isJsonObject }?.asJsonObject
+        ?: return SharedState()
+    val vpn = state.get("vpnOptions")?.takeIf { it.isJsonObject }?.asJsonObject
+    if (vpn != null && !vpn.has("routes")) {
+        val legacy = vpn.getAsJsonArray("routeAddress")?.takeIf { it.size() > 0 }
+        vpn.add("routes", legacy ?: JsonParser.parseString("""["0.0.0.0/0","::/0"]"""))
+    }
+    return Gson().fromJson(state, SharedState::class.java)
+}
 
 val Application.usageRecording: Boolean
     get() = usageRecordingFrom(runCatching { flutterPreferences.getString("flutter.config", null) }.getOrNull())
@@ -116,10 +125,4 @@ private suspend fun saveDrawableToFile(drawable: Drawable, file: File) {
 
 inline fun <reified T : FlutterPlugin> FlutterEngine.plugin(): T? {
     return plugins.get(T::class.java) as T?
-}
-
-fun MethodChannel.invokeMethodOnMainThread(method: String, arguments: Any? = null) {
-    Handler(Looper.getMainLooper()).post {
-        invokeMethod(method, arguments)
-    }
 }

@@ -537,9 +537,7 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
       .map((e) => e as String)
       .toList(),
   routeAddress:
-      (json['routeAddress'] as List<dynamic>?)
-          ?.map((e) => e as String)
-          .toList() ??
+      (json['routes'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const [],
   mtu: (json['mtu'] as num?)?.toInt() ?? 0,
   congestionController: json['congestionController'] as String? ?? '',
@@ -555,36 +553,9 @@ Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
       'allowBypass': instance.allowBypass,
       'systemProxy': instance.systemProxy,
       'bypassDomain': instance.bypassDomain,
-      'routeAddress': instance.routeAddress,
+      'routes': instance.routeAddress,
       'mtu': instance.mtu,
       'congestionController': instance.congestionController,
-    };
-
-_RouteHit _$RouteHitFromJson(Map<String, dynamic> json) => _RouteHit(
-  host: json['host'] as String? ?? '',
-  proxy: json['proxy'] as String? ?? '',
-  exit: json['exit'] as String? ?? '',
-);
-
-Map<String, dynamic> _$RouteHitToJson(_RouteHit instance) => <String, dynamic>{
-  'host': instance.host,
-  'proxy': instance.proxy,
-  'exit': instance.exit,
-};
-
-_RouteCheck _$RouteCheckFromJson(Map<String, dynamic> json) => _RouteCheck(
-  coreEpoch: (json['core-epoch'] as num?)?.toInt() ?? 0,
-  routeVersion: (json['route-version'] as num?)?.toInt() ?? 0,
-  held:
-      (json['held'] as List<dynamic>?)?.map((e) => e as bool).toList() ??
-      const [],
-);
-
-Map<String, dynamic> _$RouteCheckToJson(_RouteCheck instance) =>
-    <String, dynamic>{
-      'core-epoch': instance.coreEpoch,
-      'route-version': instance.routeVersion,
-      'held': instance.held,
     };
 
 _Delay _$DelayFromJson(Map<String, dynamic> json) => _Delay(
@@ -628,16 +599,6 @@ _OutboundIpResult _$OutboundIpResultFromJson(Map<String, dynamic> json) =>
       error: json['error'] as String?,
       coreEpoch: (json['core-epoch'] as num?)?.toInt() ?? 0,
       routeVersion: (json['route-version'] as num?)?.toInt() ?? 0,
-      hits:
-          (json['hits'] as List<dynamic>?)
-              ?.map((e) => RouteHit.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          const [],
-      nodeHits:
-          (json['node-hits'] as List<dynamic>?)
-              ?.map((e) => RouteHit.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          const [],
     );
 
 Map<String, dynamic> _$OutboundIpResultToJson(_OutboundIpResult instance) =>
@@ -649,8 +610,6 @@ Map<String, dynamic> _$OutboundIpResultToJson(_OutboundIpResult instance) =>
       'error': instance.error,
       'core-epoch': instance.coreEpoch,
       'route-version': instance.routeVersion,
-      'hits': instance.hits,
-      'node-hits': instance.nodeHits,
     };
 
 _ServiceCheckParams _$ServiceCheckParamsFromJson(Map<String, dynamic> json) =>
@@ -684,11 +643,6 @@ _ServiceCheckItem _$ServiceCheckItemFromJson(Map<String, dynamic> json) =>
       checkedAt: (json['checked-at'] as num?)?.toInt() ?? 0,
       coreEpoch: (json['core-epoch'] as num?)?.toInt() ?? 0,
       routeVersion: (json['route-version'] as num?)?.toInt() ?? 0,
-      hits:
-          (json['hits'] as List<dynamic>?)
-              ?.map((e) => RouteHit.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          const [],
     );
 
 Map<String, dynamic> _$ServiceCheckItemToJson(_ServiceCheckItem instance) =>
@@ -702,25 +656,6 @@ Map<String, dynamic> _$ServiceCheckItemToJson(_ServiceCheckItem instance) =>
       'checked-at': instance.checkedAt,
       'core-epoch': instance.coreEpoch,
       'route-version': instance.routeVersion,
-      'hits': instance.hits,
-    };
-
-_CoreMemoryStats _$CoreMemoryStatsFromJson(Map<String, dynamic> json) =>
-    _CoreMemoryStats(
-      rss: (json['rss'] as num?)?.toInt() ?? 0,
-      heapInuse: (json['heap-inuse'] as num?)?.toInt() ?? 0,
-      heapIdle: (json['heap-idle'] as num?)?.toInt() ?? 0,
-      stackInuse: (json['stack-inuse'] as num?)?.toInt() ?? 0,
-      runtimeOther: (json['runtime-other'] as num?)?.toInt() ?? 0,
-    );
-
-Map<String, dynamic> _$CoreMemoryStatsToJson(_CoreMemoryStats instance) =>
-    <String, dynamic>{
-      'rss': instance.rss,
-      'heap-inuse': instance.heapInuse,
-      'heap-idle': instance.heapIdle,
-      'stack-inuse': instance.stackInuse,
-      'runtime-other': instance.runtimeOther,
     };
 
 _ExternalProvider _$ExternalProviderFromJson(Map<String, dynamic> json) =>

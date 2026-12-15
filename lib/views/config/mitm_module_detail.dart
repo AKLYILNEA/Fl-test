@@ -134,11 +134,16 @@ class MitmModuleView extends ConsumerWidget {
   ) {
     final appLocalizations = context.appLocalizations;
     final url = module.url;
+    final isUpdating = isUpdatingProvider(module.updatingKey);
     return [
-      ListItem(
-        title: Text(appLocalizations.source),
-        subtitle: Text(url ?? appLocalizations.local),
-        onTap: url == null ? null : () => editMitmModuleUrl(ref, module),
+      Consumer(
+        builder: (_, ref, _) => ListItem(
+          title: Text(appLocalizations.source),
+          subtitle: Text(url ?? appLocalizations.local),
+          onTap: url == null || ref.watch(isUpdating)
+              ? null
+              : () => editMitmModuleUrl(ref, module),
+        ),
       ),
       ListItem(
         title: Text(appLocalizations.lastUpdated),
@@ -155,13 +160,11 @@ class MitmModuleView extends ConsumerWidget {
       if (url != null)
         Consumer(
           builder: (_, ref, _) {
-            final isUpdating = ref.watch(
-              isUpdatingProvider(module.updatingKey),
-            );
+            final updating = ref.watch(isUpdating);
             return ListItem(
               title: Text(appLocalizations.update),
-              trailing: isUpdating ? const ActivityIndicator(size: 24) : null,
-              onTap: isUpdating ? null : () => updateMitmModule(ref, module),
+              trailing: updating ? const ActivityIndicator(size: 24) : null,
+              onTap: updating ? null : () => updateMitmModule(ref, module),
             );
           },
         ),

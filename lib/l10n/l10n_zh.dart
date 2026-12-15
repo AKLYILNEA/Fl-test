@@ -645,6 +645,76 @@ class AppLocalizationsZh extends AppLocalizations {
   String get requests => '请求';
 
   @override
+  String get captureOverview => '抓包概览';
+
+  @override
+  String get captureSnapshot => 'HTTP 快照';
+
+  @override
+  String get captureUnread => '尚未读取 HTTP';
+
+  @override
+  String get captureRecording => '抓包中';
+
+  @override
+  String get captureInactive => '抓包已关闭';
+
+  @override
+  String get captureLive => '活跃连接';
+
+  @override
+  String get captureFailures => '失败连接';
+
+  @override
+  String get captureRetained => '保留记录内';
+
+  @override
+  String get captureThroughput => '实时吞吐';
+
+  @override
+  String get captureQuality => '分流与质量';
+
+  @override
+  String captureRecent(Object count) {
+    return '最近 $count 条连接';
+  }
+
+  @override
+  String get captureHttpMean => 'HTTP 均时';
+
+  @override
+  String get captureDnsMean => 'DNS 均时';
+
+  @override
+  String get captureHitRate => '缓存命中';
+
+  @override
+  String get captureSuccessRate => '成功率';
+
+  @override
+  String get captureHosts => '热点主机';
+
+  @override
+  String get captureCount => '连接';
+
+  @override
+  String get captureByCount => '按连接';
+
+  @override
+  String get captureByTraffic => '按流量';
+
+  @override
+  String get captureBlocked => '拦截';
+
+  @override
+  String get captureMixed => '多个出口';
+
+  @override
+  String captureSamples(Object count) {
+    return '最近 $count 条 HTTP 请求';
+  }
+
+  @override
   String get recentRequests => '最近请求';
 
   @override
@@ -981,6 +1051,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backgroundBlur => '背景模糊';
+
+  @override
+  String get listIcons => '列表图标';
+
+  @override
+  String get filledIcons => '填充图标';
 
   @override
   String get liquidGlass => '液态玻璃';
@@ -1472,6 +1548,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyEnvVar => '复制环境变量';
 
   @override
+  String get memoryCardSettings => '内存卡设置';
+
+  @override
+  String get memoryDistribution => '分布';
+
+  @override
+  String get memoryTrend => '趋势';
+
+  @override
+  String secondsAgoShort(Object count) {
+    return '$count 秒前';
+  }
+
+  @override
   String get memoryInfo => '内存信息';
 
   @override
@@ -1481,39 +1571,188 @@ class AppLocalizationsZh extends AppLocalizations {
   String get releaseMemory => '释放内存';
 
   @override
-  String get memoryCoreHeapInuse => '堆内存使用中';
-
-  @override
-  String get memoryCoreHeapIdle => '堆内存空闲';
-
-  @override
-  String get memoryCoreStack => '协程栈';
-
-  @override
-  String get memoryCoreRuntime => '运行时开销';
-
-  @override
   String get memoryCoreNotRunning => '内核未运行';
 
   @override
-  String get memoryAppResident => '常驻内存';
+  String get memoryStale => '更新失败，显示上次读数。';
 
   @override
-  String get memoryAppShared => '应用及共享';
+  String get memoryBody => 'MITM 正文池';
+
+  @override
+  String get memoryCapture => '抓包记录';
+
+  @override
+  String get memoryQuickJs => 'QuickJS 配额';
+
+  @override
+  String get memoryJq => 'jq 解析树';
+
+  @override
+  String get memoryUdpFlows => 'UDP 流';
+
+  @override
+  String get memoryDns => '主 DNS 缓存';
+
+  @override
+  String get memoryRules => '主规则表';
+
+  @override
+  String get memoryProgramEstimated => '规则程序（含主表）';
+
+  @override
+  String get memoryProviderCount => '规则集数量';
+
+  @override
+  String get memoryProviderEstimated => '规则集估算';
+
+  @override
+  String get memoryCachedLeafCount => '缓存的叶证书数';
+
+  @override
+  String get memoryCachedLeafDer => '叶证书 DER 大小';
+
+  @override
+  String get memoryRecordEstimated => '连接记录估算';
+
+  @override
+  String get memoryUdpStateEstimated => 'UDP 状态估算';
+
+  @override
+  String get memoryCacheEntries => 'DNS 缓存条目数';
+
+  @override
+  String get memoryCacheStorageEstimated => 'DNS 缓存估算';
+
+  @override
+  String get memoryFakeIpV4 => 'Fake-IP（IPv4）';
+
+  @override
+  String get memoryFakeIpV6 => 'Fake-IP（IPv6）';
+
+  @override
+  String get memoryFakeIpStorageEstimated => 'Fake-IP 存储估算';
+
+  @override
+  String get memoryIpSource => 'GeoIP 数据源大小';
+
+  @override
+  String get memoryAsnSource => 'ASN 数据源大小';
+
+  @override
+  String get memorySiteEstimated => 'GeoSite 估算';
+
+  @override
+  String get memorySiteCount => 'GeoSite 集合数';
+
+  @override
+  String get memoryRssAnon => '匿名页 RSS';
+
+  @override
+  String get memoryRssFile => '文件映射 RSS';
+
+  @override
+  String get memoryRssShmem => '共享内存 RSS';
+
+  @override
+  String get memoryPhysicalFootprint => '物理内存占用';
+
+  @override
+  String get memoryPrivateCommit => '私有提交量';
+
+  @override
+  String get memoryNativeHeapInUse => '原生堆已用';
+
+  @override
+  String get memoryNativeHeapReserved => '原生堆预留';
+
+  @override
+  String get memoryProcess => '进程内存';
+
+  @override
+  String get memoryTailscale => 'Tailscale（含 Go 运行时）';
+
+  @override
+  String get memoryGoNote => 'Tailscale 这一项是 Go 运行时自报的数值，与系统统计口径不同。';
+
+  @override
+  String get memoryBuffers => '共享空闲缓冲';
+
+  @override
+  String get memoryJsSlots => 'QuickJS 并发';
+
+  @override
+  String get memoryJqSlots => 'jq 并发';
+
+  @override
+  String get memoryNat => 'NAT 槽';
+
+  @override
+  String get memoryRuleCount => '主规则数';
+
+  @override
+  String get memoryDiagnostics => '诊断';
+
+  @override
+  String get memoryScriptNetwork => '脚本与网络';
+
+  @override
+  String get memoryRx => '接收包';
+
+  @override
+  String get memoryDrop => '丢弃包';
+
+  @override
+  String get memoryTxErrors => '发送错误';
+
+  @override
+  String get memoryHijack => 'DNS 劫持';
+
+  @override
+  String get memoryIcmp => 'ICMP 回显';
+
+  @override
+  String get memoryTcpActive => '活跃 TCP 连接';
+
+  @override
+  String get memoryTcpAccepted => '累计接收 TCP';
+
+  @override
+  String get memoryTcpRefused => '拒绝 TCP';
+
+  @override
+  String get memoryUdpSessions => 'UDP 会话';
+
+  @override
+  String get memoryUdpPackets => 'UDP 收包';
+
+  @override
+  String get memoryUdpReplies => 'UDP 回复';
+
+  @override
+  String get memoryUdpOversize => '超长 UDP 包';
+
+  @override
+  String get memoryRuntime => 'Tokio 运行时';
+
+  @override
+  String get memoryWorkers => '工作线程';
+
+  @override
+  String get memoryTasks => '存活任务';
+
+  @override
+  String get memoryQueue => '全局就绪队列';
 
   @override
   String get memoryEstimateDesc => '基于进程常驻内存估算，可能与系统显示的数值不同。';
 
   @override
-  String get memoryEstimateSharedDesc =>
-      '内核与应用运行在同一进程，内核部分按运行时统计估算，其余计入应用及共享内存。';
-
-  @override
-  String get memoryReleased => '内存已释放';
+  String get memoryReleased => '已请求释放内存';
 
   @override
   String memoryReleasedSize(Object size) {
-    return '已释放 $size';
+    return '观测到的内存下降为 $size';
   }
 
   @override
@@ -3596,11 +3835,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String customImportDroppedSubRules(num count, Object label) {
+  String customImportSkipped(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '自定义配置不支持子规则，已丢弃 $label 条 SUB-RULE 规则',
+      other: '已跳过 $count 项界面不支持的设置',
     );
     return '$_temp0';
   }
@@ -4345,6 +4584,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveStatus => '实时状态';
 
   @override
+  String get coreDisconnected => '与核心的连接已断开';
+
+  @override
+  String get serviceStillRunning => '服务仍在运行。可以重新连接核心。';
+
+  @override
   String get coreStopped => '核心已停止';
 
   @override
@@ -4519,6 +4764,128 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enableTailscale => '启用 Tailscale';
 
   @override
+  String get tailnetProxy => '前置代理';
+
+  @override
+  String tailnetProxyNote(Object name) {
+    return 'Tailscale 自身的连接经此代理。仅对当前配置「$name」生效，切换配置后按各自的设置';
+  }
+
+  @override
+  String get tailnetProxyNoProfile => '选择一个配置后可设置';
+
+  @override
+  String get tailnetSettings => 'Tailscale 设置';
+
+  @override
+  String get tailnetViewStatus => '查看 Tailscale 状态';
+
+  @override
+  String get tailnetThisDevice => '本机';
+
+  @override
+  String get tailnetEnableHint => '启用 Tailscale 后，可连接同一网络中的设备。';
+
+  @override
+  String get tailnetWaiting => '等待服务启动';
+
+  @override
+  String get tailnetLoginFailed => '未能登录';
+
+  @override
+  String get tailnetNewLink => '重新获取链接';
+
+  @override
+  String get tailnetStartHint => 'FlClash 服务启动后，Tailscale 会自动连接。';
+
+  @override
+  String get tailnetRetryHint => '重试会重新读取 Tailscale 状态，不会重新连接。';
+
+  @override
+  String get tailnetFailureHint => '请检查网络连接和控制服务器地址。';
+
+  @override
+  String get tailnetWatchFailed => '无法读取网络状态';
+
+  @override
+  String get tailnetEmpty => '暂无其他设备';
+
+  @override
+  String get tailnetPeerGone => '此设备已不在当前网络中。';
+
+  @override
+  String get tailnetCurrentExit => '当前出口';
+
+  @override
+  String get tailnetExitOption => '可作出口';
+
+  @override
+  String tailnetRouteCount(Object count) {
+    return '$count 条子网路由';
+  }
+
+  @override
+  String get tailnetNoExit => '不使用';
+
+  @override
+  String get tailnetUnavailable => '不可用';
+
+  @override
+  String get tailnetNoCandidates => '无可用设备';
+
+  @override
+  String tailnetSwitching(Object name) {
+    return '正在切换到$name';
+  }
+
+  @override
+  String tailnetSavedExit(Object name) {
+    return '已保存的出口为 $name';
+  }
+
+  @override
+  String get tailnetCheckExit => '请核实当前出口节点后重试。';
+
+  @override
+  String get tailnetRouting => '路由';
+
+  @override
+  String get tailnetOfficial => 'Tailscale 官方';
+
+  @override
+  String get tailnetBrowser => '使用浏览器登录';
+
+  @override
+  String get tailnetChange => '更改 Tailscale 设置？';
+
+  @override
+  String get tailnetTurnOff => '关闭 Tailscale？';
+
+  @override
+  String get tailnetReconnect => '更改并重连';
+
+  @override
+  String get tailnetReconnectTip => 'Tailscale 会断开并重新连接。';
+
+  @override
+  String get tailnetMayInterrupt => '更改可能会中断当前的 Tailscale 连接。';
+
+  @override
+  String get tailnetJoinAgain => 'Tailscale 会重新发起连接，可能需要重新登录或申请批准。';
+
+  @override
+  String get tailnetStopTip => '如有正在使用的 Tailscale 连接，它会断开。本机将不再自动连接。';
+
+  @override
+  String get tailnetSignInAgain => '可能需要重新登录。';
+
+  @override
+  String get tailnetSend => '发送';
+
+  @override
+  String get tailnetReceive => '接收';
+
+  @override
   String get tailnetOff => '未开启';
 
   @override
@@ -4532,9 +4899,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tailnetFailed => '出错';
-
-  @override
-  String get localAddress => '本机地址';
 
   @override
   String get meshTunOffNote => '未开启 TUN 时，只有支持代理的应用能访问此网络。';
@@ -4581,12 +4945,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get optionalUsesOfficialControl => '可选，留空用 Tailscale 官方服务器';
 
   @override
-  String get authKeyEmptyTip => '可选，留空用浏览器登录';
-
-  @override
-  String get advancedOptions => '高级';
-
-  @override
   String get ephemeralDevice => '临时设备';
 
   @override
@@ -4599,7 +4957,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signOutTailscaleTip => '退出后本机将离开 tailnet，需重新登录才能连接。';
 
   @override
-  String get signOutAuthKeyTip => '本机不会再使用已保存的认证密钥，换一个新密钥才会生效。';
+  String get signOutAuthKeyTip => '本机的当前节点将不再自动使用这把认证密钥。';
 
   @override
   String onlineDevices(Object count) {
@@ -4661,9 +5019,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tailnetFailedTitle => 'Tailscale 连接失败';
-
-  @override
-  String get manage => '管理';
 
   @override
   String get notSignedIn => '尚未登录';

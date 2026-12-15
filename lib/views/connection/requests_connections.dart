@@ -153,11 +153,11 @@ class ConnectionsSegmentController {
         if (!_isMounted()) {
           return;
         }
-        if (!_isShowing() && rows.following) {
-          _behind = true;
-          return;
+        final log = _ref.read(requestsProvider);
+        _behind = !_isShowing() && rows.canDeferUpdate(log);
+        if (!_behind) {
+          rows.update(log);
         }
-        rows.update(_ref.read(requestsProvider));
       });
     }, duration: renderThrottleDuration);
   }

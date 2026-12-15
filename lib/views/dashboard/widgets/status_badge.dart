@@ -6,17 +6,45 @@ ButtonStyle statusBadgeStyle(
   BuildContext context, {
   Color? background,
   Color? foreground,
+  required double glyphSize,
 }) {
-  final colorScheme = context.colorScheme;
-  final pane = TonalButtonTheme.glassOf(context) && background != null
-      ? LiquidGlassStyle.tinted(colorScheme, background)
-      : null;
+  final scheme = context.colorScheme;
+  final glass = TonalButtonTheme.glassOf(context);
   return ButtonStyle.from(
-    backgroundColor: pane == null ? background : Colors.transparent,
-    foregroundColor: foreground,
-    backgroundBuilder: pane == null
-        ? null
-        : LiquidGlass.buttonBackground((_) => pane),
+    iconSize: glyphSize,
+    padding: EdgeInsets.zero,
     pressLook: PressLook.none,
+    foregroundColor: background == null ? scheme.onSurface : foreground,
+    backgroundColor: glass
+        ? Colors.transparent
+        : background ?? context.raisedSurfaceLevel.colorOf(scheme),
+    backgroundBuilder: glass
+        ? _glassBackground(
+            background == null
+                ? LiquidGlassStyle.regular(scheme)
+                : LiquidGlassStyle.tinted(scheme, background),
+          )
+        : null,
   );
+}
+
+ButtonLayerBuilder _glassBackground(LiquidGlassStyle style) {
+  return (context, states, child) => TweenAnimationBuilder<LiquidGlassStyle>(
+    tween: _GlassTween(end: style),
+    duration: context.motionDuration(PressSurface.lookMotion.duration),
+    curve: PressSurface.lookMotion.curve,
+    builder: (context, pane, child) => LiquidGlass(
+      style: pane,
+      pressed: states.contains(WidgetState.pressed),
+      child: child,
+    ),
+    child: child,
+  );
+}
+
+class _GlassTween extends Tween<LiquidGlassStyle> {
+  _GlassTween({required super.end});
+
+  @override
+  LiquidGlassStyle lerp(double t) => LiquidGlassStyle.lerp(begin!, end!, t);
 }

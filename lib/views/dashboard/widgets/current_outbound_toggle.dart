@@ -53,9 +53,12 @@ class _StartPressState extends ConsumerState<_StartPress> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final requested =
+        ref.watch(androidServiceViewProvider.select((s) => s.last?.wanted)) ??
+        widget.running;
     final tooltip = widget.suspended
         ? appLocalizations.suspended
-        : widget.running
+        : requested
         ? appLocalizations.stop
         : appLocalizations.start;
     return Tooltip(

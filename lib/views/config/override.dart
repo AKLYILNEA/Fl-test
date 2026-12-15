@@ -391,6 +391,29 @@ abstract class OverrideSpec<K extends OverrideKey, M> {
     return lines.isEmpty ? null : lines.join('\n');
   }
 
+  Widget _section({
+    required String title,
+    required List<K> keys,
+    required List<Widget> items,
+    List<String> footer = const [],
+  }) => Column(
+    children: [
+      generateAnimatedSection(title: title, items: items),
+      if (items.isNotEmpty)
+        Consumer(
+          builder: (context, ref, _) {
+            final l = context.appLocalizations;
+            final text = [
+              ...footer,
+              ?footerOf(keys, l),
+              ...notesOf(ref, keys, l),
+            ].join('\n').value;
+            return text == null ? const SizedBox() : ListFooter(text: text);
+          },
+        ),
+    ],
+  );
+
   List<(String, List<K>)> sectionsOf(AppLocalizations l, Iterable<K> keys) {
     final sections = <String, List<K>>{};
     for (final key in keys) {
@@ -478,11 +501,7 @@ class OverrideView<K extends OverrideKey, M> extends ConsumerWidget {
       onPop: (_, _, content) async =>
           _handleQuickEditPop(ref, quickEdit, await content.readText(), raw),
     );
-    return sheetNavigatorOf(context).push(
-      context.isMobileView
-          ? CardPageRoute(builder: (_) => page)
-          : FadePageRoute(builder: (_) => page),
-    );
+    return BaseNavigator.pushOverSheet(context, page);
   }
 
   Future<bool> _handleQuickEditPop(
@@ -596,12 +615,9 @@ class _OverrideList<K extends OverrideKey, M> extends ConsumerWidget {
             ))
               KeyedSubtree(
                 key: ValueKey(title),
-                child: generateAnimatedSection(
+                child: spec._section(
                   title: title,
-                  footer: [
-                    ?spec.footerOf(keys, appLocalizations),
-                    ...spec.notesOf(ref, keys, appLocalizations),
-                  ].join('\n').value,
+                  keys: keys,
                   items: [
                     for (final key in keys)
                       OverrideEntry(
@@ -651,8 +667,9 @@ class OverrideSection<K extends OverrideKey, M> extends ConsumerWidget {
         if (picked.contains(key)) key,
     ];
     void handleAdd() => showOverrideAddSheet(context, ref, spec);
-    return generateAnimatedSection(
+    return spec._section(
       title: title,
+      keys: listed,
       items: [
         ...items,
         for (final key in listed)
@@ -666,12 +683,7 @@ class OverrideSection<K extends OverrideKey, M> extends ConsumerWidget {
             onPressed: handleAdd,
           ),
       ],
-      footer: [
-        ...footer,
-        spec.target.description(appLocalizations),
-        ?spec.footerOf(listed, appLocalizations),
-        ...spec.notesOf(ref, listed, appLocalizations),
-      ].join('\n'),
+      footer: [...footer, spec.target.description(appLocalizations)],
     );
   }
 }

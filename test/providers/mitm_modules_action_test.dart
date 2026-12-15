@@ -177,15 +177,17 @@ hostname = %APPEND% example.com
     () async {
       serve(['Sample']);
       final added = await action().addFromUrl(urlOf('/sample.sgmodule'));
-      action().putModule(
-        added.copyWith(
-          resources: {
-            urlOf('/blank.json'): 'ab12.json',
-            urlOf('/gone.json'): 'cd34.json',
-            'own.js': 'ef56.js',
-          },
-        ),
-      );
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(
+            added.copyWith(
+              resources: {
+                urlOf('/blank.json'): 'ab12.json',
+                urlOf('/gone.json'): 'cd34.json',
+                'own.js': 'ef56.js',
+              },
+            ),
+          );
 
       await action().updateModule((await stored()).single);
 
@@ -206,7 +208,7 @@ hostname = %APPEND% example.com
     final saved = (await stored()).single;
     expect(saved.url, urlOf('/moved.sgmodule'));
     expect(saved.name, 'Moved');
-    expect(changed.url, saved.url);
+    expect(changed!.url, saved.url);
   });
 
   test('an update that answers after a newer URL leaves the newer', () async {
@@ -380,7 +382,9 @@ Extra = type=http-response,pattern=^https://b,script-path=${urlOf('/extra.js')},
       expect(added.enabled, isFalse);
       expect(added.scripts, 2);
 
-      action().putModule(added.copyWith(enabled: true, accepted: true));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(added.copyWith(enabled: true, accepted: true));
       await action().setArguments((await stored()).single, const {
         'Extra': 'true',
       });
@@ -478,7 +482,9 @@ Extra = type=http-response,pattern=^https://b,script-path=${urlOf('/extra.js')},
     expect(added.enabled, isFalse);
     expect(container.read(mitmModulesToAgreeProvider).single.id, added.id);
 
-    action().putModule(added.copyWith(accepted: false));
+    await container
+        .read(mitmModulesProvider.notifier)
+        .change(added.copyWith(accepted: false));
 
     expect(container.read(mitmModulesToAgreeProvider), isEmpty);
   });
@@ -486,7 +492,9 @@ Extra = type=http-response,pattern=^https://b,script-path=${urlOf('/extra.js')},
   test('a restore reads what each module asks from its own file', () async {
     serve(['Sample']);
     final added = await action().addFromUrl(urlOf('/sample.sgmodule'));
-    action().putModule(added.copyWith(id: added.id + 1));
+    await container
+        .read(mitmModulesProvider.notifier)
+        .add(added.copyWith(id: added.id + 1));
     await File(
       join(await appPath.mitmModulesDirPath, added.fileName),
     ).writeAsString('[General]\ndns-server = 223.5.5.5\n');
@@ -545,7 +553,7 @@ Sample = type=http-response,pattern=^https://a,script-path=${urlOf('/sample.js')
       bodies['/sample.sgmodule'] = withScript();
       reads[withScript()] = (_) => withScriptRead(urlOf('/sample.js'));
       bodies['/sample.js'] = r'$done({})';
-      return action().updateModule((await stored()).single);
+      return (await action().updateModule((await stored()).single))!;
     }
 
     Set<int> awaitingConsent() => {
@@ -572,7 +580,9 @@ Sample = type=http-response,pattern=^https://a,script-path=${urlOf('/sample.js')
     });
 
     test('keeps a module agreed to on', () async {
-      action().putModule((await stored()).single.copyWith(accepted: true));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change((await stored()).single.copyWith(accepted: true));
 
       final updated = await bringScripts();
 
@@ -582,9 +592,11 @@ Sample = type=http-response,pattern=^https://a,script-path=${urlOf('/sample.js')
     });
 
     test('leaves a module the user turned off alone', () async {
-      action().putModule(
-        (await stored()).single.copyWith(enabled: false, accepted: false),
-      );
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(
+            (await stored()).single.copyWith(enabled: false, accepted: false),
+          );
 
       await bringScripts();
 
@@ -593,7 +605,9 @@ Sample = type=http-response,pattern=^https://a,script-path=${urlOf('/sample.js')
     });
 
     test('asks again about a module the user once declined', () async {
-      action().putModule((await stored()).single.copyWith(accepted: false));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change((await stored()).single.copyWith(accepted: false));
 
       final updated = await bringScripts();
 
@@ -608,7 +622,7 @@ Sample = type=http-response,pattern=^https://a,script-path=${urlOf('/sample.js')
       ).replaceFirst('example.com', 'example.com, *.example.org');
       reads[bodies['/sample.sgmodule']!] = (_) => moduleReadOf('Sample');
 
-      final updated = await action().updateModule((await stored()).single);
+      final updated = (await action().updateModule((await stored()).single))!;
 
       expect(updated.enabled, isTrue);
       expect(awaitingConsent(), isEmpty);
@@ -645,9 +659,11 @@ Sample = type=http-response,pattern=^https://a,script-path=${urlOf('/sample.js')
         ],
       );
       final local = await action().create(rewrite);
-      action().putModule(local.copyWith(enabled: true));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(local.copyWith(enabled: true));
 
-      final edited = await action().edit((await stored()).single, script);
+      final edited = (await action().edit((await stored()).single, script))!;
 
       expect(edited.enabled, isFalse);
       expect(container.read(mitmModulesToAgreeProvider).single.id, edited.id);
@@ -680,9 +696,11 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
         '/sample.js': 'one',
       };
       await action().addFromUrl(urlOf('/sample.sgmodule'));
-      action().putModule(
-        (await stored()).single.copyWith(enabled: true, accepted: true),
-      );
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(
+            (await stored()).single.copyWith(enabled: true, accepted: true),
+          );
       return (await stored()).single;
     }
 
@@ -730,11 +748,13 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
     test('stays on through an auto update that changes its scripts', () async {
       final ads = await accepted();
       bodies['/sample.js'] = 'two';
-      action().putModule(ads.copyWith(lastUpdateTime: DateTime.utc(2000)));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(ads.copyWith(lastUpdateTime: DateTime.utc(2000)));
       container.read(patchClashConfigProvider.notifier).value =
           const PatchClashConfig(mitm: Mitm(enable: true), geoAutoUpdate: true);
 
-      await action().autoUpdate();
+      await container.read(resourcesActionProvider.notifier).autoUpdate();
 
       final updated = (await stored()).single;
       expect(updated.enabled, isTrue);
@@ -821,7 +841,9 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
     });
 
     test('keep a module agreed to on', () async {
-      action().putModule((await stored()).single.copyWith(accepted: true));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change((await stored()).single.copyWith(accepted: true));
 
       await declare((await stored()).single);
 
@@ -837,7 +859,9 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
     final added = (await stored()).single;
 
     final update = action().updateModule(added);
-    action().putModule(added.copyWith(enabled: false));
+    await container
+        .read(mitmModulesProvider.notifier)
+        .change(added.copyWith(enabled: false));
     await update;
 
     expect((await stored()).single.enabled, isFalse);
@@ -934,7 +958,9 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
       serve(['Sample']);
       final added = await action().addFromUrl(urlOf('/sample.sgmodule'));
       final last = DateTime.now().subtract(age);
-      action().putModule(added.copyWith(lastUpdateTime: last));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(added.copyWith(lastUpdateTime: last));
       await stored();
       container
           .read(patchClashConfigProvider.notifier)
@@ -945,7 +971,7 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
               mitm: state.mitm.copyWith(enable: true),
             ),
           );
-      await action().autoUpdate();
+      await container.read(resourcesActionProvider.notifier).autoUpdate();
       final updated = (await stored()).single.lastUpdateTime;
       return updated.isAfter(last.add(const Duration(seconds: 1)))
           ? updated
@@ -969,7 +995,9 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
       serve(['Sample']);
       final added = await action().addFromUrl(urlOf('/sample.sgmodule'));
       expect(added.enabled, isTrue);
-      action().putModule(added.copyWith(lastUpdateTime: DateTime.utc(2000)));
+      await container
+          .read(mitmModulesProvider.notifier)
+          .change(added.copyWith(lastUpdateTime: DateTime.utc(2000)));
       final withScript =
           '${module('Sample')}[Script]\n'
           'Sample = type=http-response,pattern=^https://a,'
@@ -986,7 +1014,7 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
             ),
           );
 
-      await action().autoUpdate();
+      await container.read(resourcesActionProvider.notifier).autoUpdate();
 
       expect((await stored()).single.enabled, isFalse);
       verifyNever(() => mocks.api.fetchMitmModule(name: any(named: 'name')));
@@ -1022,7 +1050,7 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
           );
       final file = File(join(await appPath.mitmModulesDirPath, added.fileName));
       await file.delete();
-      await action().autoUpdate();
+      await container.read(resourcesActionProvider.notifier).autoUpdate();
       expect(await file.exists(), isTrue);
     });
   });
@@ -1071,13 +1099,17 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
       () async {
         serve(['Ads']);
         final added = await action().addFromUrl(urlOf('/ads.sgmodule'));
-        action().putModule(
-          added.copyWith(
-            enabled: true,
-            accepted: true,
-            lastUpdateTime: DateTime.now().subtract(const Duration(hours: 25)),
-          ),
-        );
+        await container
+            .read(mitmModulesProvider.notifier)
+            .change(
+              added.copyWith(
+                enabled: true,
+                accepted: true,
+                lastUpdateTime: DateTime.now().subtract(
+                  const Duration(hours: 25),
+                ),
+              ),
+            );
         final before = (await stored()).single;
         container
             .read(patchClashConfigProvider.notifier)
@@ -1090,7 +1122,7 @@ Sample = type=http-response,pattern=$pattern,script-path=${urlOf('/sample.js')}
             );
         coreDown();
 
-        await action().autoUpdate();
+        await container.read(resourcesActionProvider.notifier).autoUpdate();
 
         expect((await stored()).single, before);
         verifyNever(() => mocks.api.fetchMitmModule(name: any(named: 'name')));

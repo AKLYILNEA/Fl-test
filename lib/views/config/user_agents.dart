@@ -227,10 +227,7 @@ class _UserAgentItem extends StatelessWidget {
             ? context.listInsets.trailing
             : 0,
       ),
-      leading: SizedBox.square(
-        dimension: 24,
-        child: isSelected ? const Center(child: SelectionCheck()) : null,
-      ),
+      leading: SelectionCheck(visible: isSelected),
       title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: trailing,
       onPressed: onSelected,

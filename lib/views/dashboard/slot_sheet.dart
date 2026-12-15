@@ -6,6 +6,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'edit.dart';
 import 'grid.dart';
 import 'layout.dart';
 import 'style.dart';
@@ -17,19 +18,10 @@ const _pairColumnMin = 240.0;
 
 /// Offers the cards no cell of the four column grid shows, drawn as the grid
 /// would draw them, to take the place of the card in [slot].
-Future<void> showDashboardSlotSheet(BuildContext context, {required int slot}) {
-  final density = DashboardDensityScope.of(context);
-  final scale = DashboardDensityScope.scaleOf(context);
-  return showSheet<void>(
-    context: context,
-    props: SheetProps(backgroundColor: DashboardColors.of(context).page),
-    builder: (_) => DashboardDensityScope(
-      density: density,
-      scale: scale,
-      child: DashboardSlotSheet(slot: slot),
-    ),
-  );
-}
+Future<void> showDashboardSlotSheet(
+  BuildContext context, {
+  required int slot,
+}) => showDashboardEditorSheet(context, DashboardSlotSheet(slot: slot));
 
 class DashboardSlotSheet extends ConsumerWidget {
   const DashboardSlotSheet({super.key, required this.slot});

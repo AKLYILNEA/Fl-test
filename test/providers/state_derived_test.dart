@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/common/cidr.dart';
@@ -632,6 +634,27 @@ void main() {
         .read(currentPageLabelProvider.notifier)
         .toPage(PageLabel.resources);
     expect(container.read(navigationStateProvider).currentIndex, 0);
+  });
+
+  test('home pages keep desktop stacks only while the destination exists', () {
+    container.listen(homePagesProvider, (_, _) {});
+    final stacks = container.read(stackedDestinationsProvider.notifier);
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(openLogs: true));
+    stacks.setStacked(PageLabel.logs, true);
+    stacks.setStacked(PageLabel.tools, true);
+    container.read(viewSizeProvider.notifier).value = const Size(500, 800);
+    List<PageLabel> pages() => [
+      for (final item in container.read(homePagesProvider).value) item.label,
+    ];
+    expect(pages(), contains(PageLabel.logs));
+    expect(pages().where((label) => label == PageLabel.tools), hasLength(1));
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(openLogs: false));
+    expect(pages(), isNot(contains(PageLabel.logs)));
+    expect(container.read(stackedDestinationsProvider), {PageLabel.tools});
   });
 
   test('requests joins the mobile bar only while HTTP is captured, and '
@@ -1444,6 +1467,36 @@ void main() {
       subtractCidrs(const [], privateRouteAddress, wholeWhenEmpty: true),
     );
   });
+
+  test(
+    'shared state serializes a fully excluded module route as empty',
+    () async {
+      loadAppLocalizations(const Locale('en'));
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          mitmModuleNetworkProvider.overrideWith(
+            (ref) async => const MitmNetwork(
+              routeExcludeAddress: MitmListEdit(before: ['::/0']),
+            ),
+          ),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      scoped
+          .read(patchClashConfigProvider.notifier)
+          .update(
+            (state) =>
+                state.copyWith.tun(routeExcludeAddress: const ['0.0.0.0/0']),
+          );
+      await scoped.read(vpnOptionsProvider.future);
+      final state =
+          json.decode(json.encode(scoped.read(sharedStateProvider))) as Map;
+      final options = state['vpnOptions'] as Map;
+      expect(options['routes'], isEmpty);
+      expect(options.containsKey('routeAddress'), isFalse);
+    },
+  );
 
   test('modules add their routes and bypass domains to the VPN', () async {
     final scoped = ProviderContainer(

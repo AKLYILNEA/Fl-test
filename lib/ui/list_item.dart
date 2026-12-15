@@ -3,8 +3,6 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import 'nested_sheet.dart';
-
 sealed class _ListItemAction {
   const _ListItemAction();
 }
@@ -252,6 +250,7 @@ class ListItem<T> extends StatelessWidget {
         position: position,
         child: DecorationListItem(
           leading: leading,
+          useItemIcon: true,
           title: title,
           subtitle: subtitle,
           trailing: trailing,
@@ -266,6 +265,7 @@ class ListItem<T> extends StatelessWidget {
     }
     final row = ListRow(
       leading: leading,
+      useItemIcon: true,
       title: title,
       subtitle: subtitle,
       trailing: trailing,

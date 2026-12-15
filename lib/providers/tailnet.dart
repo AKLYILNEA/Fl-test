@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
-import 'package:flutter/foundation.dart';
+import 'package:fl_clash/state.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/banner.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'action.dart';
 import 'app.dart';
 import 'config.dart';
 import 'core.dart';
@@ -37,81 +41,148 @@ Future<String> tailnetDefaultHostname(Ref ref) async {
   return defaultTailscaleHostname(await readDeviceNames());
 }
 
-@riverpod
-Stream<MeshStatus?> tailnetStatus(Ref ref) {
-  final watching =
-      ref.watch(tailnetEnabledProvider) &&
-      ref.watch(isStartProvider) &&
-      ref.watch(coreStatusProvider) == CoreStatus.connected;
-  if (!watching) {
-    return Stream.value(null);
-  }
-  return ref.read(coreHandlerProvider).api.watchTailnet();
+extension TailnetSnapshot on AsyncValue<MeshStatus?> {
+  MeshStatus? get current => isLoading || hasError ? null : value;
 }
 
-@visibleForTesting
-Future<bool> Function(Uri url) openSignInPage = launchUrl;
+extension TailnetNode on MeshStatus {
+  (String, String?) get localNode => (name, own?.id);
+}
 
-// The Core's own limit on a login request, `loginTimeout` in Concord's
-// crates/tsnet/go/login.go.
+extension TailnetConfig on Tailscale {
+  (String, String, bool) get registration => (controlUrl, authKey, ephemeral);
+  Tailscale get withoutExit => exitNode.isEmpty ? this : copyWith(exitNode: '');
+}
+
+Tailscale? get appliedTailnet => switch (globalState.appliedConfig) {
+  AppliedRunning(:final built?) => built.inputs.$2.tailscale,
+  _ => null,
+};
+
+@riverpod
+bool tailnetApplied(Ref ref) {
+  final wanted = ref.watch(
+    tailscaleSettingProvider.select((s) => s.withoutExit),
+  );
+  return wanted.enable && appliedTailnet?.withoutExit == wanted;
+}
+
+@riverpod
+Stream<MeshStatus?> tailnetStatus(Ref ref) {
+  final settings = ref.watch(
+    tailscaleSettingProvider.select((s) => s.withoutExit),
+  );
+  if (!settings.enable ||
+      !ref.watch(isStartProvider) ||
+      ref.watch(coreStatusProvider) != CoreStatus.connected ||
+      !ref.watch(tailnetAppliedProvider)) {
+    return Stream.value(null);
+  }
+  return ref.watch(coreHandlerProvider).api.watchTailnet();
+}
+
 const _linkTimeout = Duration(seconds: 30);
 
-/// Whether the user asked to sign in and the link has not arrived yet.
 @Riverpod(keepAlive: true)
 class TailnetSignIn extends _$TailnetSignIn {
   @override
   bool build() => false;
 
   Future<void> signIn() async {
-    if (state) {
+    if (state ||
+        ref.read(tailnetStatusProvider).current?.state !=
+            MeshState.needsLogin) {
       return;
     }
     state = true;
-    final String url;
+    final ready = Completer<String?>();
+    late final ProviderSubscription<AsyncValue<MeshStatus?>> watch;
+    late final Timer timeout;
+    void stop() {
+      timeout.cancel();
+      if (watch.closed) return;
+      watch.close();
+      if (!ready.isCompleted) ready.complete(null);
+      if (ref.mounted) state = false;
+    }
+
+    watch = ref.listen(tailnetStatusProvider, (previous, next) {
+      final status = next.current;
+      if (status == null || status.state != MeshState.needsLogin) {
+        stop();
+      } else if (!ready.isCompleted &&
+          status.login is MeshLoginReady &&
+          previous?.current?.loginUrl != status.loginUrl) {
+        ready.complete(status.loginUrl);
+      }
+    });
+    timeout = Timer(_linkTimeout, stop);
+    final unregister = ref.onDispose(() {
+      timeout.cancel();
+      if (!ready.isCompleted) ready.complete(null);
+    });
     try {
-      url = await _requestLink();
+      await ref.read(coreHandlerProvider).api.loginTailnet();
+      final url = await ready.future;
+      timeout.cancel();
+      if (watch.closed ||
+          url == null ||
+          url.isEmpty ||
+          watch.read().current?.loginUrl != url) {
+        return;
+      }
+      if (!url.startsWith(RegExp('https?://'))) {
+        final l = currentAppLocalizations;
+        final confirmed = await dialogs.showMessage(
+          message: TextSpan(text: url),
+          title: l.externalLink,
+          confirmText: l.go,
+        );
+        if (confirmed != true ||
+            !ref.mounted ||
+            watch.closed ||
+            watch.read().current?.loginUrl != url) {
+          return;
+        }
+      }
+      await launchUrl(Uri.parse(url));
     } catch (error) {
-      if (!_loginIsOver(error)) {
+      if (ref.mounted && !watch.closed) {
         dialogs.showBanner(
           userFacingErrorMessage(error, currentAppLocalizations),
           level: BannerLevel.error,
         );
       }
-      return;
     } finally {
-      state = false;
-    }
-    // The control server chooses the link, so only a web page opens unasked.
-    if (url.startsWith(RegExp('https?://'))) {
-      await openSignInPage(Uri.parse(url));
-    } else if (url.isNotEmpty) {
-      await dialogs.openUrl(url);
+      unregister();
+      stop();
     }
   }
+}
 
-  // The status can still ask for a login the Core has just finished, and the
-  // Core then refuses a request for another.
-  bool _loginIsOver(Object error) =>
-      error is CoreMethodException &&
-      error.kind == 'unavailable' &&
-      ref.read(tailnetStatusProvider).value?.login is MeshLoginIdle;
+@Riverpod(keepAlive: true)
+class TailnetExit extends _$TailnetExit {
+  @override
+  String? build() => null;
 
-  // A refused auth key can report the request as failed and the link still
-  // follows, so a failure alone does not end the wait.
-  Future<String> _requestLink() async {
-    final api = ref.read(coreHandlerProvider).api;
-    await api.loginTailnet();
-    final settled = await api
-        .watchTailnet()
-        .where(
-          (status) =>
-              status.state != MeshState.needsLogin ||
-              status.login is MeshLoginReady,
-        )
-        .timeout(_linkTimeout, onTimeout: (sink) => sink.close())
-        .take(1)
-        .toList();
-    return settled.firstOrNull?.loginUrl ?? '';
+  Future<void> select(MeshPeer? peer) async {
+    if (state != null) return;
+    state = peer?.name ?? '';
+    try {
+      final applied = await ref
+          .read(setupActionProvider.notifier)
+          .selectTailnetExit(peer);
+      if (!applied) {
+        dialogs.showBanner(
+          currentAppLocalizations.tailnetCheckExit,
+          level: BannerLevel.warning,
+        );
+      }
+    } catch (error) {
+      dialogs.showBanner(compactError(error), level: BannerLevel.error);
+    } finally {
+      if (ref.mounted) state = null;
+    }
   }
 }
 
@@ -123,11 +194,21 @@ TailnetPhase tailnetPhase(Ref ref) {
   if (!ref.watch(isStartProvider)) {
     return TailnetPhase.idle;
   }
-  return switch (ref.watch(tailnetStatusProvider).value?.state) {
+  final status = ref.watch(tailnetStatusProvider);
+  if (status.hasError) return TailnetPhase.failed;
+  return switch (status.current?.state) {
     null || MeshState.starting || MeshState.stopped => TailnetPhase.connecting,
     MeshState.needsLogin => TailnetPhase.needsLogin,
     MeshState.needsApproval => TailnetPhase.needsApproval,
     MeshState.running => TailnetPhase.connected,
     MeshState.failed => TailnetPhase.failed,
   };
+}
+
+@riverpod
+bool tailnetLive(Ref ref) {
+  final phase = ref.watch(tailnetPhaseProvider);
+  return phase != TailnetPhase.off &&
+      phase != TailnetPhase.idle &&
+      ref.watch(heldCoreStatusProvider) != CoreStatus.disconnected;
 }

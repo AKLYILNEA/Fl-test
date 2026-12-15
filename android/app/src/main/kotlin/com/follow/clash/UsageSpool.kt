@@ -13,9 +13,19 @@ import java.io.File
 
 // The Core's SLOT_SECONDS.
 internal const val USAGE_SLOT_MILLIS = 15 * 60_000L
+private const val MERGE_BELOW = 256 * 1024
+
+internal fun usageQuarter(now: Long) = now / USAGE_SLOT_MILLIS
+
+internal fun canMergeUsage(unlistedQuarter: Long, quarter: Long, bytes: Long) =
+    unlistedQuarter == quarter && bytes < MERGE_BELOW
+
+internal class UsageBatch(val json: String, val takenAtMillis: Long) {
+    val id = JsonParser.parseString(json).asJsonObject.get("id").asLong
+}
 
 internal interface UsageSource {
-    fun take(): String
+    fun take(): UsageBatch
 
     fun ack(id: Long)
 
@@ -26,7 +36,6 @@ internal interface UsageSource {
 internal class UsageSpool(
     private val dir: File,
     private val source: UsageSource,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
     private var recording = false
@@ -134,39 +143,36 @@ internal class UsageSpool(
     }
 
     private fun keepIfRoom() {
-        val (id, batch) = take() ?: return
-        if (files().size < LIMIT) keep(id, batch)
+        val batch = take() ?: return
+        if (files().size < LIMIT) keep(batch)
     }
 
     private fun keepLast() {
-        val (id, batch) = take() ?: return
-        keep(id, batch)
+        keep(take() ?: return)
     }
 
-    private fun take(): Pair<Long, String>? {
+    private fun take(): UsageBatch? {
         recording = true
-        val batch = source.take()
-        val id = JsonParser.parseString(batch).asJsonObject.get("id").asLong
-        return if (id == 0L) null else id to batch
+        return source.take().takeUnless { it.id == 0L }
     }
 
-    private fun keep(id: Long, batch: String) {
-        if (id != lastKept) {
-            add(id, batch)
-            lastKept = id
+    private fun keep(batch: UsageBatch) {
+        if (batch.id != lastKept) {
+            add(batch)
+            lastKept = batch.id
             writes.tryEmit(Unit)
         }
-        source.ack(id)
+        source.ack(batch.id)
     }
 
-    private fun add(id: Long, batch: String) {
-        val quarter = clock() / USAGE_SLOT_MILLIS
-        val open = unlisted?.takeIf { it.quarter == quarter && it.file.length() < MERGE_BELOW }
+    private fun add(batch: UsageBatch) {
+        val quarter = usageQuarter(batch.takenAtMillis)
+        val open = unlisted?.takeIf { canMergeUsage(it.quarter, quarter, it.file.length()) }
         if (open != null) {
-            write(open.file, merged(open.file.readText(), batch))
+            write(open.file, merged(open.file.readText(), batch.json))
         } else {
-            val file = File(dir, "$id.json")
-            write(file, batch)
+            val file = File(dir, "${batch.id}.json")
+            write(file, batch.json)
             unlisted = Unlisted(file, quarter)
         }
     }
@@ -198,7 +204,6 @@ internal class UsageSpool(
     private companion object {
         const val LIMIT = 2000
         const val LAST_TAKES = 2
-        const val MERGE_BELOW = 256 * 1024
         const val TEMPORARY = "kept.tmp"
         val NAME = Regex("""[0-9]{1,18}\.json""")
     }

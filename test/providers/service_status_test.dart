@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/core/service_probe.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -124,7 +124,7 @@ void main() {
       expect(sweeps, hasLength(ServiceTarget.values.length));
 
       scope.read(routeTrackerProvider.notifier).bumpHostEpoch();
-      await tester.pump(probeSettleDuration);
+      await tester.pump(probeMoveSettleDuration);
 
       expect(sweeps.skip(ServiceTarget.values.length).map((s) => s.names), [
         for (final target in ServiceTarget.values) [target.id],
@@ -393,7 +393,7 @@ void main() {
 
     expect(stateOf(scope).valueOf(ServiceTarget.youtube), isNull);
     expect(stateOf(scope).isLoading(ServiceTarget.youtube), isTrue);
-    await tester.pump(probeSettleDuration);
+    await tester.pump(probeMoveSettleDuration);
     expect(sweeps, hasLength(2));
     expect(stateOf(scope).valueOf(ServiceTarget.youtube), isNotNull);
     await tester.pump(probeThrottleDuration);
@@ -418,7 +418,7 @@ void main() {
 
     scope.read(routeTrackerProvider.notifier).bumpHostEpoch();
     gate.complete([_item('youtube')]);
-    await tester.pump(probeSettleDuration);
+    await tester.pump(probeMoveSettleDuration);
 
     expect(sweeps, hasLength(2));
     expect(

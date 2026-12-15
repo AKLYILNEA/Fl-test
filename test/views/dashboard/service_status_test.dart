@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/core/service_probe.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -31,9 +31,6 @@ import '../../helpers/glyph_finders.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/host_scaffold.dart';
 
-RouteHitDto _hitDto(RouteHit hit) =>
-    RouteHitDto(host: hit.host, proxy: hit.proxy, exit: hit.exit);
-
 ServiceItem _serviceItemDto(ServiceCheckItem item) => ServiceItem(
   name: item.name,
   status: item.status,
@@ -43,7 +40,6 @@ ServiceItem _serviceItemDto(ServiceCheckItem item) => ServiceItem(
   chains: item.chains,
   checkedAt: item.checkedAt,
   stamp: RouteStampDto(epoch: item.coreEpoch, version: item.routeVersion),
-  hits: item.hits.map(_hitDto).toList(),
 );
 
 OutboundIp _outboundIpDto(OutboundIpResult result) => OutboundIp(
@@ -53,8 +49,6 @@ OutboundIp _outboundIpDto(OutboundIpResult result) => OutboundIp(
   chains: result.chains,
   error: result.error,
   stamp: RouteStampDto(epoch: result.coreEpoch, version: result.routeVersion),
-  hits: result.hits.map(_hitDto).toList(),
-  nodeHits: result.nodeHits.map(_hitDto).toList(),
 );
 
 ServiceCheckItem _item(

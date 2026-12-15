@@ -17,12 +17,14 @@ object ServiceState {
     fun detachFlutterEngine(engine: FlutterEngine) =
         AndroidServiceStateHost.detachFlutterEngine(engine)
 
-    suspend fun handleToggleAction() = machine.handleToggleAction()
+    fun handleToggleAction() = machine.handleToggleAction()
 
-    suspend fun handleStartAction() = machine.handleStartAction()
+    fun handleStartAction() = machine.handleStartAction()
 
-    suspend fun handleStopAction() = machine.handleStopAction()
+    fun handleStopAction() = machine.handleStopAction()
 
-    suspend fun handleBroadcast(action: BroadcastAction, extra: (String) -> Long?) =
+    fun handleBootCompleted() = machine.handleBootCompleted()
+
+    fun handleBroadcast(action: BroadcastAction, extra: (String) -> Long?) =
         machine.handleBroadcast(action, extra)
 }

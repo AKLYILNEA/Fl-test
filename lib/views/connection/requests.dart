@@ -9,6 +9,8 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'capture_hosts.dart';
+import 'capture_overview.dart';
 import 'http_capture.dart';
 import 'requests_connections.dart';
 import 'requests_detail_pane.dart';
@@ -462,6 +464,23 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                 httpSelected: _http.selected,
                 detailTitle: connectionDetailTitle(context),
                 top: _headerTop,
+                overview: CaptureOverview(
+                  http: _http,
+                  filter: switch (_segment) {
+                    RequestsSegment.connections => HostFilter<TrackerInfo>(
+                      _connections.filters,
+                      ConnectionField.host,
+                    ),
+                    RequestsSegment.http => HostFilter<MitmExchangeSummary>(
+                      _http.filters,
+                      HttpField.host,
+                    ),
+                    RequestsSegment.dns => HostFilter<DnsQuery>(
+                      _dns.filters,
+                      DnsField.domain,
+                    ),
+                  },
+                ),
                 onOpenConnection: _openConnection,
               ),
             )
@@ -499,7 +518,7 @@ class _RequestsHeader extends StatelessWidget {
             padding: EdgeInsets.symmetric(
               horizontal: context.listInsets.margin,
             ),
-            child: ConnectedButtonBar<RequestsSegment>(
+            child: SegmentedControl<RequestsSegment>(
               segments: [
                 (
                   RequestsSegment.connections,

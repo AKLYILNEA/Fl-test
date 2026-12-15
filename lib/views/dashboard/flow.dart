@@ -497,6 +497,13 @@ class _DashboardFlowState extends ConsumerState<DashboardFlow>
             ),
           ),
         ),
+        if (card == DashboardWidget.memoryInfo &&
+            widget.platform != SupportPlatform.Android)
+          const PositionedDirectional(
+            top: 0,
+            end: DashboardEditBadge.size,
+            child: MemorySettingsBadge(),
+          ),
         if (card.removable)
           PositionedDirectional(
             top: 0,

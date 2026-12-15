@@ -1,6 +1,9 @@
 package com.follow.clash.service.models
 
 import com.follow.clash.common.AccessControlMode
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
 import org.junit.Assert.assertEquals
@@ -97,48 +100,48 @@ class ToCIDRTest {
 }
 
 class RouteAddressTest {
-    @Test
-    fun `splits a mixed route list by address family`() {
-        val options = optionsWithRoutes(
-            listOf("192.168.1.0/24", "fd00::/8", "10.0.0.0/8", "2000::/3"),
-        )
-
-        val ipv4 = options.getIpv4RouteAddress()
-        val ipv6 = options.getIpv6RouteAddress()
-
-        assertEquals(2, ipv4.size)
-        assertEquals(2, ipv6.size)
-        assertTrue(ipv4.all { it.address is Inet4Address })
-        assertTrue(ipv6.all { it.address is Inet6Address })
+    private fun VpnOptions.installed() = buildList<CIDR> {
+        addRoutes { address, prefix -> add(CIDR(address, prefix)) }
     }
 
     @Test
-    fun `returns empty lists for an empty route list`() {
-        val options = optionsWithRoutes(emptyList())
+    fun `installs exactly the routes Flutter syncs`() {
+        val sent = JsonParser.parseString(File("../../test/fixtures/vpn_routes.json").readText()).asJsonObject
+        fun routes(name: String) = Gson().fromJson(sent[name], VpnOptions::class.java).installed()
 
-        assertTrue(options.getIpv4RouteAddress().isEmpty())
-        assertTrue(options.getIpv6RouteAddress().isEmpty())
+        val v4 = "0.0.0.0/0".toCIDR()
+        val v6 = "::/0".toCIDR()
+        assertEquals(listOf(v4, v6), routes("all"))
+        assertEquals(listOf(v4), routes("ipv4"))
+        assertEquals(listOf(v6), routes("ipv6"))
+        assertEquals(emptyList<CIDR>(), routes("excluded"))
+        assertEquals(emptyList<CIDR>(), routes("private"))
     }
 
     @Test
-    fun `preserves the configured order within a family`() {
-        val options = optionsWithRoutes(
-            listOf("10.0.0.0/8", "fd00::/8", "192.168.0.0/16"),
-        )
-
-        assertEquals(
-            listOf(8, 16),
-            options.getIpv4RouteAddress().map { it.prefixLength },
-        )
+    fun `preserves order within each enabled family`() {
+        val options = optionsWithRoutes(listOf("192.168.1.0/24", "fd00::/8", "10.0.0.0/8", "2000::/3"))
+        val expected = listOf("192.168.1.0/24", "10.0.0.0/8", "fd00::/8", "2000::/3").map(String::toCIDR)
+        assertEquals(expected, options.installed())
+        assertEquals(expected.take(2), options.copy(ipv6 = false).installed())
     }
 
     @Test
-    fun `propagates a malformed entry instead of silently dropping it`() {
+    fun `a malformed entry falls back for every enabled family`() {
         val options = optionsWithRoutes(listOf("192.168.1.0/24", "not-a-cidr"))
+        assertEquals(listOf("0.0.0.0/0".toCIDR(), "::/0".toCIDR()), options.installed())
+        assertEquals(listOf("0.0.0.0/0".toCIDR()), options.copy(ipv6 = false).installed())
+    }
 
-        assertThrows(IllegalArgumentException::class.java) {
-            options.getIpv4RouteAddress()
+    @Test
+    fun `a rejected prefix falls back only for its own family`() {
+        val options = optionsWithRoutes(listOf("10.0.0.0/8", "2000::/3"))
+        val added = mutableListOf<CIDR>()
+        options.addRoutes { address, prefix ->
+            require(prefix != 8)
+            added.add(CIDR(address, prefix))
         }
+        assertEquals(listOf("0.0.0.0/0".toCIDR(), "2000::/3".toCIDR()), added)
     }
 }
 

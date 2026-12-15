@@ -235,8 +235,8 @@ class ProxiesAction extends _$ProxiesAction {
         .put(currentProfile.copyWith(unfoldSet: value));
   }
 
-  void setDelay(Delay delay) {
-    ref.read(delayDataSourceProvider.notifier).setDelay(delay);
+  void setDelays(Iterable<Delay> delays) {
+    ref.read(delayDataSourceProvider.notifier).setDelays(delays);
   }
 
   Future<void> changeProxy({
@@ -505,7 +505,7 @@ class ProxiesAction extends _$ProxiesAction {
         abort: window.cancelled.future,
       );
       if (!window.cancelled.isCompleted) {
-        setDelay(delayOf(result));
+        ref.read(delayDataSourceProvider.notifier).setDelay(delayOf(result));
       }
     } catch (error) {
       if (window.cancelled.isCompleted) {

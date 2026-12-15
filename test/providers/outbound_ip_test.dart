@@ -1,6 +1,5 @@
-import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/core/service_probe.dart';
 import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/route_state.dart';
@@ -104,16 +103,6 @@ void main() {
         url: 'https://www.cloudflare.com/cdn-cgi/trace',
         body: 'ip=2.2.2.2\nloc=US\n',
         chains: const ['HK-01', 'Balance', 'Proxy'],
-        hits: const [
-          RouteHitDto(host: 'www.cloudflare.com:443', exit: 'Balance'),
-        ],
-        nodeHits: const [
-          RouteHitDto(
-            host: 'www.cloudflare.com:443',
-            proxy: 'HK-01',
-            exit: 'HK-01',
-          ),
-        ],
       ),
     );
     final container = build();
@@ -128,9 +117,6 @@ void main() {
     final entry = container.read(outboundIpProbeProvider).entryOf('HK-01');
     expect(entry.phase, ProbePhase.fresh);
     expect(entry.value?.ip, '2.2.2.2');
-    expect(entry.stamp?.hits, const [
-      RouteHit(host: 'www.cloudflare.com:443', proxy: 'HK-01', exit: 'HK-01'),
-    ]);
   });
 
   test('a Core error is a failure until it is refreshed', () async {

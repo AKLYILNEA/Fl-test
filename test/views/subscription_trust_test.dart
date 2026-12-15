@@ -4,6 +4,7 @@ import 'package:fl_clash/manager/app_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/navigation.dart';
 import 'package:fl_clash/views/profiles/edit.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -105,6 +106,8 @@ void main() {
   testWidgets('the notice of dropped inbounds opens the settings', (
     tester,
   ) async {
+    navigationPort = navigation;
+    addTearDown(() => navigationPort = null);
     final container = await pump(
       tester,
       profile: _subscription,

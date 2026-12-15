@@ -5,7 +5,7 @@ import com.follow.clash.common.GlobalState
 import com.follow.clash.models.SharedState
 import com.follow.clash.plugins.AppPlugin
 import com.follow.clash.plugins.ServicePlugin
-import com.follow.clash.plugins.TilePlugin
+import com.follow.clash.plugins.ServiceChannel
 import com.follow.clash.service.ServiceConfig
 import com.follow.clash.service.models.NotificationParams
 import io.flutter.embedding.engine.FlutterEngine
@@ -34,17 +34,13 @@ internal interface ServiceStateHost {
 
     fun isVpnPermissionGranted(): Boolean
 
-    fun tile(): TileGateway?
+    fun channel(): ServiceChannel?
 
     fun app(): AppGateway?
 
-    fun notifyStopped(failure: StartFailure?, stillCurrent: () -> Boolean)
+    fun notifyStopped(stillCurrent: () -> Boolean)
 
     suspend fun quickSetup(initParams: String, setupParams: String): Result<String>
-}
-
-internal fun interface TileGateway {
-    fun handleStart()
 }
 
 internal interface AppGateway {
@@ -93,13 +89,16 @@ internal object AndroidServiceStateHost : ServiceStateHost {
         get() = android.os.Build.VERSION.SDK_INT
 
     fun attachFlutterEngine(engine: FlutterEngine) {
-        attachment = FlutterAttachment(engine, engine.plugin<ServicePlugin>())
+        if (attachment?.engine === engine) return
+        switchTo(FlutterAttachment(engine, engine.plugin<ServicePlugin>()))
     }
 
     fun detachFlutterEngine(engine: FlutterEngine) {
-        if (attachment?.engine === engine) {
-            attachment = null
-        }
+        if (attachment?.engine === engine) switchTo(null)
+    }
+
+    private fun switchTo(next: FlutterAttachment?) {
+        ServiceState.machine.changeAttachment { attachment = next }?.detach()
     }
 
     override fun log(message: String) = GlobalState.log(message)
@@ -116,9 +115,7 @@ internal object AndroidServiceStateHost : ServiceStateHost {
     override fun isVpnPermissionGranted(): Boolean =
         VpnService.prepare(GlobalState.application) == null
 
-    override fun tile(): TileGateway? = attachment?.engine?.plugin<TilePlugin>()?.let { plugin ->
-        TileGateway(plugin::handleStart)
-    }
+    override fun channel() = attachment?.servicePlugin?.serviceChannel
 
     override fun app(): AppGateway? = attachment?.engine?.plugin<AppPlugin>()?.let { plugin ->
         object : AppGateway {
@@ -132,8 +129,8 @@ internal object AndroidServiceStateHost : ServiceStateHost {
         }
     }
 
-    override fun notifyStopped(failure: StartFailure?, stillCurrent: () -> Boolean) {
-        attachment?.servicePlugin?.notifyStopped(failure, stillCurrent)
+    override fun notifyStopped(stillCurrent: () -> Boolean) {
+        channel()?.notifyStopped(stillCurrent)
     }
 
     override suspend fun quickSetup(initParams: String, setupParams: String): Result<String> =

@@ -52,8 +52,46 @@ CoreCapabilities capabilitiesOf(CapabilitiesInfo info) => CoreCapabilities(
   congestionControllers: info.congestionControllers.toSet(),
 );
 
-CoreMemoryStats memoryOf(CoreStats stats) =>
-    CoreMemoryStats(rss: stats.rss, heapInuse: stats.heapInuse);
+CoreMemoryStats memoryOf(CoreStats stats) => CoreMemoryStats(
+  rss: stats.rss,
+  sharedIdleBytes: stats.sharedIdleBytes,
+  bodyBytes: stats.bodyBytes,
+  captureBytes: stats.captureBytes,
+  quickJsBytes: stats.quickJsBytes,
+  quickJsSlots: stats.quickJsSlots,
+  jqTreeBytes: stats.jqTreeBytes,
+  jqSlots: stats.jqSlots,
+  connections: stats.connections,
+  mainCache: stats.mainCache,
+  mainCount: stats.mainCount,
+  mainTableBytes: stats.mainTableBytes,
+  programEstimatedBytes: stats.programEstimatedBytes,
+  providerCount: stats.providerCount,
+  providerEstimatedBytes: stats.providerEstimatedBytes,
+  cachedLeafCount: stats.cachedLeafCount,
+  cachedLeafDerBytes: stats.cachedLeafDerBytes,
+  recordEstimatedBytes: stats.recordEstimatedBytes,
+  udpStateEstimatedBytes: stats.udpStateEstimatedBytes,
+  cacheEntries: stats.cacheEntries,
+  cacheStorageEstimatedBytes: stats.cacheStorageEstimatedBytes,
+  fakeIpV4: stats.fakeIpV4,
+  fakeIpV6: stats.fakeIpV6,
+  fakeIpStorageEstimatedBytes: stats.fakeIpStorageEstimatedBytes,
+  ipSourceBytes: stats.ipSourceBytes,
+  asnSourceBytes: stats.asnSourceBytes,
+  siteEstimatedBytes: stats.siteEstimatedBytes,
+  siteCount: stats.siteCount,
+  rssAnonBytes: stats.rssAnonBytes,
+  rssFileBytes: stats.rssFileBytes,
+  rssShmemBytes: stats.rssShmemBytes,
+  physicalFootprintBytes: stats.physicalFootprintBytes,
+  privateCommitBytes: stats.privateCommitBytes,
+  nativeHeapInUseBytes: stats.nativeHeapInUseBytes,
+  nativeHeapReservedBytes: stats.nativeHeapReservedBytes,
+  goBytes: stats.goBytes,
+  runtime: stats.runtime,
+  tun: stats.tun,
+);
 
 Log logOf(LogEntry entry) => Log(
   logLevel: LogLevel.values.firstWhere(
@@ -228,18 +266,6 @@ models.RouteSnapshot routeSnapshotOf(RouteStampDto stamp) =>
       running: stamp.running,
     );
 
-models.RouteHit routeHitOf(RouteHitDto hit) =>
-    models.RouteHit(host: hit.host, proxy: hit.proxy, exit: hit.exit);
-
-RouteHitDto routeHitDtoOf(models.RouteHit hit) =>
-    RouteHitDto(host: hit.host, proxy: hit.proxy, exit: hit.exit);
-
-models.RouteCheck routeCheckOf(RouteCheckResult result) => models.RouteCheck(
-  coreEpoch: result.stamp.epoch,
-  routeVersion: result.stamp.version,
-  held: result.held,
-);
-
 models.OutboundIpResult outboundIpResultOf(OutboundIp result) =>
     models.OutboundIpResult(
       url: result.url,
@@ -249,8 +275,6 @@ models.OutboundIpResult outboundIpResultOf(OutboundIp result) =>
       error: result.error,
       coreEpoch: result.stamp.epoch,
       routeVersion: result.stamp.version,
-      hits: result.hits.map(routeHitOf).toList(),
-      nodeHits: result.nodeHits.map(routeHitOf).toList(),
     );
 
 models.ServiceCheckItem serviceCheckItemOf(ServiceItem item) =>
@@ -264,7 +288,6 @@ models.ServiceCheckItem serviceCheckItemOf(ServiceItem item) =>
       checkedAt: item.checkedAt,
       coreEpoch: item.stamp.epoch,
       routeVersion: item.stamp.version,
-      hits: item.hits.map(routeHitOf).toList(),
     );
 
 models.ProfileBase profileBaseOf(ProfileInspect inspect) => models.ProfileBase(

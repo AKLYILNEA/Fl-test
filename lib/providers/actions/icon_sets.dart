@@ -1,40 +1,29 @@
 part of '../action.dart';
 
+typedef _Gallery = ({String name, List<IconSetIcon> icons});
+
 @Riverpod(keepAlive: true)
 class IconSetsAction extends _$IconSetsAction {
   @override
   void build() {}
 
-  Future<IconSet> importUrl(String url, {String name = ''}) async {
+  Future<IconSet?> importUrl(String url, {String name = ''}) async {
     final existing = (await database.iconSetsDao.query().get())
         .where((item) => item.url == url)
         .firstOrNull;
-    if (existing != null) {
-      return sync(name.isEmpty ? existing : existing.copyWith(name: name));
-    }
     final content = await _download(url);
-    return _put(
-      IconSet(
-        id: snowflake.id,
-        name: _nameOf(name, content.name, url.urlFileName.fileStem),
-        url: url,
+    if (existing != null) {
+      return database.iconSetsDao.change(
+        existing,
         icons: content.icons,
-        lastUpdateTime: DateTime.now(),
-      ),
-    );
+        name: name.isEmpty ? null : name,
+      );
+    }
+    return _create(content, url.urlFileName, url: url, name: name);
   }
 
-  IconSet importContent(String fileName, String content) {
-    final parsed = _parse(content);
-    return _put(
-      IconSet(
-        id: snowflake.id,
-        name: _nameOf('', parsed.name, fileName.fileStem),
-        icons: parsed.icons,
-        lastUpdateTime: DateTime.now(),
-      ),
-    );
-  }
+  Future<IconSet> importContent(String fileName, String content) =>
+      _create(_parse(content), fileName);
 
   Future<IconSet> sync(IconSet iconSet, {bool fresh = false}) async {
     final before = await _stored(iconSet.id);
@@ -53,18 +42,21 @@ class IconSetsAction extends _$IconSetsAction {
     return _put(
       base.copyWith(icons: content.icons, lastUpdateTime: DateTime.now()),
     );
+    await database.into(database.iconSets).insert(set.toCompanion());
+    return set;
   }
 
-  Future<IconSet?> _stored(int id) async {
-    final rows =
-        ref.read(iconSetsProvider).value ??
-        await database.iconSetsDao.query().get();
-    return rows.where((item) => item.id == id).firstOrNull;
-  }
+  Future<IconSet?> sync(IconSet set) async =>
+      database.iconSetsDao.change(set, icons: (await _download(set.url)).icons);
 
-  IconSet _put(IconSet iconSet) {
-    ref.read(iconSetsProvider.notifier).put(iconSet);
-    return iconSet;
+  Future<IconSet?> edit(IconSet set, String name, {String? url}) async {
+    if (name.isEmpty && url == null) return null;
+    return database.iconSetsDao.change(
+      set,
+      name: name.isEmpty ? null : name,
+      url: url,
+      icons: url == null ? null : (await _download(url)).icons,
+    );
   }
 
   String _nameOf(String name, String parsedName, String fallback) {
@@ -84,7 +76,7 @@ class IconSetsAction extends _$IconSetsAction {
     return _parse(response.data ?? '');
   }
 
-  ({String name, List<IconSetIcon> icons}) _parse(String content) {
+  _Gallery _parse(String content) {
     try {
       return parseIconSet(content);
     } on FormatException {

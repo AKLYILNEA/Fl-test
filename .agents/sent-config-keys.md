@@ -63,6 +63,7 @@ reports through `concord -t`, not this table.
 | `keep-alive-idle` | general | android, macos, windows, linux | T0 | `0` |
 | `keep-alive-interval` | general | android, macos, windows, linux | T0 | `0` |
 | `log-level` | general | android, macos, windows, linux | T0 | `"info"` |
+| `mesh` | Tailscale | android, macos, windows, linux | T1 |  |
 | `mitm` | MITM | android, macos, windows, linux | T0 |  |
 | `mixed-port` | general | android, macos, windows, linux | T0 | `0` |
 | `mode` | general | android, macos, windows, linux | T0 | `"rule"` |

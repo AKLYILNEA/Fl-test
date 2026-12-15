@@ -1,8 +1,11 @@
 package com.follow.clash.models
 
 import com.follow.clash.common.AccessControlMode
+import com.follow.clash.sharedStateFrom
 import com.follow.clash.usageRecordingFrom
 import com.google.gson.Gson
+import com.google.gson.JsonParser
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -14,6 +17,28 @@ import org.junit.Test
  */
 class SharedStateTest {
     private val gson = Gson()
+
+    @Test
+    fun `only an old empty list on disk means both default routes`() {
+        fun routes(fields: String) = sharedStateFrom("""{"vpnOptions":{$fields}}""").vpnOptions?.routeAddress
+
+        assertEquals(listOf("0.0.0.0/0", "::/0"), routes(""""routeAddress":[]"""))
+        assertEquals(listOf("10.0.0.0/8"), routes(""""routeAddress":["10.0.0.0/8"]"""))
+        assertEquals(emptyList<String>(), routes(""""routes":[]"""))
+        assertEquals(emptyList<String>(), routes(""""routes":[],"routeAddress":["::/0"]"""))
+        assertNull(sharedStateFrom(null).vpnOptions)
+        assertNull(sharedStateFrom("""{"vpnOptions":null}""").vpnOptions)
+    }
+
+    @Test
+    fun `the adopted run reports the routes restored from disk`() {
+        val sent = JsonParser.parseString(File("../../test/fixtures/vpn_routes.json").readText()).asJsonObject
+        val options = sent["excluded"].asJsonObject
+        options.add("routeAddress", options.remove("routes"))
+        val restored = sharedStateFrom("""{"vpnOptions":$options}""").vpnOptions!!
+        val reply = gson.toJsonTree(RunObservation(restored, 1234L))
+        assertEquals(JsonParser.parseString(File("../../test/fixtures/vpn_run.json").readText()), reply)
+    }
 
     @Test
     fun `setup params reach the Core exactly as Flutter wrote them`() {
@@ -50,7 +75,7 @@ class SharedStateTest {
                 "systemProxy": true,
                 "bypassDomain": ["example.test"],
                 "stack": "gvisor",
-                "routeAddress": ["0.0.0.0/0"]
+                "routes": ["0.0.0.0/0"]
               },
               "setupParams": {
                 "test-url": "https://example.test/204",

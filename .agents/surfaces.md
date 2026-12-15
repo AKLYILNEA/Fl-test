@@ -29,7 +29,7 @@ nothing nests below it, so a design that needs a fifth level needs fewer contain
   inside a card. A branch on `isInBottomSheet` or on where a widget is placed to choose its fill is the bug this
   replaces.
 - Sheets are `page` level, like a page, so a section looks the same in a sheet and in a page. In dark mode a sheet
-  presents a level up, as iOS presents a sheet on its elevated backgrounds: `ThemeData.elevatedColorScheme` moves every level
+  presents a level up, as iOS presents a sheet on its elevated backgrounds: `ThemeData.elevated` moves every level
   up one, so the sheet's page takes the tone of the cards it covers, its cards the tone of a block, and its blocks
   the tone of an inset, under pure black too. The sheet
   routes apply it through `ElevatedSurfaceTheme`; a sheet opened from a sheet keeps the same lift. A scrim barely
@@ -143,6 +143,21 @@ Color marks the one item that differs, never the structure around it.
   flag over a soft shadow (`DashboardShadows.mark`); an exit without a flag shows a globe on a well. An app without an
   icon gets a letter on a filled tile as large as the platform's icons look (`appIconBodies` in
   `lib/plugins/app_icon.dart`).
+  With "filled prefix icons" on, a plain leading glyph gets one `GlyphBadge`. A service badge or an inset well
+  already has its own backing and stays as drawn.
+- **Filled prefix icons** identify functions. Each glyph has one group across the app, assigned statically in
+  `lib/ui/icons/glyph_tones.dart`. Choose by function first. Every navigation or settings section with three or
+  more distinct actions must show at least two groups, including after platform and preference filters. If a
+  section would be uniform, assign the closest alternative group to one glyph. Vary that choice between sections
+  on the same page. Never pick by row index. Lists repeating one kind of data (devices, nodes, rules) keep the
+  same glyph color throughout.
+  `ColorScheme.glyphFills` provides each plate and its ink independently of status colors. Connections and routing
+  take primary. Data and resources rotate the seed hue by +108°, settings and interaction by −60°. A rotation
+  landing within 35° of the error hue continues in its direction to 45° past it. Both use primary's tone and
+  chroma (bounded to 32–100, subject to gamut). System and security keep the seed hue at a quarter of that
+  chroma, capped at 12. Below primary chroma 24, a 14-tone step separates the two near-neutrals.
+  Monochrome keeps one hue at chroma 6 and distinguishes the groups by tone (12/29/45/58 in light,
+  95/82/69/56 in dark, shifted together by up to two tones with the seed).
 - `primaryContainer`, `secondaryContainer`, and `tertiaryContainer` are neither surface nor selection fills. Keep
   them out of cards, rows, marks, and navigation indicators. The code editor's completion popup is the one exception:
   it fills the highlighted suggestion with `primaryContainer` (`lib/features/editor/completion_popup.dart`).

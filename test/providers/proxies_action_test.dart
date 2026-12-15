@@ -182,7 +182,7 @@ void main() {
 
   group('updateGroups', () {
     void told(ProviderContainer container, ProxyGroupsDto listing) =>
-        container.read(proxyWorkerProvider).apply(ProxiesReset(listing));
+        container.read(proxyWorkerProvider).apply(DecodedProxiesReset(listing));
 
     ProxyGroupsDto listingOf(
       String group,

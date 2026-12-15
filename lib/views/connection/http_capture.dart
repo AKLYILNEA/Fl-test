@@ -89,6 +89,7 @@ class HttpSegmentController {
       (_, capturing) {
         if (!capturing) {
           selected.value = null;
+          feed.reset();
           feed.hovered = false;
         }
       },

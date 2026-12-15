@@ -212,6 +212,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 result.success(true)
             }
 
+            "isBootRestoreEnabled" -> reply(result) { systemActions.bootRestoreEnabled }
+            "setBootRestore" -> reply(result) {
+                systemActions.bootRestoreEnabled = call.argument<Boolean>("enabled") == true
+                true
+            }
+
             "openAppSettings" -> result.success(systemActions.openAppSettings())
             "getLastExitInfo" -> reply(result) { GlobalState.lastExitInfo() }
             "locateCaCertificate" -> reply(result) {

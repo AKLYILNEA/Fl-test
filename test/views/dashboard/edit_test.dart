@@ -68,6 +68,12 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> resize(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    container.read(viewSizeProvider.notifier).value = size;
+    await settle(tester);
+  }
+
   Future<void> edit(WidgetTester tester) async {
     await tester.tap(find.byTooltip('Edit'));
     await settle(tester);
@@ -249,6 +255,51 @@ void main() {
 
     await teardown(tester);
   });
+
+  testWidgets('wide memory edit discs leave an 8 dp gap', (tester) async {
+    await pumpEditor(
+      tester,
+      platform: SupportPlatform.MacOS,
+      size: const Size(1220, 900),
+    );
+    final settings = find.byTooltip('Memory card settings');
+    final replace = find.byTooltip('Replace Memory info');
+    final left = discOf(tester, settings);
+    final right = discOf(tester, replace);
+    expectHung(tester, replace, find.byType(MemoryInfo));
+    expect(left.size, const Size.square(26));
+    expect(right.size, left.size);
+    expect(left.top, right.top);
+    expect(right.left - left.right, 8);
+    for (final badge in [settings, replace]) {
+      expect(tester.getSize(badge), const Size.square(44));
+    }
+    expect(tester.getRect(settings).overlaps(tester.getRect(replace)), isFalse);
+    await teardown(tester);
+  });
+
+  testWidgets(
+    'the facing edges of the wide memory discs open their own sheets',
+    (tester) async {
+      await pumpEditor(
+        tester,
+        platform: SupportPlatform.MacOS,
+        size: const Size(1220, 900),
+      );
+      final end =
+          tester.getTopRight(find.byType(MemoryInfo)) + const Offset(6, 7);
+      await tester.tapAt(end - const Offset(34.5, 0));
+      await settle(tester);
+      final preview = find.byType(MemoryStylePreview);
+      expect(preview, findsNWidgets(2));
+      Navigator.of(tester.element(preview.first)).pop();
+      await settle(tester);
+      await tester.tapAt(end - const Offset(25.5, 0));
+      await settle(tester);
+      expect(find.byType(DashboardSlotSheet), findsOneWidget);
+      await teardown(tester);
+    },
+  );
 
   testWidgets('on the wide grid the badges hang past their cards and take a '
       'tap out there', (tester) async {
@@ -825,6 +876,7 @@ void main() {
 
     expect(find.byType(DashboardEditSway), findsNothing);
     expect(find.byTooltip('Replace Profile'), findsOneWidget);
+    expect(find.byType(MemorySettingsBadge), findsNothing);
 
     await teardown(tester);
   });
@@ -836,15 +888,9 @@ void main() {
     await pumpEditor(tester);
     expect(find.byType(DashboardEditSway), findsWidgets);
 
-    Future<void> resize(Size size) async {
-      tester.view.physicalSize = size;
-      container.read(viewSizeProvider.notifier).value = size;
-      await settle(tester);
-    }
-
-    await resize(const Size(915, 412));
+    await resize(tester, const Size(915, 412));
     expect(find.byType(DashboardEditSway), findsNothing);
-    await resize(const Size(412, 1400));
+    await resize(tester, const Size(412, 1400));
     expect(find.byType(DashboardEditSway), findsNothing);
     expect(find.byTooltip('Edit'), findsOneWidget);
 
@@ -1042,6 +1088,172 @@ void main() {
 
     await teardown(tester);
   });
+
+  testWidgets('the settings preview outlives the memory card on resize', (
+    tester,
+  ) async {
+    const wide = Size(1220, 900);
+    seed(const [DashboardWidget.currentOutbound]);
+    container
+        .read(appSettingProvider.notifier)
+        .update((s) => s.copyWith(trafficStatistics: false, memoryTrend: true));
+    await pumpDashboard(tester, platform: SupportPlatform.MacOS, size: wide);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    await edit(tester);
+    await tester.tap(find.byTooltip('Memory card settings'));
+    await settle(tester);
+
+    final sheet = find.byType(SideSheet);
+    final preview = find.descendant(
+      of: sheet,
+      matching: find.byType(MemoryStylePreview),
+    );
+    final label = find.descendant(of: sheet, matching: find.text('30s ago'));
+    await resize(tester, const Size(820, 900));
+    expect(
+      tester.widget<DashboardFlow>(find.byType(DashboardFlow)).twoColumns,
+      isTrue,
+    );
+    expect(find.byType(MemoryInfo, skipOffstage: false), findsNothing);
+    expect(find.byType(MemoryDetailSheet, skipOffstage: false), findsNothing);
+    expect(preview, findsNWidgets(2));
+    expect(label, findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(hours: 2));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(label, findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(preview, findsNWidgets(2));
+    final graph = find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter.runtimeType.toString() == '_MemoryTrend',
+    );
+    expect(
+      tester.renderObject(find.descendant(of: sheet, matching: graph)),
+      paints
+        ..path()
+        ..circle(),
+    );
+    expect(label, findsOneWidget);
+
+    Navigator.of(tester.element(sheet)).pop();
+    await settle(tester);
+    expect(sheet, findsNothing);
+    await resize(tester, wide);
+    expect(find.byType(MemoryInfo), findsOneWidget);
+    expect(
+      tester.renderObject(graph),
+      paints
+        ..path()
+        ..circle(),
+    );
+    await teardown(tester);
+  });
+
+  for (final width in [620.0, 800.0, 1220.0]) {
+    testWidgets('desktop memory settings keep the edit action at $width', (
+      tester,
+    ) async {
+      seed(const [DashboardWidget.currentOutbound, DashboardWidget.memoryInfo]);
+      await pumpEditor(
+        tester,
+        platform: SupportPlatform.MacOS,
+        size: Size(width, 1100),
+      );
+      final settings = find.byTooltip('Memory card settings');
+      final action = find.byTooltip(
+        width >= 860 ? 'Replace Memory info' : 'Remove Memory info',
+      );
+      expect(
+        tester.getRect(settings).overlaps(tester.getRect(action)),
+        isFalse,
+      );
+      await tester.tap(settings);
+      await settle(tester);
+      expect(find.byType(MemoryStylePreview), findsNWidgets(2));
+      expect(find.byType(MemoryInfo), findsOneWidget);
+      expect(container.read(appSettingProvider).memoryTrend, isFalse);
+      await tester.tap(find.bySemanticsLabel('Trend'));
+      await settle(tester);
+      expect(container.read(appSettingProvider).memoryTrend, isTrue);
+      await tester.tap(find.bySemanticsLabel('Breakdown'));
+      await settle(tester);
+      expect(container.read(appSettingProvider).memoryTrend, isFalse);
+      await teardown(tester);
+    });
+  }
+
+  for (final (width, editor, detail) in [
+    (820.0, 360.0, 360.0),
+    (1200.0, 400.0, 480.0),
+    (1440.0, 400.0, 560.0),
+  ]) {
+    testWidgets('only desktop card editors narrow at $width', (tester) async {
+      seed(const [DashboardWidget.currentOutbound, DashboardWidget.memoryInfo]);
+      container
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(trafficStatistics: false));
+      await pumpDashboard(
+        tester,
+        platform: SupportPlatform.MacOS,
+        size: Size(width, 840),
+      );
+
+      Future<void> check(
+        Finder trigger,
+        double expected,
+        Finder content, {
+        bool settings = false,
+      }) async {
+        await tester.tap(trigger);
+        await settle(tester);
+        final sheet = find.byType(SideSheet);
+        expect(
+          tester.getRect(sheet),
+          Rect.fromLTWH(width - expected, 0, expected, 840),
+        );
+        expect(find.descendant(of: sheet, matching: content), findsOneWidget);
+        if (settings) {
+          expect(
+            find.descendant(of: sheet, matching: find.byType(SelectionBadge)),
+            findsOneWidget,
+          );
+          await tester.ensureVisible(content);
+          await settle(tester);
+          expect(content.hitTestable(), findsOneWidget);
+        }
+        Navigator.of(tester.element(sheet)).pop();
+        await settle(tester);
+      }
+
+      await check(find.byType(MemoryInfo), detail, find.text('Memory info'));
+      await edit(tester);
+      await check(
+        find.byType(StatusSettingsBadge),
+        editor,
+        find.bySemanticsLabel('Bloom'),
+        settings: true,
+      );
+      await check(
+        find.byType(MemorySettingsBadge),
+        editor,
+        find.bySemanticsLabel('Trend'),
+        settings: true,
+      );
+      if (width >= 860) {
+        await check(
+          find.byTooltip('Replace Memory info'),
+          editor,
+          find.byType(DashboardSlotSheet),
+        );
+      }
+      await teardown(tester);
+    });
+  }
 
   testWidgets('the wide grid swaps a cell for a card it does not show', (
     tester,

@@ -10,6 +10,7 @@ import 'edit.dart';
 import 'layout.dart';
 import 'style.dart';
 import 'widgets/card.dart';
+import 'widgets/memory_info.dart';
 import 'widgets/status_card.dart';
 
 const _sheetInset = 16.0;
@@ -30,17 +31,18 @@ class StatusSettingsBadge extends StatelessWidget {
   }
 }
 
-Future<void> showStatusSettingsSheet(BuildContext context) {
-  final density = DashboardDensityScope.of(context);
-  final scale = DashboardDensityScope.scaleOf(context);
-  return showSheet<void>(
-    context: context,
-    props: SheetProps(backgroundColor: DashboardColors.of(context).page),
-    builder: (_) => DashboardDensityScope(
-      density: density,
-      scale: scale,
-      child: const StatusSettingsSheet(),
-    ),
+Future<void> showStatusSettingsSheet(BuildContext context) =>
+    showDashboardEditorSheet(context, const StatusSettingsSheet());
+
+class MemorySettingsBadge extends StatelessWidget {
+  const MemorySettingsBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => DashboardEditBadge(
+    glyph: AppGlyphs.sliders,
+    tooltip: context.appLocalizations.memoryCardSettings,
+    onPressed: () =>
+        showDashboardEditorSheet(context, const _MemorySettingsSheet()),
   );
 }
 
@@ -57,7 +59,7 @@ class StatusSettingsSheet extends ConsumerWidget {
     final height = density.isDesktop
         ? DashboardRowHeights.of(context).top
         : null;
-    final shape = AppShape.all(dashboardCardRadius(density));
+
     return Scaffold(
       backgroundColor: DashboardColors.of(context).page,
       title: appLocalizations.statusCardSettings,
@@ -91,48 +93,21 @@ class StatusSettingsSheet extends ConsumerWidget {
               spacing: _sheetInset,
               children: [
                 for (final style in StatusCardStyle.values)
-                  SizedBox(
+                  _StyleOption(
                     height: height,
-                    child: Stack(
-                      children: [
-                        ExcludeSemantics(
-                          child: AbsorbPointer(
-                            child: RepaintBoundary(
-                              child: StatusCard(style: style, preview: true),
-                            ),
-                          ),
+                    selected: style == selected,
+                    label: switch (style) {
+                      StatusCardStyle.classic =>
+                        appLocalizations.statusStyleClassic,
+                      StatusCardStyle.bloom =>
+                        appLocalizations.statusStyleBloom,
+                    },
+                    onPressed: () => ref
+                        .read(appSettingProvider.notifier)
+                        .update(
+                          (state) => state.copyWith(statusCardStyle: style),
                         ),
-                        Positioned.fill(
-                          child: PressSurface(
-                            fill: Colors.transparent,
-                            shape: shape,
-                            onPressed: () => ref
-                                .read(appSettingProvider.notifier)
-                                .update(
-                                  (state) =>
-                                      state.copyWith(statusCardStyle: style),
-                                ),
-                            childFills: true,
-                            child: Semantics(
-                              selected: style == selected,
-                              label: switch (style) {
-                                StatusCardStyle.classic =>
-                                  appLocalizations.statusStyleClassic,
-                                StatusCardStyle.bloom =>
-                                  appLocalizations.statusStyleBloom,
-                              },
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                        ),
-                        if (style == selected)
-                          const PositionedDirectional(
-                            top: _badgeInset,
-                            end: _badgeInset,
-                            child: SelectionBadge(),
-                          ),
-                      ],
-                    ),
+                    child: StatusCard(style: style, preview: true),
                   ),
               ],
             ),
@@ -141,4 +116,97 @@ class StatusSettingsSheet extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _MemorySettingsSheet extends ConsumerWidget {
+  const _MemorySettingsSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final selected = ref.watch(
+      appSettingProvider.select((setting) => setting.memoryTrend),
+    );
+    final height = DashboardDensityScope.of(context).isDesktop
+        ? DashboardRowHeights.of(context).middle
+        : null;
+    return Scaffold(
+      backgroundColor: DashboardColors.of(context).page,
+      title: l.memoryCardSettings,
+      body: SingleChildScrollView(
+        padding: context.listInsets.page().copyWith(
+          top: context.contentTopPadding,
+          bottom: _sheetInset + context.bottomInset,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: _sheetInset,
+          children: [
+            for (final (trend, title) in [
+              (false, l.memoryDistribution),
+              (true, l.memoryTrend),
+            ])
+              _StyleOption(
+                height: height,
+                selected: selected == trend,
+                label: title,
+                onPressed: () => ref
+                    .read(appSettingProvider.notifier)
+                    .update((setting) => setting.copyWith(memoryTrend: trend)),
+                child: MemoryStylePreview(trend: trend, title: title),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StyleOption extends StatelessWidget {
+  const _StyleOption({
+    required this.height,
+    required this.selected,
+    required this.label,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final double? height;
+  final bool selected;
+  final String label;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    child: Stack(
+      children: [
+        ExcludeSemantics(
+          child: AbsorbPointer(child: RepaintBoundary(child: child)),
+        ),
+        Positioned.fill(
+          child: PressSurface(
+            fill: Colors.transparent,
+            shape: AppShape.all(
+              dashboardCardRadius(DashboardDensityScope.of(context)),
+            ),
+            onPressed: onPressed,
+            childFills: true,
+            child: Semantics(
+              selected: selected,
+              label: label,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+        if (selected)
+          const PositionedDirectional(
+            top: _badgeInset,
+            end: _badgeInset,
+            child: SelectionBadge(),
+          ),
+      ],
+    ),
+  );
 }

@@ -357,7 +357,7 @@ abstract class VpnOptions with _$VpnOptions {
     required bool allowBypass,
     required bool systemProxy,
     required List<String> bypassDomain,
-    @Default([]) List<String> routeAddress,
+    @JsonKey(name: 'routes') @Default([]) List<String> routeAddress,
     @Default(0) int mtu,
     @Default('') String congestionController,
   }) = _VpnOptions;
@@ -407,31 +407,6 @@ abstract class RouteSnapshot with _$RouteSnapshot {
   }) = _RouteSnapshot;
 }
 
-/// [exit] is the Core's name for where a connection left, only compared whole.
-@freezed
-abstract class RouteHit with _$RouteHit {
-  const factory RouteHit({
-    @Default('') String host,
-    @Default('') String proxy,
-    @Default('') String exit,
-  }) = _RouteHit;
-
-  factory RouteHit.fromJson(Map<String, Object?> json) =>
-      _$RouteHitFromJson(json);
-}
-
-@freezed
-abstract class RouteCheck with _$RouteCheck {
-  const factory RouteCheck({
-    @JsonKey(name: 'core-epoch') @Default(0) int coreEpoch,
-    @JsonKey(name: 'route-version') @Default(0) int routeVersion,
-    @Default([]) List<bool> held,
-  }) = _RouteCheck;
-
-  factory RouteCheck.fromJson(Map<String, Object?> json) =>
-      _$RouteCheckFromJson(json);
-}
-
 @freezed
 abstract class Delay with _$Delay {
   const factory Delay({required String name, required String url, int? value}) =
@@ -462,8 +437,6 @@ abstract class OutboundIpResult with _$OutboundIpResult {
     String? error,
     @JsonKey(name: 'core-epoch') @Default(0) int coreEpoch,
     @JsonKey(name: 'route-version') @Default(0) int routeVersion,
-    @Default([]) List<RouteHit> hits,
-    @JsonKey(name: 'node-hits') @Default([]) List<RouteHit> nodeHits,
   }) = _OutboundIpResult;
 
   factory OutboundIpResult.fromJson(Map<String, Object?> json) =>
@@ -494,7 +467,6 @@ abstract class ServiceCheckItem with _$ServiceCheckItem {
     @JsonKey(name: 'checked-at') @Default(0) int checkedAt,
     @JsonKey(name: 'core-epoch') @Default(0) int coreEpoch,
     @JsonKey(name: 'route-version') @Default(0) int routeVersion,
-    @Default([]) List<RouteHit> hits,
   }) = _ServiceCheckItem;
 
   factory ServiceCheckItem.fromJson(Map<String, Object?> json) =>
@@ -505,18 +477,58 @@ abstract class ServiceCheckItem with _$ServiceCheckItem {
 abstract class CoreMemoryStats with _$CoreMemoryStats {
   const factory CoreMemoryStats({
     @Default(0) int rss,
-    @Default(0) @JsonKey(name: 'heap-inuse') int heapInuse,
-    @Default(0) @JsonKey(name: 'heap-idle') int heapIdle,
-    @Default(0) @JsonKey(name: 'stack-inuse') int stackInuse,
-    @Default(0) @JsonKey(name: 'runtime-other') int runtimeOther,
+    int? sharedIdleBytes,
+    ({int used, int limit})? bodyBytes,
+    ({int used, int limit})? captureBytes,
+    ({int used, int limit})? quickJsBytes,
+    ({int used, int limit})? quickJsSlots,
+    ({int used, int limit})? jqTreeBytes,
+    ({int used, int limit})? jqSlots,
+    ({int? open, int? udpFlows, int? natSlots})? connections,
+    ({int used, int limit})? mainCache,
+    int? mainCount,
+    int? mainTableBytes,
+    int? programEstimatedBytes,
+    int? providerCount,
+    int? providerEstimatedBytes,
+    int? cachedLeafCount,
+    int? cachedLeafDerBytes,
+    int? recordEstimatedBytes,
+    int? udpStateEstimatedBytes,
+    int? cacheEntries,
+    int? cacheStorageEstimatedBytes,
+    ({int used, int limit})? fakeIpV4,
+    ({int used, int limit})? fakeIpV6,
+    int? fakeIpStorageEstimatedBytes,
+    int? ipSourceBytes,
+    int? asnSourceBytes,
+    int? siteEstimatedBytes,
+    int? siteCount,
+    int? rssAnonBytes,
+    int? rssFileBytes,
+    int? rssShmemBytes,
+    int? physicalFootprintBytes,
+    int? privateCommitBytes,
+    int? nativeHeapInUseBytes,
+    int? nativeHeapReservedBytes,
+    int? goBytes,
+    ({int? workers, int? aliveTasks, int? globalQueueDepth})? runtime,
+    ({
+      int? rxPackets,
+      int? rxDropped,
+      int? txErrors,
+      int? tcpAccepted,
+      int? tcpRefused,
+      int? tcpActive,
+      int? udpPackets,
+      int? udpReplies,
+      int? udpOversize,
+      int? udpSessions,
+      int? dnsHijacked,
+      int? icmpEcho,
+    })?
+    tun,
   }) = _CoreMemoryStats;
-
-  factory CoreMemoryStats.fromJson(Map<String, Object?> json) =>
-      _$CoreMemoryStatsFromJson(json);
-}
-
-extension CoreMemoryStatsExt on CoreMemoryStats {
-  int get runtimeTotal => heapInuse + heapIdle + stackInuse + runtimeOther;
 }
 
 SubscriptionInfo? subscriptionInfoFormCore(Map<String, Object?>? json) {

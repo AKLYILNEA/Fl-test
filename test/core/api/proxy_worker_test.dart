@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:freezed_annotation/freezed_annotation.dart'
     show EqualUnmodifiableListView;
 
+import '../../helpers/core_mocks.dart';
 import 'fake_channel.dart';
 
 GroupInfo _group(
@@ -157,7 +158,7 @@ void main() {
     'converts, filters missing members, and sorts core proxy data',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Selector', 'Unknown'],
             groups: [
@@ -208,7 +209,7 @@ void main() {
     'owns ProxyBook in a separate isolate isolated from caller mutations',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Warm'],
             groups: [
@@ -222,7 +223,7 @@ void main() {
 
       final members = ['Beta'];
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Selector'],
             groups: [_group('Selector', all: members)],
@@ -250,7 +251,9 @@ void main() {
       expect(built, 0);
 
       worker.apply(
-        ProxiesReset(ProxyGroupsDto(order: const ['G'], groups: [_group('G')])),
+        DecodedProxiesReset(
+          ProxyGroupsDto(order: const ['G'], groups: [_group('G')]),
+        ),
       );
       expect(await _build(worker), hasLength(1));
       expect(built, 1);
@@ -261,7 +264,7 @@ void main() {
     expect(await _build(worker), isNull);
 
     worker.apply(
-      ProxiesReset(
+      DecodedProxiesReset(
         ProxyGroupsDto(
           order: const ['G'],
           groups: [
@@ -273,7 +276,7 @@ void main() {
     );
     expect((await _build(worker))!.map((g) => g.name), ['G']);
 
-    worker.apply(const ProxiesReset(ProxyGroupsDto()));
+    worker.apply(const DecodedProxiesReset(ProxyGroupsDto()));
     expect(await _build(worker), isNull);
 
     worker.apply(
@@ -296,7 +299,7 @@ void main() {
     'incremental delta keeps untouched group and unchanged member list identical',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['BIG', 'SMALL'],
             groups: [
@@ -397,7 +400,7 @@ void main() {
     'propagates nested group changes, late nodes, removals, and re-added order',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Parent', 'Sub', 'Other'],
             groups: [
@@ -456,7 +459,7 @@ void main() {
     'processes interleaved apply and build requests in strict FIFO order',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['First'],
             groups: [
@@ -468,7 +471,7 @@ void main() {
       );
       final first = _build(worker);
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Second'],
             groups: [
@@ -479,7 +482,7 @@ void main() {
         ),
       );
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Third'],
             groups: [
@@ -501,7 +504,7 @@ void main() {
     'close settles in-flight builds with null and makes further calls no-ops',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['G'],
             groups: [
@@ -516,7 +519,7 @@ void main() {
 
       expect(await inFlight.timeout(const Duration(seconds: 2)), isNull);
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['After'],
             groups: [
@@ -535,7 +538,7 @@ void main() {
     'apply error settles in-flight build, ignores deltas, and recovers on reset',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Initial'],
             groups: [
@@ -547,7 +550,7 @@ void main() {
       );
       expect((await _build(worker))!.map((g) => g.name), ['Initial']);
 
-      worker.apply(const ProxiesReset(_ThrowingGroupsDto()));
+      worker.apply(const DecodedProxiesReset(_ThrowingGroupsDto()));
       final inFlight = _build(worker);
       await expectLater(
         inFlight.timeout(const Duration(seconds: 2)),
@@ -568,7 +571,7 @@ void main() {
       expect(await _build(worker), isNull);
 
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Recovered'],
             groups: [
@@ -588,7 +591,7 @@ void main() {
     'build error after reconcile preserves dirty state for the next build',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['Members', 'Meta'],
             groups: [
@@ -632,7 +635,7 @@ void main() {
     'an empty order delta keeps dirty marks for a later order restoration',
     () async {
       worker.apply(
-        ProxiesReset(
+        DecodedProxiesReset(
           ProxyGroupsDto(
             order: const ['A'],
             groups: [

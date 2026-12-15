@@ -398,24 +398,49 @@ class SpeedTestConnectionCard extends StatelessWidget {
     );
   }
 
+  Widget _selectorCard(
+    BuildContext context, {
+    Key? itemKey,
+    required String label,
+    required String value,
+    required bool selectable,
+    required VoidCallback? onPressed,
+  }) {
+    return ItemPositionProvider(
+      position: ItemPosition.startAndEnd,
+      child: DecorationListItem(
+        key: itemKey,
+        onPressed: onPressed,
+        title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            if (selectable)
+              GlyphIcon(
+                AppGlyphs.chevronForward,
+                size: 16,
+                color: onPressed != null
+                    ? context.colorScheme.primary
+                    : context.colorScheme.onSurfaceVariant,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final outboundCard = _card(
+    final outboundCard = _selectorCard(
       context,
       itemKey: const ValueKey('speed-test-outbound-picker'),
-      glyph: AppGlyphs.connections,
       label: l.speedTestExitNode,
       value: outbound,
-      trailing: selectable
-          ? GlyphIcon(
-              Glyphs.picker,
-              size: 16,
-              color: onSelect != null
-                  ? context.colorScheme.primary
-                  : context.colorScheme.onSurfaceVariant,
-            )
-          : null,
+      selectable: selectable,
       onPressed: onSelect,
     );
     final serverCard = _card(
@@ -501,7 +526,8 @@ class SpeedTestStatGrid extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         SizedBox(
-                          height: 28 * MediaQuery.textScalerOf(context).scale(1),
+                          height:
+                              28 * MediaQuery.textScalerOf(context).scale(1),
                           width: double.infinity,
                           child: FadeBox(
                             alignment: AlignmentDirectional.centerStart,

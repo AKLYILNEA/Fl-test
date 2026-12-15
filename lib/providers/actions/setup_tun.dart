@@ -96,7 +96,7 @@ mixin _SetupTunAuthorization on _$SetupAction {
 
   @protected
   Future<AuthorizeCode> authorizeCore() {
-    return system.authorizeCore();
+    return corePrivilege.authorizeCore();
   }
 
   /// Android's TUN comes from VpnService or the root mode, never from the

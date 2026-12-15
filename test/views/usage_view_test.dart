@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:fl_clash/database/usage.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -6,6 +8,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/views/usage/usage.dart';
 import 'package:fl_clash/views/usage/usage_detail.dart';
+import 'package:fl_clash/views/usage/usage_summary.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +141,87 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  for (final (size, delayed, visible, settled) in [
+    (const Size(390, 844), false, 5, 10),
+    (const Size(390, 844), true, 5, 10),
+    (const Size(390, 420), false, 0, 5),
+    (const Size(1100, 850), false, 15, 15),
+  ]) {
+    testWidgets(
+      'usage starts with visible ranking sections at $size (delayed: $delayed)',
+      (tester) async {
+        addTearDown(usageDatabase.close);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final ready = Completer<void>();
+        if (!delayed) ready.complete();
+        await tester.pumpWidget(
+          TestApp(
+            overrides: [
+              packageIconSourceProvider.overrideWithValue(null),
+              usageActionProvider.overrideWith(_CountingUsageAction.new),
+              usageBarsProvider.overrideWith(
+                (_, range) => Stream.value(
+                  List.filled(range.barCount, const UsageSum(proxyDown: 1024)),
+                ),
+              ),
+              usageTopProvider.overrideWith((_, args) async* {
+                await ready.future;
+                yield (
+                  rows: [
+                    for (var i = 0; i < 5; i++)
+                      (name: '${args.$1.name}$i', up: 100, down: 100),
+                  ],
+                  count: 5,
+                );
+              }),
+              for (var i = 0; i < 5; i++)
+                appLabelProvider(
+                  'app$i',
+                ).overrideWithValue(const AsyncData(null)),
+            ],
+            child: const UsageView(),
+          ),
+        );
+        final summary = find.byType(UsageSummary);
+        if (delayed) {
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(summary, findsNothing);
+          ready.complete();
+        }
+        for (var i = 0; i < 5 && !_shows(summary); i++) {
+          await tester.pump();
+        }
+        expect(summary, findsOneWidget);
+        final rows = find.byType(UsageRankRow, skipOffstage: false);
+        final initial = rows.evaluate().toSet();
+        expect(initial.length, visible);
+        if (visible == 5) {
+          expect(
+            tester.widgetList<UsageRankRow>(rows).map((row) => row.dimension),
+            everyElement(UsageDimension.app),
+          );
+        }
+        final chart = tester.getRect(summary);
+        var rebuilds = 0;
+        final previous = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, _) {
+          if (initial.contains(element)) rebuilds++;
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previous);
+        await tester.pumpAndSettle();
+        expect(rows.evaluate().toSet(), containsAll(initial));
+        expect(rebuilds, 0);
+        expect(tester.getRect(summary), chart);
+        expect(rows, findsNWidgets(settled));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
+
   testWidgets('shows the totals and rankings of the period', (tester) async {
     tester.view.physicalSize = const Size(400, 1600);
     tester.view.devicePixelRatio = 1;
@@ -251,6 +335,10 @@ void main() {
         ),
       );
       await _until(tester, () => _shows(find.text(row)));
+      expect(
+        tester.widget<UsageFigures>(find.byType(UsageFigures)).ringSize,
+        76,
+      );
       await tester.tap(find.text(row));
       final sheet = find.byType(UsageDetailSheet);
       Finder inSheet(String text) =>
@@ -260,6 +348,12 @@ void main() {
       expect(sheet, findsOneWidget);
       expect(inSheet(row), findsWidgets);
       expect(inSheet('Today'), findsOneWidget);
+      final figures = find.descendant(
+        of: sheet,
+        matching: find.byType(UsageFigures),
+      );
+      expect(tester.widget<UsageFigures>(figures).ringSize, 70);
+      expect(inSheet('100%'), findsOneWidget);
       expect(inSheet('2 KB'), findsWidgets);
       for (final text in shown) {
         expect(inSheet(text), findsOneWidget, reason: text);

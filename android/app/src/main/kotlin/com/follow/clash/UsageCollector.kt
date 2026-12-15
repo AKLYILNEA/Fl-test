@@ -22,20 +22,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.io.File
 
-// Reads only once [listen] has returned, so a change from before then is not lost.
-internal fun screenStates(isOn: () -> Boolean, listen: (changed: () -> Unit) -> () -> Unit): Flow<Boolean> =
-    callbackFlow {
-        val stop = listen { trySend(Unit) }
-        trySend(Unit)
-        awaitClose(stop)
-    }.map { isOn() }
-
 /** Drives [spool] from the published run state; switches reach it as commands on the service channel. */
 internal class UsageCollector(
     private val spool: UsageSpool,
     private val runState: StateFlow<RunState>,
     private val screenOn: Flow<Boolean>,
-    private val clock: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit,
 ) {
     fun start(scope: CoroutineScope) {
@@ -47,7 +38,7 @@ internal class UsageCollector(
                     screenOn.distinctUntilChanged().collectLatest { on ->
                         while (true) {
                             step(UsageSpool::collect)
-                            delay(if (on) SCREEN_ON_MILLIS else untilNextSlot())
+                            delay(nextDelayMillis(on, System.currentTimeMillis()))
                         }
                     }
                 } else if (ran) {
@@ -56,8 +47,6 @@ internal class UsageCollector(
             }
         }
     }
-
-    private fun untilNextSlot() = USAGE_SLOT_MILLIS - (clock() - AFTER_SLOT_MILLIS).mod(USAGE_SLOT_MILLIS)
 
     private fun step(work: UsageSpool.() -> Unit) {
         runCatching { spool.work() }.onFailure { log("Unable to collect usage: $it") }
@@ -68,11 +57,14 @@ internal class UsageCollector(
 
         private const val AFTER_SLOT_MILLIS = 1_000L
 
+        fun nextDelayMillis(screenOn: Boolean, now: Long) =
+            if (screenOn) SCREEN_ON_MILLIS else USAGE_SLOT_MILLIS - (now - AFTER_SLOT_MILLIS).mod(USAGE_SLOT_MILLIS)
+
         val spool: UsageSpool by lazy {
             UsageSpool(
                 dir = File(GlobalState.application.noBackupFilesDir, "usage-spool"),
                 source = object : UsageSource {
-                    override fun take() = Core.takeUsage()
+                    override fun take() = UsageBatch(Core.takeUsage(), System.currentTimeMillis())
 
                     override fun ack(id: Long) = Core.ackUsage(id)
 
@@ -94,13 +86,16 @@ internal class UsageCollector(
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
             }
-            return screenStates({ power?.isInteractive ?: true }) { changed ->
+            return callbackFlow {
                 val receiver = object : BroadcastReceiver() {
-                    override fun onReceive(context: Context?, intent: Intent?) = changed()
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        trySend(Unit)
+                    }
                 }
                 registerReceiverCompat(receiver, changes)
-                ({ unregisterReceiver(receiver) })
-            }
+                trySend(Unit)
+                awaitClose { unregisterReceiver(receiver) }
+            }.map { power?.isInteractive ?: true }
         }
     }
 }

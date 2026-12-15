@@ -15,10 +15,8 @@ import com.follow.clash.common.RunId
 import com.follow.clash.common.R as CommonR
 import com.follow.clash.core.Core
 import com.follow.clash.core.TunOptions
-import com.follow.clash.service.models.CIDR
 import com.follow.clash.service.models.VpnOptions
-import com.follow.clash.service.models.getIpv4RouteAddress
-import com.follow.clash.service.models.getIpv6RouteAddress
+import com.follow.clash.service.models.addRoutes
 import com.follow.clash.service.models.toCIDR
 import com.follow.clash.service.models.tunMtu
 import com.follow.clash.service.modules.ServiceModules
@@ -175,12 +173,6 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
     private fun Builder.addAddressAndRoutes(options: VpnOptions) {
         val ipv4Address = IPV4_ADDRESS.toCIDR()
         addAddress(ipv4Address.address, ipv4Address.prefixLength)
-        addRoutes(
-            routes = options::getIpv4RouteAddress,
-            fallbackAddress = NET_ANY,
-            routeAll = options.routeAddress.isEmpty(),
-        )
-
         if (options.ipv6) {
             try {
                 val ipv6Address = IPV6_ADDRESS.toCIDR()
@@ -188,33 +180,8 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
             } catch (_: Exception) {
                 GlobalState.log("IPv6 VPN address is not supported")
             }
-            addRoutes(
-                routes = options::getIpv6RouteAddress,
-                fallbackAddress = NET_ANY6,
-                routeAll = options.routeAddress.isEmpty(),
-            )
         }
-    }
-
-    // Flutter lists every family it routes, so a family missing from a
-    // non-empty list is one whose routes were all excluded.
-    private fun Builder.addRoutes(
-        routes: () -> List<CIDR>,
-        fallbackAddress: String,
-        routeAll: Boolean,
-    ) {
-        val routeList = runCatching(routes).getOrNull()
-        if (routeAll || routeList == null) {
-            addRoute(fallbackAddress, 0)
-            return
-        }
-        try {
-            routeList.forEach { route ->
-                addRoute(route.address, route.prefixLength)
-            }
-        } catch (_: Exception) {
-            addRoute(fallbackAddress, 0)
-        }
+        options.addRoutes { address, prefix -> addRoute(address, prefix) }
     }
 
     private fun Builder.addDnsServers(options: VpnOptions) {
@@ -276,7 +243,6 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
         private const val DNS = "198.18.0.2"
         private const val DNS6 = "fdfe:dcba:9876::2"
         private const val NET_ANY = "0.0.0.0"
-        private const val NET_ANY6 = "::"
         private const val LOCAL_HOST = "127.0.0.1"
     }
 }

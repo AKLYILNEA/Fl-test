@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -52,7 +50,7 @@ String mitmNetworkChangeValue(
   ].join('\n');
 }
 
-/// Asks by the module's file as it reads now; false once dismissed.
+/// Returns false if dismissed or if the reviewed source is no longer current.
 Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
   final action = ref.read(mitmModulesActionProvider.notifier);
   final overrides = ref.read(
@@ -71,16 +69,15 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
   } finally {
     content.close();
   }
+  final scripts = read?.read.declaredScripts.isNotEmpty ?? module.scripts > 0;
   final asksConsent = read?.read.asksConsent ?? true;
-  if (!module.copyWith(asksConsent: asksConsent).asksBeforeTurningOn) {
-    await action.recordConsent(module.id, asksConsent: asksConsent);
-    return true;
+  if (!asksConsent && !scripts) {
+    return await action.turnOnWithoutPrompt(module) != null;
   }
   final changes = read?.network.changes ?? const <MitmNetworkChange>[];
   final unverified =
       read?.hostsOf(MitmList.skipVerifyHostname) ?? const <String>[];
   final sources = read?.clientSources ?? const <String>[];
-  final scripts = read?.read.declaredScripts.isNotEmpty ?? module.scripts > 0;
   final appLocalizations = currentAppLocalizations;
   String line(MitmNetworkChange change) {
     final title = mitmNetworkChangeTitle(appLocalizations, change);
@@ -125,12 +122,7 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
   if (agreed == null) {
     return false;
   }
-  await action.recordConsent(
-    module.id,
-    asksConsent: asksConsent,
-    agreed: agreed,
-  );
-  return true;
+  return action.recordConsent(module, agreed: agreed);
 }
 
 Future<void> offerMitmModule(WidgetRef ref, MitmModule? module) async {
@@ -156,32 +148,25 @@ Future<void> openMitmModuleEditor(
   final path = module == null
       ? null
       : join(await appPath.mitmModulesDirPath, module.fileName);
-  Future<void> save(BuildContext context, EditorContent content) async {
+  Future<EditorSaved?> save(String _, EditorContent content) async {
     final text = await content.readText();
     final saved = await globalState.loadingRun(() async {
       final saved = module == null
           ? await action.create(text)
           : await action.edit(module, text);
+      if (saved == null) return null;
       for (final MapEntry(key: name, value: bytes) in attachments.entries) {
         await action.attach(saved, name, bytes);
       }
       return saved;
     }, tag: LoadingTag.mitm);
-    if (saved == null) {
-      return;
-    }
-    if (context.mounted) {
-      Navigator.of(context).pop();
-    }
-    if (ref.context.mounted) {
-      await offerMitmModule(ref, saved);
-    }
+    return saved == null ? null : EditorSaved(saved);
   }
 
   if (!context.mounted) {
     return;
   }
-  await BaseNavigator.push(
+  final saved = await BaseNavigator.push<MitmModule>(
     context,
     EditorPage(
       title: module?.name ?? appLocalizations.mitmNewModule,
@@ -192,14 +177,10 @@ Future<void> openMitmModuleEditor(
             )
           : openEditorFile(path),
       edit: edit,
-      onSave: (context, _, content) => save(context, content),
-      onPop: (context, _, content) async {
-        final res = await dialogs.showSaveChanges();
-        if (res == true && context.mounted) {
-          unawaited(save(context, content));
-        }
-        return res == false;
-      },
+      onSave: save,
     ),
   );
+  if (saved != null && ref.context.mounted) {
+    await offerMitmModule(ref, saved);
+  }
 }

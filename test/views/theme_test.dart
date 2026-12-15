@@ -294,6 +294,24 @@ void main() {
     });
   });
 
+  group('filled prefix icons', () {
+    testWidgets('start off, and the toggle turns them on and back', (
+      tester,
+    ) async {
+      await pumpThemeView(tester);
+      final toggle = find.text('Filled icons');
+
+      expect(readTheme().filledPrefixIcons, isFalse);
+      expect(toggle, findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(readTheme().filledPrefixIcons, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(readTheme().filledPrefixIcons, isFalse);
+    });
+  });
+
   group('liquid glass', () {
     testWidgets('is off until a tier is chosen, and switches back', (
       tester,

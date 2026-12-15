@@ -81,10 +81,7 @@ List<String> _namesOf(List<ConfigWarning> group) => group.length == 1
     ? const []
     : [for (final item in group) item.subject?.name ?? item.path];
 
-List<LiveStatus> watchConfigWarningStatuses(
-  WidgetRef ref, {
-  required bool separateCore,
-}) {
+List<LiveStatus> watchConfigWarningStatuses(WidgetRef ref) {
   final groups = ref.watch(liveConfigWarningGroupsProvider);
   return [if (groups.isNotEmpty) WarningsStatus(groups)];
 }

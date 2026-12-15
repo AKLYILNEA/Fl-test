@@ -295,6 +295,18 @@ void main() {
       );
     });
 
+    test(
+      'the desktop memory card defaults to breakdown and remembers trend',
+      () {
+        expect(AppSettingProps.fromJson({}).memoryTrend, isFalse);
+        final saved = roundTrip(
+          const AppSettingProps(memoryTrend: true).toJson,
+          AppSettingProps.fromJson,
+        );
+        expect(saved.memoryTrend, isTrue);
+      },
+    );
+
     test('the status card keeps its style and its exit address choice, and a '
         'style this version does not know falls back to the default one', () {
       final defaults = AppSettingProps.fromJson({});

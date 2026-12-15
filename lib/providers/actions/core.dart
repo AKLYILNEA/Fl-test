@@ -89,14 +89,6 @@ class CoreAction extends _$CoreAction {
     return true;
   }
 
-  Future<void> closeConnection(int id) async {
-    await _core.api.closeConnections(ids: [id]);
-  }
-
-  Future<void> closeConnections() async {
-    await _core.api.closeConnections();
-  }
-
   Future<void> reportNetworkChange() async {
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
@@ -109,10 +101,6 @@ class CoreAction extends _$CoreAction {
         logLevel: coreFailureLogLevel(error),
       );
     }
-  }
-
-  Future<void> forceGc() async {
-    await _core.api.releaseMemory();
   }
 
   Future<void> crash() async {

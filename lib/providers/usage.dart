@@ -5,7 +5,7 @@ import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/search.dart';
 import 'package:fl_clash/database/usage.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/usage/usage_period.dart';
+import 'package:fl_clash/models/usage_period.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;

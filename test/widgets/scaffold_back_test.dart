@@ -77,67 +77,6 @@ void main() {
     expect((innerBackCount, outerBackCount, rootBackCount), (1, 1, 1));
   });
 
-  testWidgets(
-    'a pending inactive sync is cancelled when the page reactivates',
-    (tester) async {
-      final isActive = ValueNotifier(true);
-      addTearDown(isActive.dispose);
-      final pendingCallbacks = <void Function(Duration)>[];
-      var backCount = 0;
-      var rootBackCount = 0;
-
-      await tester.pumpWidget(
-        HostApp(
-          builder: (context, child) => wrapAppScopes(context, child!),
-          home: PopGuard(
-            onPop: (_) {
-              rootBackCount++;
-              return false;
-            },
-            child: _PageActivityTestScope(
-              isActive: isActive,
-              child: BackLayerScope(
-                onBack: () {
-                  backCount++;
-                },
-                schedulePostFrameCallback: pendingCallbacks.add,
-                child: const SizedBox(),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(pendingCallbacks, hasLength(1));
-      pendingCallbacks.removeAt(0)(Duration.zero);
-      await tester.pump();
-
-      isActive.value = false;
-      await tester.pump();
-      isActive.value = true;
-      await tester.pump();
-      expect(pendingCallbacks, hasLength(2));
-
-      for (final callback in pendingCallbacks.toList()) {
-        callback(Duration.zero);
-      }
-      pendingCallbacks.clear();
-      await tester.pump();
-      expect(backCount, 0);
-
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(backCount, 1);
-      expect(rootBackCount, 0);
-
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(backCount, 1);
-      expect(rootBackCount, 1);
-    },
-  );
-
   testWidgets('disposing a back layer does not invoke its callback', (
     tester,
   ) async {

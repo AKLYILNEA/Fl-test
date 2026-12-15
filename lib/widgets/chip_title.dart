@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:clock/clock.dart' show clock;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/widgets.dart';
@@ -59,6 +60,7 @@ class ExpireChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PageActivityScope.isActiveOf(context);
     final colorScheme = context.colorScheme;
     return TitleChip(
       label: expire.show,

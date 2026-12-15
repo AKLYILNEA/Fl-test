@@ -122,7 +122,6 @@ class ConfigToggleItem extends _ConfigItem<bool> {
     required super.selector,
     required super.title,
     required super.onChanged,
-    super.subtitle,
     super.leading,
     super.minHeight,
     this.enabled = true,
@@ -141,7 +140,6 @@ class ConfigToggleItem extends _ConfigItem<bool> {
       leading: leading,
       minTileHeight: minHeight,
       title: Text(title(appLocalizations)),
-      subtitle: buildSubtitle(appLocalizations),
       value: value,
       onChanged: enabled ? (value) => onChanged(ref, value) : null,
     );

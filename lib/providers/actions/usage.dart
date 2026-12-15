@@ -28,14 +28,16 @@ class UsageAction extends _$UsageAction {
     return _enqueue(() => _collect(session: session));
   }
 
+  Service? get _spool => ref.read(separateCoreProvider) ? null : Service();
+
   Future<void> storeKept() {
-    final spool = service;
+    final spool = _spool;
     return spool == null ? Future.value() : _enqueue(() => _storeKept(spool));
   }
 
   /// On Android an exit leaves the Core running and a run's end has the service take.
   Future<void> collectLast() {
-    final spool = service;
+    final spool = _spool;
     final session = spool == null ? _readySession : null;
     return _enqueue(
       () => spool != null ? _storeKept(spool) : _takeTwice(session),
@@ -121,7 +123,7 @@ class UsageAction extends _$UsageAction {
   }
 
   Future<void>? _serviceStep() {
-    final spool = service;
+    final spool = _spool;
     return spool == null ? null : _enqueue(() => _collectKept(spool));
   }
 

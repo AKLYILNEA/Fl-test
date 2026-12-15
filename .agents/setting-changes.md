@@ -112,18 +112,17 @@ database once instead of watching them. Content is applied explicitly by whateve
 `VpnService.handleStart` builds the tunnel once from `VpnOptions` and never reads them again.
 `ServiceController.start` uses `enable` to choose between `VpnService` and `ProxyService`.
 
-`vpnOptionsProvider` derives the options the service would start with now. `runningVpnOptionsProvider` records what
-the last listener start handed it. The route list is subtracted in an isolate by `vpnRouteAddressProvider`, which
-reruns only when the route lists or `bypassPrivateRoute` change, so `vpnOptionsProvider` is async: a start awaits it
-before recording, the Android Core awaits it before its first `syncState`, and the shared state keeps the last options
-while new routes compute rather than handing the service an empty list. `SetupAction` owns every start and stop: it
-sets the record on a start and clears it on a stop, on-demand SSID suspension included.
+`vpnOptionsProvider` derives the options the service would start with now. The last service observation in
+`androidServiceViewProvider` pairs the held run's ID with its actual options.
+`vpnRouteAddressProvider` subtracts the route list in an isolate when the lists or `bypassPrivateRoute` change.
+A start awaits the options before sync. The shared state keeps the previous options during computation.
+Only a service observation changes the displayed running options and run clock.
 
-`VpnManager` shows the notifier whenever a change leaves `VpnOptions.effective` different from the recorded options.
-Repeated changes refresh the same notifier instead of stacking new ones. Changing a setting back to the running value
-asks for nothing. The tap runs `SetupAction.restartVpn`, only while a run is up: one `restart` command, which the
-service carries out as a stop and a start under a single request. The run time and traffic counters start over when
-that command goes out.
+`VpnManager` compares effective options on a settled, connected run. The banner rechecks the difference and run
+on tap. The tap fixes the effective options, run and Core session. Direct delivery and preload check the same
+target against both the synced and current options. A stale tap leaves preload to finish its own request.
+The host checks the controller and RunId before replacing the native request. A new run gets its own start time.
+A current successful restart receipt resets traffic unless a terminal report already did so.
 
 | `VpnOptions` field     | Taken from                                                    | The service reads it                   |
 |------------------------|---------------------------------------------------------------|----------------------------------------|
@@ -147,9 +146,9 @@ To add a VPN option:
 2. If the service reads it only under a condition, put that condition in `VpnOptions.effective`, which mirrors
    `ServiceController.start` and `VpnService.handleStart`.
 
-The notifier stays off while nothing runs, during on-demand suspension, in safe mode, and on desktop, where
-`VpnManager` is not mounted. When Flutter reattaches to a service that is already running, it records the current
-options, because the service does not report the options it was started with.
+The notice stays off while nothing runs, during on-demand suspension, in safe mode, and on desktop, where
+`VpnManager` is not mounted. An unknown observation retains the last run for display but disables restart until
+the service reports its state again.
 
 ## One Setting, Several Paths
 

@@ -74,7 +74,6 @@ void main() {
           final reason = '$seed $style $brightness';
           final gray = style != ColorStyle.tinted;
           final surfaces = [
-            (scheme.surfaceDim, material.surfaceDim, null),
             (
               scheme.surfaceContainerLowest,
               material.surfaceContainerLowest,
@@ -363,5 +362,4 @@ class _RawRoles {
       _of(MaterialDynamicColors.surfaceContainerLow);
   Color get surfaceContainerLowest =>
       _of(MaterialDynamicColors.surfaceContainerLowest);
-  Color get surfaceDim => _of(MaterialDynamicColors.surfaceDim);
 }

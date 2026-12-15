@@ -145,7 +145,7 @@ void main() {
     await pumpDnsQueries(tester);
 
     expect(find.text('No DNS queries yet'), findsOneWidget);
-    expect(find.text('Select a query'), findsOneWidget);
+    expect(find.text('Capture overview'), findsOneWidget);
 
     await teardownView(tester);
   });
@@ -507,7 +507,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DnsQueryDetailView), findsNothing);
-    expect(find.text('Select a query'), findsOneWidget);
+    expect(find.text('Capture overview'), findsOneWidget);
 
     await teardownView(tester);
   });
@@ -553,7 +553,7 @@ void main() {
 
     expect(find.text('new.test'), findsOneWidget);
     expect(find.byType(DnsQueryDetailView), findsNothing);
-    expect(find.text('Select a query'), findsOneWidget);
+    expect(find.text('Capture overview'), findsOneWidget);
 
     await teardownView(tester);
   });
@@ -571,14 +571,14 @@ void main() {
       of: find.byType(DnsQueryRow),
       matching: find.text('alpha.test'),
     );
-    expect(find.text('Select a query'), findsOneWidget);
+    expect(find.text('Capture overview'), findsOneWidget);
     expect(find.byType(DnsQueryDetailView), findsNothing);
 
     await tester.tap(alphaRow);
     await tester.pumpAndSettle();
 
     expect(find.byType(DnsQueryDetailView), findsOneWidget);
-    expect(find.text('Select a query'), findsNothing);
+    expect(find.text('Capture overview'), findsNothing);
     expect(find.text('DNS details'), findsNothing);
     expect(
       find.descendant(
@@ -591,7 +591,7 @@ void main() {
     await tester.tap(alphaRow);
     await tester.pumpAndSettle();
     expect(find.byType(DnsQueryDetailView), findsNothing);
-    expect(find.text('Select a query'), findsOneWidget);
+    expect(find.text('Capture overview'), findsOneWidget);
 
     await teardownView(tester);
   });

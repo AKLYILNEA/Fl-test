@@ -4,10 +4,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/widgets.dart';
+
+import 'layout.dart';
+import 'system.dart';
 
 /// Subscription servers match it in the User-Agent and the Helper accepts a
 /// Core socket only under a directory of this name.
@@ -37,8 +39,6 @@ const helperProtocolVersionHeader = 'x-flclash-helper-protocol';
 final helperProtocolVersion = Platform.isWindows ? '10' : '7';
 const maxTextScale = 1.4;
 const minTextScale = 0.8;
-
-const watchExecution = false;
 
 const safeModeBuild = bool.fromEnvironment('SAFE_MODE');
 
@@ -87,17 +87,13 @@ const delayTimedOutValue = -1;
 
 const probeTimeoutDuration = Duration(seconds: 10);
 
-/// The window a checked move opens, whose later moves are checked together
-/// when it ends. Outlasts the Core's one-second pick poll, so groups
-/// re-picking on neighbouring polls cost one route check more.
-const probeSettleDuration = Duration(milliseconds: 1500);
-
 /// Spans a config load, whose providers, rule sets and url-test picks land
-/// over a few seconds, so an exit moving with each costs one probe more.
+/// over a few seconds, so a route moving with each costs one probe more.
 const probeThrottleDuration = Duration(seconds: 5);
 
-/// Covers a burst of resets: a network switch reports more than once, and a
-/// launch applies the config and starts the listeners back to back.
+/// Covers a burst of route changes: a network switch reports more than once,
+/// a launch applies the config and starts the listeners back to back, and
+/// groups re-pick one after another.
 const probeMoveSettleDuration = Duration(milliseconds: 300);
 
 /// How long after a failure that came back early a watched probe target is

@@ -6,7 +6,9 @@ use std::io::{BufRead, BufReader, Error, Read, Write};
 #[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
 #[cfg(windows)]
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, BorrowedHandle};
+#[cfg(windows)]
+use std::os::windows::process::{ChildExt, CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
@@ -22,6 +24,8 @@ use windows_sys::Win32::System::JobObjects::{
     SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::{ResumeThread, CREATE_SUSPENDED};
 
 pub(super) const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
 const CORE_EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -200,13 +204,14 @@ unsafe impl Send for CoreJob {}
 
 #[cfg(windows)]
 impl CoreJob {
+    /// The child must start suspended. Success means it resumed only after joining this job.
     pub(super) fn bind(child: &Child) -> Result<Self, Error> {
-        Self::bind_handle(child.as_raw_handle())
+        Self::bind_handles(child.as_raw_handle(), child.main_thread_handle())
     }
 
-    fn bind_handle(process: HANDLE) -> Result<Self, Error> {
-        // SAFETY: plain kernel32 calls on handles this process owns; the job
-        // handle is closed by Drop and the process handle stays with `child`.
+    fn bind_handles(process: HANDLE, main_thread: BorrowedHandle<'_>) -> Result<Self, Error> {
+        // SAFETY: the process and main thread handles are borrowed from `child`.
+        // Drop closes the job handle.
         unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if job.is_null() {
@@ -227,7 +232,13 @@ impl CoreJob {
             if AssignProcessToJobObject(job.0, process) == 0 {
                 return Err(Error::last_os_error());
             }
-            Ok(job)
+            match ResumeThread(main_thread.as_raw_handle()) {
+                1 => Ok(job),
+                u32::MAX => Err(Error::last_os_error()),
+                count => Err(Error::other(format!(
+                    "unexpected Core suspend count: {count}"
+                ))),
+            }
         }
     }
 }
@@ -274,8 +285,14 @@ impl VerifiedCore {
         adopt_core_owner(&mut command)?;
         #[cfg(all(feature = "windows-service", target_os = "windows"))]
         home_owner::apply_home_owner_sid(&mut command, super::windows::core_owner_sid()?)?;
-        command.spawn()
+        spawn_core(&mut command)
     }
+}
+
+fn spawn_core(command: &mut Command) -> Result<Child, Error> {
+    #[cfg(windows)]
+    command.creation_flags(CREATE_SUSPENDED);
+    command.spawn()
 }
 
 fn prepare_core_with<P, J>(
@@ -479,11 +496,7 @@ pub(super) mod test_support {
         };
         #[cfg(not(windows))]
         let mut command = Command::new("true");
-        command
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn placeholder Core")
+        spawn_fixture(&mut command)
     }
 
     pub(in crate::service) fn spawn_running_core() -> Child {
@@ -499,11 +512,12 @@ pub(super) mod test_support {
             command.arg("60");
             command
         };
-        command
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn running Core")
+        spawn_fixture(&mut command)
+    }
+
+    fn spawn_fixture(command: &mut Command) -> Child {
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+        spawn_core(command).expect("spawn Core")
     }
 
     pub(in crate::service) fn managed(session_id: &str, child: Child) -> ManagedCore {
@@ -1077,18 +1091,95 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn closing_the_job_takes_the_core_down_with_the_helper() {
-        let core = managed(SESSION_A, spawn_running_core());
-        let ManagedCore {
-            mut child, _job, ..
-        } = core;
+        use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+        use windows_sys::Win32::System::Threading::SuspendThread;
 
-        drop(_job);
+        let mut child = spawn_running_core();
+        let job = CoreJob::bind(&child).unwrap();
+        let mut member = 0;
+        let queried = unsafe { IsProcessInJob(child.as_raw_handle(), job.0, &mut member) };
+        if queried == 0 || member == 0 {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("Core did not join the Helper's job");
+        }
+        unsafe {
+            let thread = child.main_thread_handle().as_raw_handle();
+            assert_eq!(SuspendThread(thread), 0);
+            assert_eq!(ResumeThread(thread), 1);
+        }
+        drop(job);
 
         let deadline = Instant::now() + CORE_EXIT_TIMEOUT;
         while child.try_wait().unwrap().is_none() {
             assert!(Instant::now() < deadline, "Core outlived its job");
             thread::sleep(CORE_EXIT_POLL_INTERVAL);
         }
+    }
+
+    #[cfg(windows)]
+    fn expect_confinement_failure(bind: impl FnOnce(&Child) -> Result<CoreJob, Error>) -> Error {
+        use std::os::windows::io::AsHandle;
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
+
+        let manager = Mutex::new(CoreManager::new());
+        let child = spawn_running_core();
+        let process = child.as_handle().try_clone_to_owned().unwrap();
+        let mut watched = false;
+        let result = start_managed_core(
+            &manager,
+            SESSION_A.to_owned(),
+            || Ok(()),
+            |()| Ok(child),
+            |child| bind(child),
+            |_| {
+                watched = true;
+                Ok(())
+            },
+            |_| Ok(()),
+        );
+        let state = unsafe { WaitForSingleObject(process.as_raw_handle(), 0) };
+        if state != WAIT_OBJECT_0 {
+            unsafe { TerminateProcess(process.as_raw_handle(), 1) };
+            panic!("failed launch left the Core alive");
+        }
+        assert!(!watched);
+        assert!(is_idle(&manager));
+        let Err(StartFailure::Confine(error)) = result else {
+            panic!("expected confinement failure, got {result:?}");
+        };
+        error
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_assignment_keeps_the_core_suspended_until_termination() {
+        use windows_sys::Win32::System::Threading::SuspendThread;
+
+        let mut count = None;
+        let error = expect_confinement_failure(|child| {
+            let thread = child.main_thread_handle();
+            let result = CoreJob::bind_handles(std::ptr::null_mut(), thread);
+            count = Some(unsafe { SuspendThread(thread.as_raw_handle()) });
+            result
+        });
+        assert_eq!(error.raw_os_error(), Some(6));
+        assert_eq!(count, Some(1));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_core_still_suspended_after_resume_is_terminated() {
+        use windows_sys::Win32::System::Threading::SuspendThread;
+
+        let mut initial = None;
+        let error = expect_confinement_failure(|child| {
+            initial = Some(unsafe { SuspendThread(child.main_thread_handle().as_raw_handle()) });
+            CoreJob::bind(child)
+        });
+        assert_eq!(initial, Some(1));
+        assert_eq!(error.to_string(), "unexpected Core suspend count: 2");
     }
 
     #[cfg(windows)]
@@ -1123,22 +1214,26 @@ mod tests {
             count
         };
 
-        let first_err = CoreJob::bind_handle(std::ptr::null_mut())
+        let mut child = spawn_running_core();
+        let fail = || CoreJob::bind_handles(std::ptr::null_mut(), child.main_thread_handle());
+        let first_err = fail()
             .err()
             .expect("null process handle must fail AssignProcessToJobObject");
         assert_eq!(first_err.raw_os_error(), Some(6));
 
         let before = count_handles();
         for _ in 0..64 {
-            let err = CoreJob::bind_handle(std::ptr::null_mut())
+            let err = fail()
                 .err()
                 .expect("null process handle must fail AssignProcessToJobObject");
             assert_eq!(err.raw_os_error(), Some(6));
         }
         let after = count_handles();
+        child.kill().unwrap();
+        child.wait().unwrap();
         assert_eq!(
             after, before,
-            "failed CoreJob::bind_handle leaked handles: before={before} after={after}"
+            "failed CoreJob::bind_handles leaked handles: before={before} after={after}"
         );
     }
 
@@ -1215,6 +1310,8 @@ mod tests {
     #[test]
     fn a_core_without_standard_input_is_not_given_the_session() {
         let mut child = spawn_placeholder_core();
+        #[cfg(windows)]
+        let _job = CoreJob::bind(&child).unwrap();
 
         assert!(hand_over_session(&mut child, "0123456789abcdef0123456789abcdef").is_err());
         child.wait().unwrap();

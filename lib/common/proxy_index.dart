@@ -1,10 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart' show mergeSort;
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:freezed_annotation/freezed_annotation.dart'
     show EqualUnmodifiableListView;
+
+import 'compute.dart';
+import 'constant.dart';
+import 'search.dart';
 
 const _indexBits = 24;
 const _indexMask = (1 << _indexBits) - 1;

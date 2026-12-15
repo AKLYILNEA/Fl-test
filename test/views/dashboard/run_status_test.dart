@@ -1,7 +1,8 @@
-import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
+import 'package:fl_clash/core/service_probe.dart' show routedOutbound;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -160,10 +161,93 @@ void main() {
   Color glyphColor(WidgetTester tester, Glyph glyph) =>
       tester.widget<GlyphIcon>(find.byGlyph(glyph)).color!;
 
+  testWidgets(
+    'animation leaves semantics and time alone and replay leaves the card idle',
+    (tester) async {
+      container = containerWith(connected: true);
+      final view = container.read(androidServiceViewProvider.notifier);
+      void display(int seq, bool wanted) => view.display(
+        ServiceObservation.fromSnapshot(1, {
+          'seq': seq,
+          'intent': 1,
+          'wanted': wanted,
+          'paused': false,
+          'settled': !wanted,
+        }),
+      );
+      display(1, false);
+      await pumpCard(tester);
+      view.animate(true);
+      await tester.pump();
+      expect(
+        tester.widget<BloomStartToggle>(find.byType(BloomStartToggle)).running,
+        isTrue,
+      );
+      expect(find.byTooltip('Start'), findsOneWidget);
+      expect(container.read(runTimeProvider), isNull);
+      display(2, true);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Stop'), findsOneWidget);
+      expect(container.read(runTimeProvider), isNull);
+      final header = tester.widget<StatusCardHeader>(
+        find.byType(StatusCardHeader),
+      );
+      final card = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(_cardBounds),
+      );
+      card.debugResetMetrics();
+      for (var seq = 3; seq < 13; seq++) {
+        display(seq, true);
+        await tester.pump();
+        expect(
+          tester.widget<StatusCardHeader>(find.byType(StatusCardHeader)),
+          same(header),
+        );
+      }
+      expect(card.debugSymmetricPaintCount, 0);
+      expect(card.debugAsymmetricPaintCount, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      display(13, false);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<BloomStartToggle>(find.byType(BloomStartToggle)).running,
+        isFalse,
+      );
+    },
+  );
+
+  for (final style in StatusCardStyle.values) {
+    for (final paused in [false, true]) {
+      testWidgets(
+        '$style stops a disconnected service even when paused=$paused',
+        (tester) async {
+          container = containerWith(style: style);
+          container.read(coreStatusProvider.notifier).value =
+              CoreStatus.disconnected;
+          container
+              .read(androidServiceViewProvider.notifier)
+              .display(
+                ServiceObservation.fromSnapshot(1, {
+                  'seq': 1,
+                  'intent': 1,
+                  'wanted': true,
+                  'paused': paused,
+                  'settled': paused,
+                }),
+              );
+          await pumpCard(tester);
+          await tester.tap(find.byTooltip(paused ? 'Suspended…' : 'Stop'));
+          await tester.pumpAndSettle();
+          expect(action.requests, [false]);
+        },
+      );
+    }
+  }
+
   testWidgets('the glow repaints itself alone and rests once open', (
     tester,
   ) async {
-    container = containerWith();
+    container = containerWith(connected: true);
     await pumpCard(tester);
     final glow = tester.renderObject<RenderRepaintBoundary>(
       find

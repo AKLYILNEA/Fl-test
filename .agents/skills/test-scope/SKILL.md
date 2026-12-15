@@ -19,7 +19,7 @@ Verify) and `make help`; this skill decides which of them a change runs and wher
 | `services/helper` | `make rust-check` | host; Windows for `--features windows-service` |
 | Concord sources in `concord/` | Concord's own scope, Test Scope in `concord/.agents/commands.md` | host; another platform where Concord's scope says so |
 | the `concord` pointer | `make core-gate`; `dart run tool/generate_concord_tiers.dart`, then `test/features/clash_schema_test.dart`, `test/core/sent_config_golden_test.dart` and `test/core/api/`; root tests that read `concord/`, such as `test/models/` | host |
-| `android/` | compile the touched modules, the JVM unit tests | host; a device or emulator for system callbacks such as always-on VPN, revoke, the permission UI, rapid start and stop |
+| `android/` | compile the touched modules, the JVM unit tests; `make rust-check` for `android/core/jni` | host; a device or emulator for system callbacks such as always-on VPN, revoke, the permission UI, rapid start and stop |
 | `linux/`, `macos/`, `windows/`, `plugins/*/{linux,macos,windows}` | `flutter build <platform> --debug` | that platform |
 | `tool/` scripts, `Makefile` | `test/tool/` | host |
 | `tool/package.dart` and packaging config | `test/tool/`, a `DRY=1` package target | host; that platform for a real package |
