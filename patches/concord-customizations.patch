@@ -2134,6 +2134,46 @@ index 00000000..71d90476
 +        Some(self.peer)
 +    }
 +}
+diff --git a/crates/proxy/src/server/mieru/stream.rs b/crates/proxy/src/server/mieru/stream.rs
+index 077beb06..5e72f107 100644
+--- a/crates/proxy/src/server/mieru/stream.rs
++++ b/crates/proxy/src/server/mieru/stream.rs
+@@ -278,7 +278,7 @@ async fn start_underlay(
+         cx: cx.clone(),
+     };
+     let writer = FrameWriter::new(&authed.key, &end.user, shared.pattern.clone());
+-    let (underlay, queue) = Underlay::new(end, &cx.tasks);
++    let (underlay, queue) = Underlay::new(end, &cx.tasks, None);
+     if !open_server_session(&underlay, authed.first_id, authed.first_payload).await {
+         return;
+     }
+@@ -369,7 +369,7 @@ mod tests {
+     #[tokio::test]
+     async fn the_idle_timeout_ends_an_underlay_whose_write_is_stuck() {
+         let (end, tasks) = accepted(Some(Duration::from_millis(50)));
+-        let (underlay, queue) = Underlay::new(end, &tasks);
++        let (underlay, queue) = Underlay::new(end, &tasks, None);
+         let (conn, _unread) = tokio::io::duplex(1);
+         let pattern = Arc::new(Pattern::parse("").unwrap());
+         let writer = FrameWriter::new(&[7; 32], "alice", pattern);
+@@ -383,7 +383,7 @@ mod tests {
+     #[tokio::test(start_paused = true)]
+     async fn the_idle_timeout_counts_each_write_that_takes_bytes() {
+         let (end, tasks) = accepted(Some(Duration::from_millis(200)));
+-        let (underlay, queue) = Underlay::new(end, &tasks);
++        let (underlay, queue) = Underlay::new(end, &tasks, None);
+         let (conn, mut peer) = tokio::io::duplex(64);
+         let pattern = Arc::new(Pattern::parse("").unwrap());
+         let writer = FrameWriter::new(&[7; 32], "alice", pattern);
+@@ -417,7 +417,7 @@ mod tests {
+     #[tokio::test]
+     async fn opening_sessions_waits_for_a_place_in_the_writer_queue() {
+         let (end, tasks) = accepted(None);
+-        let (underlay, _queue) = Underlay::new(end, &tasks);
++        let (underlay, _queue) = Underlay::new(end, &tasks, None);
+         let places = underlay.sender().max_capacity();
+         let mut opened = 0;
+         for id in 1..=2 * places as u32 {
 diff --git a/crates/proxy/src/shadowquic/mod.rs b/crates/proxy/src/shadowquic/mod.rs
 index 5e928188..b1789732 100644
 --- a/crates/proxy/src/shadowquic/mod.rs
