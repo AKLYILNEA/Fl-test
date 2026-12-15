@@ -2304,10 +2304,10 @@ index 00000000..61e98b1d
 +}
 diff --git a/crates/proxy/src/sntp_eclipse/stream.rs b/crates/proxy/src/sntp_eclipse/stream.rs
 new file mode 100644
-index 00000000..8faf2433
+index 00000000..3f8c13c7
 --- /dev/null
 +++ b/crates/proxy/src/sntp_eclipse/stream.rs
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,318 @@
 +use std::io;
 +use std::pin::Pin;
 +use std::task::{Context, Poll, ready};
@@ -2621,8 +2621,10 @@ index 00000000..8faf2433
 +    }
 +}
 +
-+impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static> Stream for SntpStream<S> {
-+    concord_common::stream_policy!(default: all);
++impl<S: AsyncRead + AsyncWrite + Stream + Send + Unpin + 'static> Stream for SntpStream<S> {
++    concord_common::stream_policy!(inner;
++        forward: peer_addr;
++        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, into_tcp, needs_handshake, direct, into_split);
 +}
 diff --git a/crates/proxy/src/sntp_eclipse/udp.rs b/crates/proxy/src/sntp_eclipse/udp.rs
 new file mode 100644
