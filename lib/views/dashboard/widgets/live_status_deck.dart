@@ -162,15 +162,19 @@ class LiveStatusRoute extends PopupRoute<void>
     with AlertMotionRouteMixin<void> {
   LiveStatusRoute({
     required this.anchor,
-    required this.watch,
+    required this.separateCore,
     required this.barrierColor,
     required this.barrierLabel,
+    this.statuses,
   });
 
   /// The bar button, in the navigator's coordinates.
   final Rect anchor;
 
-  final WatchStatuses watch;
+  final bool separateCore;
+
+  /// What the deck shows in place of the live statuses.
+  final List<LiveStatus>? statuses;
 
   @override
   final Color barrierColor;
@@ -198,7 +202,8 @@ class LiveStatusRoute extends PopupRoute<void>
   ) {
     return LayoutBuilder(
       builder: (context, constraints) => LiveStatusDeck(
-        watch: watch,
+        separateCore: separateCore,
+        statuses: statuses,
         placement: _placementOf(context, constraints.biggest, anchor: anchor),
       ),
     );
@@ -213,13 +218,16 @@ typedef _Placed = ({LiveStatus status, _Slot slot, bool leaving});
 class LiveStatusDeck extends ConsumerStatefulWidget {
   const LiveStatusDeck({
     super.key,
-    required this.watch,
+    required this.separateCore,
     required this.placement,
+    this.statuses,
   });
 
-  final WatchStatuses watch;
+  final bool separateCore;
 
   final DeckPlacement placement;
+
+  final List<LiveStatus>? statuses;
 
   @override
   ConsumerState<LiveStatusDeck> createState() => _LiveStatusDeckState();
@@ -584,7 +592,9 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
 
   @override
   Widget build(BuildContext context) {
-    final statuses = widget.watch(ref);
+    final statuses =
+        widget.statuses ??
+        watchLiveStatuses(ref, separateCore: widget.separateCore);
     _follow(statuses);
     final colorScheme = context.colorScheme;
     final appLocalizations = context.appLocalizations;

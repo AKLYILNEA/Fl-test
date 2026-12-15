@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:rust_api/rust_api.dart' as rust_api;
 
+export 'package:fl_clash/core/desktop/privilege.dart' show Windows;
+
 typedef ProcessRunner =
     Future<ProcessResult> Function(String executable, List<String> arguments);
 

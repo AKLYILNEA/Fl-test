@@ -73,12 +73,6 @@ class _TextContent implements EditorContent {
   Future<Uint8List> readBytes() async => utf8.encode(_text);
 }
 
-class EditorSaved {
-  final Object? result;
-
-  const EditorSaved([this.result]);
-}
-
 /// [load] runs as the page mounts; open files in it with [openEditorFile].
 class EditorPage extends ConsumerStatefulWidget {
   final String title;
@@ -90,10 +84,14 @@ class EditorPage extends ConsumerStatefulWidget {
   /// Applied to what opens as one edit, which leaves it to save and undo.
   final String Function(String text)? edit;
 
-  /// Return null to keep editing after cancellation or failed validation.
-  final FutureOr<EditorSaved?> Function(String title, EditorContent content)?
+  /// A returned future is the save still running: until it completes the
+  /// page takes no second save and no pointer.
+  final FutureOr<void> Function(
+    BuildContext context,
+    String title,
+    EditorContent content,
+  )?
   onSave;
-  final Future<bool?> Function()? confirmSave;
 
   /// Asked only when the text or the title has changed.
   final Future<bool> Function(
@@ -113,7 +111,6 @@ class EditorPage extends ConsumerStatefulWidget {
     this.titleEditable = false,
     this.edit,
     this.onSave,
-    this.confirmSave,
     this.onPop,
     this.readOnly,
     this.language = Language.yaml,
@@ -216,7 +213,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _syncBarState();
     final edit = widget.edit;
     if (controller != null && edit != null) {
-      unawaited(controller.trackEdit(_applyEdit(controller, edit)));
+      unawaited(_applyEdit(controller, edit));
     }
   }
 
@@ -224,10 +221,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
     CodeForgeController controller,
     String Function(String text) edit,
   ) async {
-    final version = controller.contentVersion;
     final document = await CodeForgeDocument.fromText(edit(controller.text));
     if (mounted && _editor?.controller == controller) {
-      controller.replaceDocument(document, expectedVersion: version);
+      controller.replaceDocument(document);
     }
     document.dispose();
   }
@@ -303,74 +299,47 @@ class _EditorPageState extends ConsumerState<EditorPage>
       return;
     }
     _commitComposing();
-    if (!_isDirty && _editor?.controller?.hasPendingEdits != true) {
+    if (!_isDirty) {
       return;
     }
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) {
       Navigator.of(context).popUntil((above) => above == route);
     }
-    unawaited(_finish());
+    final saved = onSave(
+      context,
+      _titleController.text,
+      _EditedContent(_editor!.controller!),
+    );
+    if (saved is! Future<void>) {
+      return;
+    }
+    setState(() => _saving = true);
+    unawaited(
+      saved.whenComplete(() {
+        if (mounted) setState(() => _saving = false);
+      }),
+    );
   }
 
-  void _close([Object? result]) {
-    if (!mounted) return;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    if (route.isCurrent) {
-      route.navigator!.pop(result);
-    } else {
-      route.navigator!.removeRoute(route, result);
+  Future<bool> _handlePop(BuildContext context) async {
+    final onPop = widget.onPop;
+    _commitComposing();
+    if (onPop == null || !_isDirty) {
+      return true;
     }
-  }
-
-  Future<bool> _finish({bool back = false}) async {
-    if (_saving) return false;
-    final controller = _editor?.controller;
-    if (controller == null) return back;
-    if (back) _commitComposing();
-    void setSaving(bool saving) {
-      controller.readOnly = readOnly || saving;
-      setState(() => _saving = saving);
-    }
-
-    setSaving(true);
-    try {
-      if (controller.hasPendingEdits) await controller.waitForEdits();
-      if (!mounted || _editor?.controller != controller) return false;
-      if (!_isDirty) {
-        if (back) _close();
-        return false;
-      }
-      final body = _EditedContent(controller);
-      final title = _titleController.text;
-      if (back) {
-        final onPop = widget.onPop;
-        if (onPop != null || widget.onSave == null) {
-          if (await onPop?.call(context, title, body) ?? true) _close();
-          return false;
-        }
-        final save = await (widget.confirmSave ?? dialogs.showSaveChanges)();
-        if (save == false) _close();
-        if (!mounted || save != true) return false;
-      }
-      final saved = await widget.onSave!(title, body);
-      if (saved != null) _close(saved.result);
-      return false;
-    } finally {
-      if (mounted && ModalRoute.of(context)?.isActive != false) {
-        setSaving(false);
-      }
-    }
+    final res = await onPop(
+      context,
+      _titleController.text,
+      _EditedContent(_editor!.controller!),
+    );
+    return res && context.mounted;
   }
 
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final isReady = _document != null;
-    final canUndo = !_saving && _barState.canUndo;
-    final canRedo = !_saving && _barState.canRedo;
-    final container = ProviderScope.containerOf(context, listen: false);
     final lineWrap = ref.watch(
       appSettingProvider.select((state) => state.editorLineWrap),
     );
@@ -378,7 +347,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       appSettingProvider.select((state) => state.editorFontSize),
     );
     return PopGuard(
-      onPop: (_) => _finish(back: true),
+      onPop: _handlePop,
       child: CallbackShortcuts(
         bindings: {
           _saveShortcut: _handleSave,
@@ -390,7 +359,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
           child: Scaffold(
             titleWidget: _EditorTitleField(
               controller: _titleController,
-              enabled: widget.titleEditable && !_saving,
+              enabled: widget.titleEditable,
             ),
             iconActions: [
               IconButtonData(
@@ -412,12 +381,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
               PopupMenuItem(
                 glyph: AppGlyphs.undo,
                 label: appLocalizations.undo,
-                onPressed: canUndo ? _undoController.undo : null,
+                onPressed: _barState.canUndo ? _undoController.undo : null,
               ),
               PopupMenuItem(
                 glyph: AppGlyphs.redo,
                 label: appLocalizations.redo,
-                onPressed: canRedo ? _undoController.redo : null,
+                onPressed: _barState.canRedo ? _undoController.redo : null,
               ),
               PopupMenuItem(
                 glyph: AppGlyphs.textSize,
@@ -432,7 +401,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                           appLocalizations.extraLarge,
                       },
                       checked: size == fontSize,
-                      onPressed: () => container
+                      onPressed: () => ref
                           .read(appSettingProvider.notifier)
                           .update(
                             (state) => state.copyWith(editorFontSize: size),
@@ -444,7 +413,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                 glyph: AppGlyphs.wrap,
                 label: appLocalizations.lineWrap,
                 checked: lineWrap,
-                onPressed: () => container
+                onPressed: () => ref
                     .read(appSettingProvider.notifier)
                     .update(
                       (state) => state.copyWith(editorLineWrap: !lineWrap),
@@ -458,7 +427,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                 document: _document,
                 language: widget.language,
                 schema: widget.schema,
-                readOnly: readOnly || _saving,
+                readOnly: readOnly,
                 undoController: _undoController,
                 onReady: _handleReady,
               ),

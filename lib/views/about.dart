@@ -158,21 +158,7 @@ class _AboutViewState extends ConsumerState<AboutView>
   }
 
   Future<void> _checkUpdate(BuildContext context) async {
-    if (ref.read(loadingProvider(LoadingTag.checkUpdate))) return;
-    final commonAction = ref.read(commonActionProvider.notifier);
-    final result = await globalState.loadingRun(
-      () async => (
-        release: await request.checkForUpdate(
-          ref.read(appSettingProvider).updateChannel,
-        ),
-      ),
-      title: context.appLocalizations.checkUpdate,
-      tag: LoadingTag.checkUpdate,
-    );
-    if (result == null) return;
-    unawaited(
-      commonAction.checkUpdateResultHandle(data: result.release, isUser: true),
-    );
+    await ref.read(updateActionProvider.notifier).checkUpdate(user: true);
   }
 
   Widget _buildLinkItem({
@@ -193,46 +179,10 @@ class _AboutViewState extends ConsumerState<AboutView>
     );
   }
 
-  Widget _buildMoreSection(
-    BuildContext context,
-    Widget Function(Glyph) buildLeading,
-  ) {
-    final appLocalizations = context.appLocalizations;
-    return generateSection(
-      title: appLocalizations.more,
-      items: [
-        _buildLinkItem(
-          leading: buildLeading(AppGlyphs.code),
-          title: appLocalizations.project,
-          url: 'https://github.com/$repository',
-          label: 'github.com/$repository',
-        ),
-        _buildLinkItem(
-          leading: buildLeading(AppGlyphs.cpu),
-          title: appLocalizations.core,
-          url: 'https://github.com/concord-net/concord',
-          label: 'github.com/concord-net/concord',
-        ),
-        _buildLinkItem(
-          leading: buildLeading(AppGlyphs.layers),
-          title: appLocalizations.ui,
-          url: 'https://github.com/chen08209/prism_ui',
-          label: 'github.com/chen08209/prism_ui',
-        ),
-        _buildLinkItem(
-          leading: buildLeading(AppGlyphs.send),
-          title: 'Telegram',
-          url: 'https://t.me/FlClash',
-          label: 't.me/FlClash',
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final isLoading = ref.watch(loadingProvider(LoadingTag.checkUpdate));
+    final isLoading = ref.watch(appUpdateStateProvider) is UpdateChecking;
     final badgeRowHeight = _LinkBadge.rowHeightOf(context);
     final colorScheme = context.colorScheme;
     final isDark = colorScheme.brightness == Brightness.dark;

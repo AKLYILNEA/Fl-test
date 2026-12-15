@@ -89,6 +89,12 @@ class GlobalState {
     configCountsNotifier.value = lastConfigCounts;
   }
 
+  void addLog(Log log) {
+    if (isAttach) {
+      container.read(logsProvider.notifier).add(log);
+    }
+  }
+
   String get ua => container
       .read(patchClashConfigProvider.select((state) => state.globalUa))
       .takeFirstValid([packageInfo.ua]);

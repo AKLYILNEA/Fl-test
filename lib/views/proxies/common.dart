@@ -17,6 +17,14 @@ double listHeaderHeightOf(Measure measure) =>
 
 double get listHeaderHeight => listHeaderHeightOf(globalState.measure);
 
+int getGroupColumns(ViewMode mode, double width, double gap) {
+  const minWidth = 360.0;
+  const maxColumns = 3;
+  return mode == ViewMode.mobile
+      ? 1
+      : ((width + gap) / (minWidth + gap)).floor().clamp(1, maxColumns);
+}
+
 double getItemHeight(ProxyCardType proxyCardType, [Measure? measure]) {
   final resolvedMeasure = measure ?? globalState.measure;
   final baseHeight =
@@ -37,19 +45,23 @@ double getItemHeight(ProxyCardType proxyCardType, [Measure? measure]) {
 double getRowExtent(ProxyCardType proxyCardType, [Measure? measure]) =>
     getItemHeight(proxyCardType, measure) + proxyGridSpacing;
 
-double groupOffset({
-  required List<Group> groups,
-  required String groupName,
-  required int groupColumns,
-  required double Function(Group) extentOf,
-}) {
-  final target = groups.indexWhere((group) => group.name == groupName);
-  if (target < groupColumns) return 0;
-  var offset = 0.0;
-  for (var i = target % groupColumns; i < target; i += groupColumns) {
-    offset += extentOf(groups[i]);
+class GroupOffsets {
+  const GroupOffsets(this.groups, this.offsets);
+
+  static const empty = GroupOffsets(<Group>[], <double>[]);
+
+  final List<Group> groups;
+  final List<double> offsets;
+
+  bool get isEmpty => offsets.isEmpty;
+
+  double offsetOf(String groupName) {
+    final index = groups.indexWhere((group) => group.name == groupName);
+    if (index < 0 || index >= offsets.length) {
+      return 0;
+    }
+    return offsets[index];
   }
-  return offset;
 }
 
 double? selectedRowOffset({
