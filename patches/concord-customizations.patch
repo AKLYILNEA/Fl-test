@@ -1,5 +1,17 @@
+diff --git a/.agents/reference-choices.md b/.agents/reference-choices.md
+index 69f9b019..a3810c9d 100644
+--- a/.agents/reference-choices.md
++++ b/.agents/reference-choices.md
+@@ -1863,6 +1863,7 @@ tunables. `module::*` covers every constant in that module and its submodules th
+ | `proxy::naive::h2::MAX_WINDOW` | HTTP/2's largest flow-control window, 2^31 - 1 (RFC 9113 §6.9.1) |
+ | `proxy::naive::padding::*` | NaiveProxy padding protocol Variant1 (naiveproxy `d04efe1e`): frame header of a 16-bit payload length and an 8-bit padding length, 3 bytes (`src/net/tools/naive/naive_padding_framer.h:15-20`); padding at most 255; payload at most 65535 (`:28`, `:30` for the padding) and one write at most kMaxBufferSize = 64 KiB (`naive_padding_socket.cc:19`); only the first kFirstPaddings = 8 frames each way are padded (`naive_padding_socket.cc:20`); a client write under 100 bytes pads from 255 - len to 255 (`naive_padding_socket.cc:196-205`); a client frame of 201 to 1023 bytes goes out in writes of 100 to 200 bytes (`naive_padding_socket.cc:255-258`) |
+ | `proxy::naive::request::*` | NaiveProxy `padding` request header (naiveproxy `d04efe1e`): 16 to 32 characters, the first up to 16 picked by 4 random bits each from the first 17 printable characters, by code, that HPACK's Huffman code spends at least 8 bits on, the rest the 17th (`src/net/tools/naive/padding_utils.cc:18-46`, `naive_proxy_delegate.cc:64-66`) |
++| `proxy::sntp_eclipse::cipher::HEADER_LEN`, `proxy::sntp_eclipse::cipher::TAG_LEN`, `proxy::sntp_eclipse::cipher::MAX_FRAME_PLAINTEXT` | SNTP `sntp-eclipse-v3-native-1` framing (`SNTPCore 3.0.21` `transport/titannative/wire.go`): a 2-byte big-endian encrypted payload length plus the 16-byte XChaCha20-Poly1305 tag is the 18-byte header; seal accepts plaintext up to 0x3ffe bytes |
+ | `proxy::openvpn::config::MIN_MTU` | IPv6 minimum link MTU 1280, RFC 8200 §5, as `proxy::wireguard::config::MIN_MTU` |
+ | `proxy::openvpn::data::BLOCK` | AES block size 16 (FIPS 197 §3.1), the CBC IV and padding unit; mihomo DataChannelCBCIVSize = aes.BlockSize (`transport/openvpn/data.go:25`) |
+ | `proxy::openvpn::data::IMPLICIT_IV` | OpenVPN AEAD nonce = packet id (4) ‖ the first 8 bytes of the implicit IV from the key block; mihomo DataChannelIVSize = 12 (`transport/openvpn/data.go:24`) |
 diff --git a/Cargo.lock b/Cargo.lock
-index 3ab20e53..ff8818f3 100644
+index 3ab20e53..ebbc1a94 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -1120,6 +1120,7 @@ dependencies = [
@@ -19,7 +31,23 @@ index 3ab20e53..ff8818f3 100644
   "http",
   "http-body-util",
   "hyper",
-@@ -1638,9 +1641,12 @@ dependencies = [
+@@ -1402,6 +1405,7 @@ dependencies = [
+  "h3-quinn",
+  "hex",
+  "hickory-proto",
++ "hkdf",
+  "hmac 0.13.0",
+  "http",
+  "http-body-util",
+@@ -1436,6 +1440,7 @@ dependencies = [
+  "tracing",
+  "tun-rs",
+  "uuid",
++ "x25519-dalek 2.0.1",
+  "x509-parser",
+ ]
+ 
+@@ -1638,9 +1643,12 @@ dependencies = [
   "concord-tls",
   "dashmap",
   "hex",
@@ -32,6 +60,19 @@ index 3ab20e53..ff8818f3 100644
   "tokio",
   "tokio-util",
   "tracing",
+diff --git a/Cargo.toml b/Cargo.toml
+index 6c8fc3d0..5d5bbe0b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -144,6 +144,8 @@ sha1 = "0.11"
+ sha2 = "0.11"
+ md-5 = "0.11"
+ hmac = "0.13"
++hkdf = "0.13"
++x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+ blake2 = "0.11"
+ blake3 = "1"
+ aes = "0.9"
 diff --git a/bins/android/src/lib.rs b/bins/android/src/lib.rs
 index 9c950478..343ba976 100644
 --- a/bins/android/src/lib.rs
@@ -432,6 +473,118 @@ index 428ec920..46b5a7d3 100644
          })
      }
  
+diff --git a/crates/common/src/outbound.rs b/crates/common/src/outbound.rs
+index 47f2ad2e..9fdac7eb 100644
+--- a/crates/common/src/outbound.rs
++++ b/crates/common/src/outbound.rs
+@@ -47,6 +47,7 @@ pub enum OutboundKind {
+     AnyTls,
+     ShadowQuic,
+     Naive,
++    SntpEclipse,
+ }
+ 
+ impl OutboundKind {
+@@ -81,6 +82,7 @@ impl OutboundKind {
+             OutboundKind::AnyTls => "AnyTLS",
+             OutboundKind::ShadowQuic => "ShadowQuic",
+             OutboundKind::Naive => "Naive",
++            OutboundKind::SntpEclipse => "SNTP",
+         }
+     }
+ 
+@@ -120,7 +122,8 @@ impl OutboundKind {
+             | OutboundKind::Mieru
+             | OutboundKind::AnyTls
+             | OutboundKind::ShadowQuic
+-            | OutboundKind::Naive => false,
++            | OutboundKind::Naive
++            | OutboundKind::SntpEclipse => false,
+         }
+     }
+ }
+diff --git a/crates/config/src/proxy/parse.rs b/crates/config/src/proxy/parse.rs
+index 87dce954..578fc8e1 100644
+--- a/crates/config/src/proxy/parse.rs
++++ b/crates/config/src/proxy/parse.rs
+@@ -51,6 +51,7 @@ pub const T1_PROXY_TYPES: &[&str] = &[
+     "rematch",
+     "gost-relay",
+     "naive",
++    "sntp-eclipse",
+ ];
+ pub const T2_PROXY_TYPES: &[&str] = &["tailscale", "easytier", "zerotier", "sudoku", "trusttunnel"];
+ 
+@@ -197,6 +198,7 @@ fn parse_typed(
+         "hysteria" => ProxyKind::Hysteria(Box::new(parse_hysteria(f, caps)?)),
+         "ssr" => ProxyKind::Ssr(parse_ssr(f)?),
+         "snell" => ProxyKind::Snell(parse_snell(f)?),
++        "sntp-eclipse" => ProxyKind::SntpEclipse(Box::new(parse_sntp_eclipse(f)?)),
+         "mieru" => ProxyKind::Mieru(parse_mieru(f)?),
+         "ssh" => ProxyKind::Ssh(parse_ssh(f)?),
+         "shadowquic" => ProxyKind::ShadowQuic(Box::new(parse_shadowquic(f)?)),
+@@ -554,6 +556,17 @@ fn parse_snell(f: &mut Fields<'_>) -> R<SnellOpts> {
+     Ok(out)
+ }
+ 
++fn parse_sntp_eclipse(f: &mut Fields<'_>) -> R<SntpEclipseOpts> {
++    let (server, port) = server_port(f)?;
++    Ok(SntpEclipseOpts {
++        server,
++        port,
++        mode: f.string("mode")?,
++        uuid: f.req_string("uuid")?,
++        server_public_key: f.req_string("server-public-key")?,
++    })
++}
++
+ fn parse_mieru(f: &mut Fields<'_>) -> R<MieruOpts> {
+     let server = f.req_string("server")?;
+     let port = f.u16("port")?;
+diff --git a/crates/config/src/proxy/types.rs b/crates/config/src/proxy/types.rs
+index 5e8fe790..f98ea876 100644
+--- a/crates/config/src/proxy/types.rs
++++ b/crates/config/src/proxy/types.rs
+@@ -597,6 +597,15 @@ pub struct SnellOpts {
+     pub client_fingerprint: String,
+ }
+ 
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct SntpEclipseOpts {
++    pub server: String,
++    pub port: u16,
++    pub mode: String,
++    pub uuid: String,
++    pub server_public_key: String,
++}
++
+ #[derive(Clone, Debug, Default, PartialEq, Eq)]
+ pub struct MieruOpts {
+     pub server: String,
+@@ -677,6 +686,7 @@ pub enum ProxyKind {
+     Ssh(SshOpts),
+     ShadowQuic(Box<ShadowQuicOpts>),
+     Naive(Box<NaiveOpts>),
++    SntpEclipse(Box<SntpEclipseOpts>),
+ }
+ 
+ impl ProxyKind {
+@@ -706,6 +716,7 @@ impl ProxyKind {
+             ProxyKind::Ssh(_) => "ssh",
+             ProxyKind::ShadowQuic(_) => "shadowquic",
+             ProxyKind::Naive(_) => "naive",
++            ProxyKind::SntpEclipse(_) => "sntp-eclipse",
+         }
+     }
+ 
+@@ -736,6 +747,7 @@ impl ProxyKind {
+             ProxyKind::Ssh(o) => Some((&o.server, o.port)),
+             ProxyKind::ShadowQuic(o) => Some((&o.server, o.port)),
+             ProxyKind::Naive(o) => Some((&o.server, o.port)),
++            ProxyKind::SntpEclipse(o) => Some((&o.server, o.port)),
+         }
+     }
+ }
 diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
 index 122c738d..cbe4d2cd 100644
 --- a/crates/engine/Cargo.toml
@@ -1570,6 +1723,1111 @@ index 8d40e235..7b63b76d 100644
  mod config;
  mod live;
  mod mesh;
+diff --git a/crates/proxy/Cargo.toml b/crates/proxy/Cargo.toml
+index 953f21a4..9b6bac11 100644
+--- a/crates/proxy/Cargo.toml
++++ b/crates/proxy/Cargo.toml
+@@ -54,6 +54,8 @@ sha2 = { workspace = true }
+ shake = { workspace = true }
+ md-5 = { workspace = true }
+ hmac = { workspace = true }
++hkdf = { workspace = true }
++x25519-dalek = { workspace = true }
+ blake2 = { workspace = true }
+ blake3 = { workspace = true }
+ aes = { workspace = true }
+diff --git a/crates/proxy/src/build.rs b/crates/proxy/src/build.rs
+index 9d4b4545..f7760eb6 100644
+--- a/crates/proxy/src/build.rs
++++ b/crates/proxy/src/build.rs
+@@ -52,5 +52,6 @@ fn build_kind(def: &ProxyDef, ctx: &BuildCtx) -> Result<Arc<dyn Outbound>, Build
+         ProxyKind::Ssh(opts) => crate::ssh::build(def, opts, ctx),
+         ProxyKind::ShadowQuic(opts) => crate::shadowquic::build(def, opts, ctx),
+         ProxyKind::Mieru(opts) => crate::mieru::build(def, opts, ctx),
++        ProxyKind::SntpEclipse(opts) => crate::sntp_eclipse::build(def, opts, ctx),
+     }
+ }
+diff --git a/crates/proxy/src/capabilities.rs b/crates/proxy/src/capabilities.rs
+index e5881a1a..772e07e1 100644
+--- a/crates/proxy/src/capabilities.rs
++++ b/crates/proxy/src/capabilities.rs
+@@ -58,6 +58,11 @@ mod tests {
+                 "cipher": "aes-128-cfb", "password": "p", "obfs": "plain", "protocol": "origin"
+             }),
+             "snell" => json!({"psk": "p"}),
++            "sntp-eclipse" => json!({
++                "mode": "sntp-eclipse-v3-native-1",
++                "uuid": "u",
++                "server-public-key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
++            }),
+             "ssh" => json!({"username": "u", "password": "p"}),
+             "mieru" => json!({"transport": "TCP", "username": "u", "password": "p"}),
+             _ => json!({}),
+diff --git a/crates/proxy/src/lib.rs b/crates/proxy/src/lib.rs
+index 82759915..6a5ddc5c 100644
+--- a/crates/proxy/src/lib.rs
++++ b/crates/proxy/src/lib.rs
+@@ -29,6 +29,7 @@ mod session_slot;
+ mod shadowquic;
+ mod smux;
+ mod snell;
++mod sntp_eclipse;
+ mod socks5;
+ mod ss;
+ mod ssh;
+diff --git a/crates/proxy/src/sntp_eclipse/cipher.rs b/crates/proxy/src/sntp_eclipse/cipher.rs
+new file mode 100644
+index 00000000..af281108
+--- /dev/null
++++ b/crates/proxy/src/sntp_eclipse/cipher.rs
+@@ -0,0 +1,293 @@
++use std::io;
++
++use chacha20poly1305::aead::{Aead, KeyInit, Payload};
++use chacha20poly1305::{XChaCha20Poly1305, XNonce};
++use hkdf::Hkdf;
++use rand::{Rng, RngExt};
++use sha2::{Digest, Sha256};
++use x25519_dalek::{PublicKey, StaticSecret};
++
++/// The KDF domain, including the slash the official core appends to the mode name.
++pub(crate) const KDF_DOMAIN: &[u8] = b"sntp-eclipse-v3-native-1/";
++pub(crate) const MAX_FRAME_PLAINTEXT: usize = 0x3FFE;
++pub(crate) const HEADER_LEN: usize = 18;
++const TAG_LEN: usize = 16;
++
++/// One direction of the sntp-eclipse channel.
++///
++/// Every frame has an encrypted two-byte length header followed by an encrypted
++/// payload. The two directions use separate keys derived from the same HKDF
++/// output, and each direction keeps a frame counter that is part of the nonce.
++pub(crate) struct FrameCipher {
++    header: XChaCha20Poly1305,
++    payload: XChaCha20Poly1305,
++    counter: u64,
++    failed: bool,
++}
++
++impl FrameCipher {
++    fn new(header_key: &[u8; 32], payload_key: &[u8; 32]) -> io::Result<Self> {
++        let header = XChaCha20Poly1305::new_from_slice(header_key)
++            .map_err(|_| io::Error::other("sntp-eclipse header key error"))?;
++        let payload = XChaCha20Poly1305::new_from_slice(payload_key)
++            .map_err(|_| io::Error::other("sntp-eclipse payload key error"))?;
++        Ok(Self {
++            header,
++            payload,
++            counter: 0,
++            failed: false,
++        })
++    }
++
++    fn fail(&mut self, message: impl Into<String>) -> io::Error {
++        self.failed = true;
++        io::Error::other(message.into())
++    }
++
++    fn nonce(counter: u64) -> io::Result<[u8; 24]> {
++        let mut nonce = [0u8; 24];
++        let tail = nonce
++            .get_mut(16..)
++            .ok_or_else(|| io::Error::other("invalid nonce"))?;
++        tail.copy_from_slice(&counter.to_be_bytes());
++        Ok(nonce)
++    }
++
++    pub(crate) fn seal(&mut self, plaintext: &[u8], aad: &[u8]) -> io::Result<Vec<u8>> {
++        if self.failed {
++            return Err(io::Error::other("sntp-eclipse cipher is failed"));
++        }
++        if self.counter == u64::MAX {
++            return Err(self.fail("sntp-eclipse frame counter exhausted"));
++        }
++        if plaintext.len() > MAX_FRAME_PLAINTEXT {
++            return Err(self.fail("sntp-eclipse frame too large"));
++        }
++        let max_padding = MAX_FRAME_PLAINTEXT
++            .saturating_sub(plaintext.len())
++            .min(0xFF);
++        let padding = if max_padding == 0 {
++            0
++        } else {
++            usize::try_from(rand::rng().random_range(0..=max_padding))
++                .map_err(|_| io::Error::other("invalid padding"))?
++        };
++        let mut inner = Vec::with_capacity(2 + plaintext.len() + padding);
++        let length = u16::try_from(plaintext.len())
++            .map_err(|_| self.fail("sntp-eclipse frame too large"))?;
++        inner.extend_from_slice(&length.to_be_bytes());
++        inner.extend_from_slice(plaintext);
++        let padding_start = inner.len();
++        inner.resize(padding_start + padding, 0);
++        if padding > 0 {
++            let tail = inner
++                .get_mut(padding_start..)
++                .ok_or_else(|| self.fail("sntp-eclipse padding error"))?;
++            rand::rng().fill_bytes(tail);
++        }
++        let payload_cipher_len = inner
++            .len()
++            .checked_add(TAG_LEN)
++            .and_then(|length| u16::try_from(length).ok())
++            .ok_or_else(|| self.fail("sntp-eclipse frame too large"))?;
++        let header_plain = payload_cipher_len.to_be_bytes();
++        let nonce = Self::nonce(self.counter)?;
++        let nonce_ref = XNonce::from(nonce);
++        let header_cipher = self
++            .header
++            .encrypt(
++                &nonce_ref,
++                Payload {
++                    msg: &header_plain,
++                    aad,
++                },
++            )
++            .map_err(|_| self.fail("sntp-eclipse header encryption failed"))?;
++        if header_cipher.len() != HEADER_LEN {
++            return Err(self.fail("sntp-eclipse header length error"));
++        }
++        let mut payload_aad = Vec::with_capacity(aad.len() + header_cipher.len());
++        payload_aad.extend_from_slice(aad);
++        payload_aad.extend_from_slice(&header_cipher);
++        let payload_cipher = self
++            .payload
++            .encrypt(
++                &nonce_ref,
++                Payload {
++                    msg: &inner,
++                    aad: &payload_aad,
++                },
++            )
++            .map_err(|_| self.fail("sntp-eclipse payload encryption failed"))?;
++        let mut out = Vec::with_capacity(header_cipher.len() + payload_cipher.len());
++        out.extend_from_slice(&header_cipher);
++        out.extend_from_slice(&payload_cipher);
++        self.counter = self.counter.saturating_add(1);
++        Ok(out)
++    }
++
++    /// Opens the header and returns the length of the encrypted payload that follows.
++    /// The counter is advanced only after `open_payload` succeeds.
++    pub(crate) fn open_header(
++        &mut self,
++        header_cipher: &[u8; HEADER_LEN],
++        aad: &[u8],
++        max_plaintext: usize,
++    ) -> io::Result<usize> {
++        if self.failed {
++            return Err(io::Error::other("sntp-eclipse cipher is failed"));
++        }
++        if self.counter == u64::MAX {
++            return Err(self.fail("sntp-eclipse frame counter exhausted"));
++        }
++        let nonce = Self::nonce(self.counter)?;
++        let nonce_ref = XNonce::from(nonce);
++        let plain = self
++            .header
++            .decrypt(
++                &nonce_ref,
++                Payload {
++                    msg: header_cipher,
++                    aad,
++                },
++            )
++            .map_err(|_| self.fail("sntp-eclipse header decryption failed"))?;
++        let length = plain
++            .first_chunk::<2>()
++            .map(|bytes| usize::from(u16::from_be_bytes(*bytes)))
++            .ok_or_else(|| self.fail("sntp-eclipse header decryption length error"))?;
++        // The official reader accepts a header length of [18, min(max + 273, 0x4010)].
++        let upper = max_plaintext.saturating_add(0x111).min(0x4010);
++        if length < HEADER_LEN || length > upper {
++            return Err(self.fail("sntp-eclipse invalid frame length"));
++        }
++        Ok(length)
++    }
++
++    pub(crate) fn open_payload(
++        &mut self,
++        header_cipher: &[u8; HEADER_LEN],
++        payload_cipher: &[u8],
++        aad: &[u8],
++        max_plaintext: usize,
++    ) -> io::Result<Vec<u8>> {
++        if self.failed {
++            return Err(io::Error::other("sntp-eclipse cipher is failed"));
++        }
++        if payload_cipher.len() < TAG_LEN {
++            return Err(self.fail("sntp-eclipse payload too short"));
++        }
++        let nonce = Self::nonce(self.counter)?;
++        let nonce_ref = XNonce::from(nonce);
++        let mut payload_aad = Vec::with_capacity(aad.len() + header_cipher.len());
++        payload_aad.extend_from_slice(aad);
++        payload_aad.extend_from_slice(header_cipher);
++        let inner = self
++            .payload
++            .decrypt(
++                &nonce_ref,
++                Payload {
++                    msg: payload_cipher,
++                    aad: &payload_aad,
++                },
++            )
++            .map_err(|_| self.fail("sntp-eclipse payload decryption failed"))?;
++        let length = inner
++            .first_chunk::<2>()
++            .map(|bytes| usize::from(u16::from_be_bytes(*bytes)))
++            .ok_or_else(|| self.fail("sntp-eclipse payload length error"))?;
++        if length > max_plaintext {
++            return Err(self.fail("sntp-eclipse plaintext too large"));
++        }
++        let end = length
++            .checked_add(2)
++            .ok_or_else(|| self.fail("sntp-eclipse plaintext length overflow"))?;
++        let message = inner
++            .get(2..end)
++            .ok_or_else(|| self.fail("sntp-eclipse plaintext length error"))?;
++        let padding = inner.len().saturating_sub(end);
++        if padding > 0xFF {
++            return Err(self.fail("sntp-eclipse invalid padding"));
++        }
++        self.counter = self.counter.saturating_add(1);
++        Ok(message.to_vec())
++    }
++}
++
++pub(crate) fn derive(
++    secret: &[u8],
++    salt: &[u8],
++    label: &[u8],
++) -> io::Result<(FrameCipher, FrameCipher)> {
++    let mut info = Vec::with_capacity(KDF_DOMAIN.len() + label.len());
++    info.extend_from_slice(KDF_DOMAIN);
++    info.extend_from_slice(label);
++    let hkdf = Hkdf::<Sha256>::new(Some(salt), secret);
++    let mut okm = [0u8; 128];
++    hkdf.expand(&info, &mut okm)
++        .map_err(|_| io::Error::other("sntp-eclipse hkdf expand failed"))?;
++    let key = |offset: usize| -> io::Result<&[u8; 32]> {
++        okm.get(offset..)
++            .and_then(|bytes| bytes.first_chunk::<32>())
++            .ok_or_else(|| io::Error::other("sntp-eclipse hkdf output error"))
++    };
++    Ok((
++        FrameCipher::new(key(0)?, key(32)?)?,
++        FrameCipher::new(key(64)?, key(96)?)?,
++    ))
++}
++
++pub(crate) struct Handshake {
++    pub(crate) secret: StaticSecret,
++    pub(crate) public: [u8; 32],
++    pub(crate) shared: [u8; 32],
++    pub(crate) salt: [u8; 16],
++    pub(crate) send: FrameCipher,
++    pub(crate) recv: FrameCipher,
++}
++
++pub(crate) fn begin_handshake(server_public_key: &[u8; 32]) -> io::Result<Handshake> {
++    let secret = StaticSecret::from(rand::random::<[u8; 32]>());
++    let public = PublicKey::from(&secret).to_bytes();
++    let shared = secret
++        .diffie_hellman(&PublicKey::from(*server_public_key))
++        .to_bytes();
++    let salt = rand::random::<[u8; 16]>();
++    let (send, recv) = derive(&shared, &salt, b"handshake")?;
++    Ok(Handshake {
++        secret,
++        public,
++        shared,
++        salt,
++        send,
++        recv,
++    })
++}
++
++impl Handshake {
++    pub(crate) fn client_hello(&self) -> Vec<u8> {
++        let mut hello = Vec::with_capacity(48);
++        hello.extend_from_slice(&self.public);
++        hello.extend_from_slice(&self.salt);
++        hello
++    }
++
++    pub(crate) fn finish(
++        self,
++        transcript: &[u8],
++        server_ephemeral: &[u8; 32],
++    ) -> io::Result<(FrameCipher, FrameCipher)> {
++        let shared2 = self
++            .secret
++            .diffie_hellman(&PublicKey::from(*server_ephemeral))
++            .to_bytes();
++        let mut salt_hasher = Sha256::new();
++        salt_hasher.update(transcript);
++        salt_hasher.update(server_ephemeral);
++        let traffic_salt = salt_hasher.finalize();
++        let mut secret = Vec::with_capacity(64);
++        secret.extend_from_slice(&self.shared);
++        secret.extend_from_slice(&shared2);
++        derive(&secret, traffic_salt.as_slice(), b"traffic")
++    }
++}
+diff --git a/crates/proxy/src/sntp_eclipse/mod.rs b/crates/proxy/src/sntp_eclipse/mod.rs
+new file mode 100644
+index 00000000..61e98b1d
+--- /dev/null
++++ b/crates/proxy/src/sntp_eclipse/mod.rs
+@@ -0,0 +1,222 @@
++mod cipher;
++mod stream;
++mod udp;
++
++use std::io;
++use std::sync::Arc;
++use std::time::{SystemTime, UNIX_EPOCH};
++
++use async_trait::async_trait;
++use base64::Engine as _;
++use concord_common::{
++    Address, BoxStream, DialCx, Outbound, OutboundInfo, OutboundKind, PacketSession,
++};
++use concord_config::proxy::{ProxyDef, SntpEclipseOpts};
++use rand::{Rng, RngExt};
++use sha2::{Digest, Sha256};
++use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
++
++use self::cipher::{FrameCipher, HEADER_LEN, Handshake, begin_handshake};
++use self::stream::SntpStream;
++use self::udp::SntpUdpSession;
++use crate::ctx::{BuildCtx, BuildError};
++use crate::node::{Link, info_for};
++
++const MODE: &str = "sntp-eclipse-v3-native-1";
++
++struct SntpEclipse {
++    info: OutboundInfo,
++    link: Link,
++    uuid: String,
++    server_public_key: [u8; 32],
++}
++
++async fn read_frame<R: AsyncRead + Unpin>(
++    io: &mut R,
++    cipher: &mut FrameCipher,
++    aad: &[u8],
++    max: usize,
++) -> io::Result<Vec<u8>> {
++    let mut header = [0u8; HEADER_LEN];
++    io.read_exact(&mut header).await?;
++    let length = cipher.open_header(&header, aad, max)?;
++    let mut payload = vec![0u8; length];
++    io.read_exact(&mut payload).await?;
++    cipher.open_payload(&header, &payload, aad, max)
++}
++
++fn build_hello(command: u8, uuid: &str, host: &str, port: u16) -> io::Result<Vec<u8>> {
++    let uuid = uuid.trim().as_bytes();
++    let host = host.as_bytes();
++    if uuid.len() > 0xFF || host.len() > 0x400 || uuid.len() + host.len() > 0x44C {
++        return Err(io::Error::other(
++            "sntp-eclipse native hello metadata too long",
++        ));
++    }
++    let unix = SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .map_err(|_| io::Error::other("sntp-eclipse system clock error"))?
++        .as_secs();
++    let nonce: [u8; 16] = rand::random();
++    let metadata_len = uuid.len() + host.len();
++    let body_len = u16::try_from(metadata_len + 0x1F)
++        .map_err(|_| io::Error::other("sntp-eclipse hello too large"))?;
++    let base = (metadata_len + 0x21).max(0x1F0);
++    let max_padding = 0xFF.min(0x4F0usize.saturating_sub(base));
++    let padding = if max_padding == 0 {
++        0
++    } else {
++        usize::try_from(rand::rng().random_range(0..=max_padding))
++            .map_err(|_| io::Error::other("sntp-eclipse padding error"))?
++    };
++    let target = base + padding;
++    let mut hello = Vec::with_capacity(target);
++    hello.extend_from_slice(&body_len.to_be_bytes());
++    hello.push(3);
++    hello.push(command);
++    hello.extend_from_slice(&unix.to_be_bytes());
++    hello.extend_from_slice(&nonce);
++    hello.push(u8::try_from(uuid.len()).map_err(|_| io::Error::other("sntp-eclipse uuid error"))?);
++    hello.extend_from_slice(uuid);
++    hello.extend_from_slice(
++        &u16::try_from(host.len())
++            .map_err(|_| io::Error::other("sntp-eclipse host error"))?
++            .to_be_bytes(),
++    );
++    hello.extend_from_slice(host);
++    hello.extend_from_slice(&port.to_be_bytes());
++    let padding_start = hello.len();
++    hello.resize(target.max(padding_start), 0);
++    let Some(tail) = hello.get_mut(padding_start..) else {
++        return Err(io::Error::other("sntp-eclipse hello padding error"));
++    };
++    rand::rng().fill_bytes(tail);
++    Ok(hello)
++}
++
++async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
++    io: &mut S,
++    command: u8,
++    host: &str,
++    port: u16,
++    uuid: &str,
++    server_public_key: &[u8; 32],
++) -> io::Result<(FrameCipher, FrameCipher)> {
++    let mut handshake: Handshake = begin_handshake(server_public_key)?;
++    let hello = build_hello(command, uuid, host, port)?;
++    let client_hello = handshake.client_hello();
++    let frame = handshake.send.seal(&hello, &client_hello)?;
++    let mut message = Vec::with_capacity(client_hello.len() + frame.len());
++    message.extend_from_slice(&client_hello);
++    message.extend_from_slice(&frame);
++    let transcript = Sha256::digest(&message);
++    io.write_all(&message).await?;
++    io.flush().await?;
++    let response = read_frame(io, &mut handshake.recv, transcript.as_slice(), 34).await?;
++    if response.len() != 34 || response.get(..2) != Some(&[3u8, 1u8][..]) {
++        return Err(io::Error::other("sntp-eclipse invalid handshake response"));
++    }
++    let server_ephemeral: [u8; 32] = response
++        .get(2..)
++        .and_then(|bytes| bytes.try_into().ok())
++        .ok_or_else(|| io::Error::other("sntp-eclipse server key error"))?;
++    handshake.finish(transcript.as_slice(), &server_ephemeral)
++}
++
++impl SntpEclipse {
++    async fn open(
++        &self,
++        cx: &DialCx<'_>,
++        command: u8,
++        host: &str,
++        port: u16,
++    ) -> io::Result<(BoxStream, FrameCipher, FrameCipher)> {
++        let mut stream = self.link.open(cx).await?;
++        let (send, recv) = handshake(
++            &mut stream,
++            command,
++            host,
++            port,
++            &self.uuid,
++            &self.server_public_key,
++        )
++        .await?;
++        Ok((stream, send, recv))
++    }
++}
++
++#[async_trait]
++impl Outbound for SntpEclipse {
++    fn info(&self) -> &OutboundInfo {
++        &self.info
++    }
++
++    async fn connect(&self, cx: &DialCx<'_>, dst: &Address) -> io::Result<BoxStream> {
++        let (host, port) = (dst.host_string(), dst.port());
++        let (stream, send, recv) = self.open(cx, 1, &host, port).await?;
++        Ok(Box::new(SntpStream::new(stream, send, recv)))
++    }
++
++    async fn associate(
++        &self,
++        cx: &DialCx<'_>,
++        hint: &Address,
++    ) -> io::Result<Arc<dyn PacketSession>> {
++        let (host, port) = (hint.host_string(), hint.port());
++        let (stream, send, recv) = self.open(cx, 2, &host, port).await?;
++        Ok(Arc::new(SntpUdpSession::new(
++            stream,
++            send,
++            recv,
++            self.link.tasks(),
++        )?))
++    }
++}
++
++fn decode_public_key(value: &str) -> Result<[u8; 32], BuildError> {
++    let mut text = value.trim().replace('-', "+").replace('_', "/");
++    let padding = (4 - text.len() % 4) % 4;
++    text.extend(std::iter::repeat_n('=', padding));
++    let decoded = base64::engine::general_purpose::STANDARD
++        .decode(&text)
++        .map_err(|err| BuildError::invalid(format!("decode server public key: {err}")))?;
++    decoded
++        .as_slice()
++        .try_into()
++        .map_err(|_| BuildError::invalid("sntp-eclipse server public key must be 32 bytes"))
++}
++
++pub(crate) fn build(
++    def: &ProxyDef,
++    opts: &SntpEclipseOpts,
++    ctx: &BuildCtx,
++) -> Result<Arc<dyn Outbound>, BuildError> {
++    if !opts.mode.trim().eq_ignore_ascii_case(MODE) {
++        return Err(BuildError::unsupported(format!(
++            "sntp-eclipse mode {} is not supported",
++            opts.mode.trim()
++        )));
++    }
++    let uuid = opts.uuid.trim().to_string();
++    if uuid.is_empty() {
++        return Err(BuildError::invalid("sntp-eclipse uuid is required"));
++    }
++    if uuid.len() > 0xFF {
++        return Err(BuildError::invalid("sntp-eclipse uuid is too long"));
++    }
++    let server_public_key = decode_public_key(&opts.server_public_key)?;
++    let link = Link::plain(def, &opts.server, opts.port, &ctx.tasks);
++    let info = info_for(
++        def,
++        OutboundKind::SntpEclipse,
++        &opts.server,
++        opts.port,
++        def.common.udp,
++    );
++    Ok(Arc::new(SntpEclipse {
++        info,
++        link,
++        uuid,
++        server_public_key,
++    }))
++}
+diff --git a/crates/proxy/src/sntp_eclipse/stream.rs b/crates/proxy/src/sntp_eclipse/stream.rs
+new file mode 100644
+index 00000000..8faf2433
+--- /dev/null
++++ b/crates/proxy/src/sntp_eclipse/stream.rs
+@@ -0,0 +1,316 @@
++use std::io;
++use std::pin::Pin;
++use std::task::{Context, Poll, ready};
++
++use concord_common::Stream;
++use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
++
++use super::cipher::{FrameCipher, HEADER_LEN, MAX_FRAME_PLAINTEXT};
++
++enum ReadPhase {
++    Header {
++        header: [u8; HEADER_LEN],
++        filled: usize,
++    },
++    Payload {
++        header: [u8; HEADER_LEN],
++        payload: Vec<u8>,
++        filled: usize,
++    },
++}
++
++struct ReadState {
++    phase: Option<ReadPhase>,
++    data: Vec<u8>,
++    offset: usize,
++}
++
++impl ReadState {
++    fn new() -> Self {
++        Self {
++            phase: Some(ReadPhase::Header {
++                header: [0u8; HEADER_LEN],
++                filled: 0,
++            }),
++            data: Vec::new(),
++            offset: 0,
++        }
++    }
++}
++
++struct WriteState {
++    pending: Vec<u8>,
++    offset: usize,
++    accepted: usize,
++}
++
++impl WriteState {
++    fn new() -> Self {
++        Self {
++            pending: Vec::new(),
++            offset: 0,
++            accepted: 0,
++        }
++    }
++}
++
++pub(crate) struct SntpStream<S> {
++    inner: S,
++    send: FrameCipher,
++    recv: FrameCipher,
++    read: ReadState,
++    write: WriteState,
++}
++
++impl<S> SntpStream<S> {
++    pub(crate) fn new(inner: S, send: FrameCipher, recv: FrameCipher) -> Self {
++        Self {
++            inner,
++            send,
++            recv,
++            read: ReadState::new(),
++            write: WriteState::new(),
++        }
++    }
++}
++
++fn poll_header<S: AsyncRead + Unpin>(
++    inner: &mut S,
++    recv: &mut FrameCipher,
++    read: &mut ReadState,
++    cx: &mut Context<'_>,
++) -> Poll<io::Result<bool>> {
++    let Some(phase) = read.phase.take() else {
++        return Poll::Ready(Err(io::Error::other("sntp-eclipse read state error")));
++    };
++    let ReadPhase::Header {
++        mut header,
++        mut filled,
++    } = phase
++    else {
++        read.phase = Some(phase);
++        return Poll::Ready(Err(io::Error::other("sntp-eclipse read state error")));
++    };
++    let Some(remaining) = header.get_mut(filled..) else {
++        return Poll::Ready(Err(io::Error::other("sntp-eclipse header error")));
++    };
++    let mut temp = ReadBuf::new(remaining);
++    let (poll, n) = {
++        let poll = Pin::new(inner).poll_read(cx, &mut temp);
++        (poll, temp.filled().len())
++    };
++    match poll {
++        Poll::Pending => {
++            read.phase = Some(ReadPhase::Header { header, filled });
++            return Poll::Pending;
++        }
++        Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
++        Poll::Ready(Ok(())) => {}
++    }
++    if n == 0 {
++        if filled == 0 {
++            read.phase = Some(ReadPhase::Header { header, filled });
++            return Poll::Ready(Ok(false));
++        }
++        return Poll::Ready(Err(io::ErrorKind::UnexpectedEof.into()));
++    }
++    filled += n;
++    if filled < HEADER_LEN {
++        read.phase = Some(ReadPhase::Header { header, filled });
++        return Poll::Ready(Ok(true));
++    }
++    let length = match recv.open_header(&header, b"", MAX_FRAME_PLAINTEXT) {
++        Ok(length) => length,
++        Err(err) => return Poll::Ready(Err(err)),
++    };
++    read.phase = Some(ReadPhase::Payload {
++        header,
++        payload: vec![0u8; length],
++        filled: 0,
++    });
++    Poll::Ready(Ok(true))
++}
++
++fn poll_payload<S: AsyncRead + Unpin>(
++    inner: &mut S,
++    recv: &mut FrameCipher,
++    read: &mut ReadState,
++    cx: &mut Context<'_>,
++) -> Poll<io::Result<bool>> {
++    let Some(phase) = read.phase.take() else {
++        return Poll::Ready(Err(io::Error::other("sntp-eclipse read state error")));
++    };
++    let ReadPhase::Payload {
++        header,
++        mut payload,
++        mut filled,
++    } = phase
++    else {
++        read.phase = Some(phase);
++        return Poll::Ready(Err(io::Error::other("sntp-eclipse read state error")));
++    };
++    let Some(remaining) = payload.get_mut(filled..) else {
++        return Poll::Ready(Err(io::Error::other("sntp-eclipse payload error")));
++    };
++    let mut temp = ReadBuf::new(remaining);
++    let (poll, n) = {
++        let poll = Pin::new(inner).poll_read(cx, &mut temp);
++        (poll, temp.filled().len())
++    };
++    match poll {
++        Poll::Pending => {
++            read.phase = Some(ReadPhase::Payload {
++                header,
++                payload,
++                filled,
++            });
++            return Poll::Pending;
++        }
++        Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
++        Poll::Ready(Ok(())) => {}
++    }
++    if n == 0 {
++        return Poll::Ready(Err(io::ErrorKind::UnexpectedEof.into()));
++    }
++    filled += n;
++    if filled < payload.len() {
++        read.phase = Some(ReadPhase::Payload {
++            header,
++            payload,
++            filled,
++        });
++        return Poll::Ready(Ok(true));
++    }
++    let data = match recv.open_payload(&header, &payload, b"", MAX_FRAME_PLAINTEXT) {
++        Ok(data) => data,
++        Err(err) => return Poll::Ready(Err(err)),
++    };
++    read.phase = Some(ReadPhase::Header {
++        header: [0u8; HEADER_LEN],
++        filled: 0,
++    });
++    read.data = data;
++    read.offset = 0;
++    Poll::Ready(Ok(true))
++}
++
++impl<S: AsyncRead + Unpin> AsyncRead for SntpStream<S> {
++    fn poll_read(
++        self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        buf: &mut ReadBuf<'_>,
++    ) -> Poll<io::Result<()>> {
++        let Self {
++            inner, recv, read, ..
++        } = self.get_mut();
++        loop {
++            if read.offset < read.data.len() {
++                if buf.remaining() == 0 {
++                    return Poll::Ready(Ok(()));
++                }
++                let take = (read.data.len() - read.offset).min(buf.remaining());
++                let Some(chunk) = read.data.get(read.offset..read.offset + take) else {
++                    return Poll::Ready(Err(io::Error::other("sntp-eclipse read buffer error")));
++                };
++                buf.put_slice(chunk);
++                read.offset += take;
++                if read.offset == read.data.len() {
++                    read.data.clear();
++                    read.offset = 0;
++                }
++                return Poll::Ready(Ok(()));
++            }
++            if buf.remaining() == 0 {
++                return Poll::Ready(Ok(()));
++            }
++            let header = matches!(&read.phase, Some(ReadPhase::Header { .. }));
++            let progress = ready!(if header {
++                poll_header(inner, recv, read, cx)
++            } else {
++                poll_payload(inner, recv, read, cx)
++            })?;
++            if !progress {
++                return Poll::Ready(Ok(()));
++            }
++        }
++    }
++}
++
++fn poll_drain<S: AsyncWrite + Unpin>(
++    inner: &mut S,
++    write: &mut WriteState,
++    cx: &mut Context<'_>,
++) -> Poll<io::Result<()>> {
++    while !write.pending.is_empty() {
++        let data = write.pending.get(write.offset..).unwrap_or_default();
++        let n = ready!(Pin::new(&mut *inner).poll_write(cx, data))?;
++        if n == 0 {
++            return Poll::Ready(Err(io::ErrorKind::WriteZero.into()));
++        }
++        write.offset += n;
++        if write.offset >= write.pending.len() {
++            write.pending.clear();
++            write.offset = 0;
++        }
++    }
++    Poll::Ready(Ok(()))
++}
++
++impl<S: AsyncWrite + Unpin> AsyncWrite for SntpStream<S> {
++    fn poll_write(
++        self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        data: &[u8],
++    ) -> Poll<io::Result<usize>> {
++        let Self {
++            inner, send, write, ..
++        } = self.get_mut();
++        if write.pending.is_empty() && data.is_empty() {
++            return Poll::Ready(Ok(0));
++        }
++        if !write.pending.is_empty() {
++            ready!(poll_drain(inner, write, cx))?;
++            let accepted = write.accepted;
++            write.accepted = 0;
++            return Poll::Ready(Ok(accepted));
++        }
++        let take = data.len().min(MAX_FRAME_PLAINTEXT);
++        let Some(chunk) = data.get(..take) else {
++            return Poll::Ready(Err(io::Error::other("sntp-eclipse write buffer error")));
++        };
++        let frame = match send.seal(chunk, b"") {
++            Ok(frame) => frame,
++            Err(err) => return Poll::Ready(Err(err)),
++        };
++        write.pending = frame;
++        write.offset = 0;
++        write.accepted = take;
++        match poll_drain(inner, write, cx) {
++            Poll::Pending => Poll::Pending,
++            Poll::Ready(Err(err)) => Poll::Ready(Err(err)),
++            Poll::Ready(Ok(())) => {
++                let accepted = write.accepted;
++                write.accepted = 0;
++                Poll::Ready(Ok(accepted))
++            }
++        }
++    }
++
++    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
++        let Self { inner, write, .. } = self.get_mut();
++        ready!(poll_drain(inner, write, cx))?;
++        write.accepted = 0;
++        Pin::new(inner).poll_flush(cx)
++    }
++
++    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
++        let Self { inner, write, .. } = self.get_mut();
++        ready!(poll_drain(inner, write, cx))?;
++        write.accepted = 0;
++        Pin::new(inner).poll_shutdown(cx)
++    }
++}
++
++impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static> Stream for SntpStream<S> {
++    concord_common::stream_policy!(default: all);
++}
+diff --git a/crates/proxy/src/sntp_eclipse/udp.rs b/crates/proxy/src/sntp_eclipse/udp.rs
+new file mode 100644
+index 00000000..fd8a1d3f
+--- /dev/null
++++ b/crates/proxy/src/sntp_eclipse/udp.rs
+@@ -0,0 +1,198 @@
++use std::io;
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::task::{Context, Poll};
++
++use concord_common::sync::lock;
++use concord_common::{
++    Address, BoxRead, BoxStream, BoxWrite, PacketBuf, PacketSession, Stream, Tasks,
++};
++use tokio::io::AsyncWriteExt;
++use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
++use tokio::task::JoinHandle;
++
++use super::cipher::{FrameCipher, MAX_FRAME_PLAINTEXT};
++use super::read_frame;
++
++struct OutboundDatagram {
++    dst: Address,
++    data: Vec<u8>,
++}
++
++struct InboundDatagram {
++    src: Address,
++    data: Vec<u8>,
++}
++
++pub(crate) struct SntpUdpSession {
++    outgoing: UnboundedSender<OutboundDatagram>,
++    incoming: Mutex<Option<UnboundedReceiver<InboundDatagram>>>,
++    tasks: Mutex<Vec<JoinHandle<()>>>,
++    closed: AtomicBool,
++}
++
++async fn writer(
++    mut rx: UnboundedReceiver<OutboundDatagram>,
++    mut cipher: FrameCipher,
++    mut io: BoxWrite,
++) {
++    while let Some(datagram) = rx.recv().await {
++        let address = datagram.dst.to_string();
++        let Ok(address_len) = u16::try_from(address.len()) else {
++            break;
++        };
++        let mut payload = Vec::with_capacity(2 + address.len() + datagram.data.len());
++        payload.extend_from_slice(&address_len.to_be_bytes());
++        payload.extend_from_slice(address.as_bytes());
++        payload.extend_from_slice(&datagram.data);
++        let frame = match cipher.seal(&payload, b"") {
++            Ok(frame) => frame,
++            Err(_) => break,
++        };
++        if io.write_all(&frame).await.is_err() {
++            break;
++        }
++        if io.flush().await.is_err() {
++            break;
++        }
++    }
++    let _ = io.shutdown().await;
++}
++
++async fn reader(tx: UnboundedSender<InboundDatagram>, mut cipher: FrameCipher, mut io: BoxRead) {
++    loop {
++        let frame = match read_frame(&mut io, &mut cipher, b"", MAX_FRAME_PLAINTEXT).await {
++            Ok(frame) => frame,
++            Err(_) => break,
++        };
++        let Some(length) = frame
++            .first_chunk::<2>()
++            .map(|bytes| usize::from(u16::from_be_bytes(*bytes)))
++        else {
++            break;
++        };
++        let Some(end) = length.checked_add(2) else {
++            break;
++        };
++        if length == 0 || frame.len() < end {
++            break;
++        }
++        let Some(address) = frame
++            .get(2..end)
++            .and_then(|bytes| std::str::from_utf8(bytes).ok())
++            .and_then(Address::parse)
++        else {
++            break;
++        };
++        let data = frame.get(end..).unwrap_or_default().to_vec();
++        if tx.send(InboundDatagram { src: address, data }).is_err() {
++            break;
++        }
++    }
++}
++
++impl SntpUdpSession {
++    pub(crate) fn new(
++        stream: BoxStream,
++        send: FrameCipher,
++        recv: FrameCipher,
++        tasks: &Tasks,
++    ) -> io::Result<Self> {
++        let (read, write) = Stream::into_split(stream);
++        let (out_tx, out_rx): (
++            UnboundedSender<OutboundDatagram>,
++            UnboundedReceiver<OutboundDatagram>,
++        ) = mpsc::unbounded_channel();
++        let (in_tx, in_rx): (
++            UnboundedSender<InboundDatagram>,
++            UnboundedReceiver<InboundDatagram>,
++        ) = mpsc::unbounded_channel();
++        let writer_task = tasks.spawn(writer(out_rx, send, write));
++        let reader_task = tasks.spawn(reader(in_tx, recv, read));
++        Ok(Self {
++            outgoing: out_tx,
++            incoming: Mutex::new(Some(in_rx)),
++            tasks: Mutex::new(vec![writer_task, reader_task]),
++            closed: AtomicBool::new(false),
++        })
++    }
++
++    fn shutdown(&self) {
++        self.closed.store(true, Ordering::Relaxed);
++        let handles = {
++            let mut guard = lock(&self.tasks);
++            std::mem::take(&mut *guard)
++        };
++        for handle in handles {
++            handle.abort();
++        }
++    }
++}
++
++impl Drop for SntpUdpSession {
++    fn drop(&mut self) {
++        self.shutdown();
++    }
++}
++
++impl PacketSession for SntpUdpSession {
++    fn poll_send(
++        &self,
++        _cx: &mut Context<'_>,
++        pkt: &mut PacketBuf,
++        dst: &Address,
++    ) -> Poll<io::Result<()>> {
++        if self.closed.load(Ordering::Relaxed) {
++            return Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe)));
++        }
++        let address = dst.to_string();
++        let Some(total) = address
++            .len()
++            .checked_add(2)
++            .and_then(|length| length.checked_add(pkt.len()))
++        else {
++            return Poll::Ready(Err(io::Error::from(io::ErrorKind::InvalidInput)));
++        };
++        if address.len() > usize::from(u16::MAX) || total > MAX_FRAME_PLAINTEXT {
++            return Poll::Ready(Err(io::Error::from(io::ErrorKind::InvalidInput)));
++        }
++        let data = pkt.as_slice().to_vec();
++        if self
++            .outgoing
++            .send(OutboundDatagram {
++                dst: dst.clone(),
++                data,
++            })
++            .is_err()
++        {
++            return Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe)));
++        }
++        Poll::Ready(Ok(()))
++    }
++
++    fn poll_recv(&self, cx: &mut Context<'_>, buf: &mut PacketBuf) -> Poll<io::Result<Address>> {
++        if self.closed.load(Ordering::Relaxed) {
++            return Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe)));
++        }
++        let message = {
++            let mut guard = lock(&self.incoming);
++            let Some(receiver) = guard.as_mut() else {
++                return Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe)));
++            };
++            match receiver.poll_recv(cx) {
++                Poll::Pending => return Poll::Pending,
++                Poll::Ready(None) => {
++                    return Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe)));
++                }
++                Poll::Ready(Some(message)) => message,
++            }
++        };
++        buf.clear();
++        buf.extend_from_slice(&message.data);
++        Poll::Ready(Ok(message.src))
++    }
++
++    fn close(&self) {
++        self.shutdown();
++    }
++}
 diff --git a/crates/rpc/tests/rpc.rs b/crates/rpc/tests/rpc.rs
 index f4bc4850..843e9178 100644
 --- a/crates/rpc/tests/rpc.rs
@@ -2663,6 +3921,20 @@ index f77d6135..6ab55662 100644
      "RouteCheckParams": {
        "type": "object",
        "properties": {
+diff --git a/schema/config-schema.json b/schema/config-schema.json
+index 7590318a..bc887899 100644
+--- a/schema/config-schema.json
++++ b/schema/config-schema.json
+@@ -535,7 +535,8 @@
+       "dns",
+       "rematch",
+       "gost-relay",
+-      "naive"
++      "naive",
++      "sntp-eclipse"
+     ],
+     "t2": [
+       "tailscale",
 diff --git a/xtask/src/layers.rs b/xtask/src/layers.rs
 index 64054a82..bfd7c94e 100644
 --- a/xtask/src/layers.rs
