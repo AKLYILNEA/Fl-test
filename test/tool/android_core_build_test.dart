@@ -72,10 +72,12 @@ void main() {
     final workflow =
         loadYaml(File('.github/workflows/build.yaml').readAsStringSync())
             as YamlMap;
-    final gradlew = (workflow['jobs']['android']['steps'] as YamlList)
+    final gradlew = (workflow['jobs']['build']['steps'] as YamlList)
         .cast<YamlMap>()
-        .map((step) => step['run'] as String? ?? '')
-        .singleWhere((run) => run.contains('./gradlew'));
+        .singleWhere(
+          (step) => (step['run'] as String? ?? '').contains('./gradlew'),
+        );
+    expect(gradlew['if'], "matrix.platform == 'android'");
     final modules = [
       for (final entry in Directory('android/tests').listSync())
         if (entry is Directory)
@@ -84,7 +86,7 @@ void main() {
 
     expect(modules, contains('core'));
     for (final module in modules) {
-      expect(gradlew, contains(':$module:testDebugUnitTest'));
+      expect(gradlew['run'], contains(':$module:testDebugUnitTest'));
     }
   });
 }

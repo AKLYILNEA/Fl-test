@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/features/ip_quality/ip_address_row.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -208,20 +209,29 @@ class TrackerInfoDetailView extends StatelessWidget {
       title: appLocalizations.address,
       atTop: atTop,
       items: [
-        ..._buildRows(copyable: true, [
-          (
-            appLocalizations.source,
-            trackerEndpointText(metadata.sourceIP, metadata.sourcePort),
+        if (metadata.sourceIP.isNotEmpty)
+          IpAddressRow(
+            title: appLocalizations.source,
+            address: trackerEndpointText(
+              metadata.sourceIP,
+              metadata.sourcePort,
+            ),
+            allowDetails: false,
           ),
-          (
-            appLocalizations.destination,
-            trackerEndpointText(
+        if (metadata.destinationIP.isNotEmpty)
+          IpAddressRow(
+            title: appLocalizations.destination,
+            address: trackerEndpointText(
               metadata.destinationIP,
               metadata.destinationPort,
             ),
+            countries: metadata.destinationGeoIP,
           ),
-          (appLocalizations.remoteDestination, metadata.remoteDestination),
-        ]),
+        if (metadata.remoteDestination.isNotEmpty)
+          IpAddressRow(
+            title: appLocalizations.remoteDestination,
+            address: metadata.remoteDestination,
+          ),
         ..._buildRows(copyable: true, [(appLocalizations.host, metadata.host)]),
         ..._buildRows([
           (

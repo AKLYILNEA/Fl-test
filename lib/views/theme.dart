@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/manager/emoji_manager.dart';
+import 'package:fl_clash/manager/font_manager.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -77,7 +83,7 @@ class _ThemeModeItem extends ConsumerWidget {
       liquidGlass: liquidGlass,
     );
     return PreviewChoiceGroup<ThemeMode>(
-      info: Info(label: appLocalizations.themeMode, glyph: AppGlyphs.sun),
+      info: Info(label: appLocalizations.themeMode, glyph: AppGlyphs.sunnyLow),
       value: themeMode,
       choices: [
         PreviewChoice(
@@ -166,7 +172,7 @@ class _NavigationBarItem extends ConsumerWidget {
     return PreviewChoiceGroup<bool>(
       info: Info(
         label: appLocalizations.navigationBarStyle,
-        glyph: AppGlyphs.layers,
+        glyph: AppGlyphs.dock,
       ),
       value: floatingBar,
       choices: [
@@ -365,55 +371,118 @@ class _FilledPrefixIconsItem extends StatelessWidget {
 class _FontFamilyItem extends ConsumerWidget {
   const _FontFamilyItem();
 
+  Future<void> _handleExportFont(BuildContext context, CustomFont font) async {
+    final appLocalizations = context.appLocalizations;
+    final res = await globalState.safeRun<bool>(() async {
+      final file = File(font.path);
+      if (!await file.exists()) {
+        return false;
+      }
+      final value = await picker.saveFile(font.name, await file.readAsBytes());
+      if (value == null) return false;
+      return true;
+    }, title: appLocalizations.tip);
+    if (res == true && context.mounted) {
+      dialogs.showBanner(
+        appLocalizations.exportSuccess,
+        level: BannerLevel.success,
+      );
+    }
+  }
+
+  Future<void> _handleDeleteFont(BuildContext context, CustomFont font) async {
+    final appLocalizations = context.appLocalizations;
+    final result = await dialogs.showMessage(
+      title: appLocalizations.tip,
+      message: TextSpan(text: appLocalizations.deleteTip(font.name)),
+      destructive: true,
+      confirmText: appLocalizations.delete,
+    );
+    if (result != true || !context.mounted) {
+      return;
+    }
+    await FontManager.delete(font);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
-    final fontFamily = ref.watch(
-      themeSettingProvider.select((state) => state.fontFamily),
-    );
-    final preview = Padding(
-      padding: ListItem.chevronPaddingOf(
-        context,
-      ).copyWith(top: listRowVerticalPadding, bottom: listRowVerticalPadding),
-      child: Row(
-        spacing: 12,
-        children: [
-          Text(
-            'Aa',
-            style: AppTextStyle.headline
-                .of(context)
-                .copyWith(fontFamily: fontFamily),
+    final preview = ValueListenableBuilder<String?>(
+      valueListenable: FontManager.fontFamilyNotifier,
+      builder: (context, fontFamily, _) {
+        final customFontName = FontManager.selectedName;
+        final effectiveFontFamily =
+            fontFamily ??
+            ref.watch(themeSettingProvider.select((state) => state.fontFamily));
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            spacing: 12,
+            children: [
+              Text(
+                'Aa',
+                style: AppTextStyle.headline
+                    .of(context)
+                    .copyWith(fontFamily: effectiveFontFamily),
+              ),
+              Expanded(
+                child: Text(
+                  customFontName ??
+                      effectiveFontFamily ??
+                      appLocalizations.defaultText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.subheadline
+                      .of(context)
+                      .copyWith(
+                        fontFamily: effectiveFontFamily,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+              GlyphIcon(
+                AppGlyphs.chevronForward,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
           ),
-          Expanded(
-            child: Text(
-              fontFamily ?? appLocalizations.defaultText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.subheadline
-                  .of(context)
-                  .copyWith(
-                    fontFamily: fontFamily,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-            ),
-          ),
-          GlyphIcon(
-            AppGlyphs.chevronForward,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ],
-      ),
+        );
+      },
     );
     final cardColor = context.raisedSurfaceLevel.colorOf(colorScheme);
-    Widget card(VoidCallback onTap) => PressSurface(
-      fill: cardColor,
-      shape: AppShape.lg,
-      childFills: true,
-      clipsChild: true,
-      onPressed: onTap,
-      child: preview,
-    );
+    Widget card(VoidCallback onTap) {
+      final selectedFont = FontManager.selectedFont;
+      final menuItems = selectedFont == null
+          ? null
+          : [
+              PopupMenuItem(
+                glyph: AppGlyphs.export,
+                label: appLocalizations.exportFile,
+                onPressed: () => _handleExportFont(context, selectedFont),
+              ),
+              PopupMenuItem(
+                danger: true,
+                glyph: AppGlyphs.delete,
+                label: appLocalizations.delete,
+                onPressed: () => _handleDeleteFont(context, selectedFont),
+              ),
+            ];
+      final cardWidget = PressSurface(
+        fill: cardColor,
+        shape: AppShape.lg,
+        childFills: true,
+        clipsChild: true,
+        onPressed: onTap,
+        child: preview,
+      );
+      if (menuItems == null || menuItems.isEmpty) {
+        return cardWidget;
+      }
+      return ContextMenuRegion(menuItems: menuItems, child: cardWidget);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -421,19 +490,41 @@ class _FontFamilyItem extends ConsumerWidget {
           info: Info(label: appLocalizations.fontFamily, glyph: AppGlyphs.font),
         ),
         Padding(
-          padding: context.listInsets.page(top: infoSectionContentGap),
-          child: context.isMobileView
-              ? OpenContainer<void>(
-                  closedShape: AppShape.lg,
-                  closedBuilder: (_, open) => card(open),
-                  openBuilder: (_, _) => const FontFamilyView(),
-                )
-              : card(
-                  () => showNestedSheet<void>(
-                    context,
-                    builder: (_) => const FontFamilyView(),
-                  ),
-                ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              context.isMobileView
+                  ? OpenContainer<void>(
+                      closedShape: AppShape.lg,
+                      closedBuilder: (_, open) => card(open),
+                      openBuilder: (_, _) => const FontFamilyView(),
+                    )
+                  : card(
+                      () => showNestedSheet<void>(
+                        context,
+                        builder: (_) => const FontFamilyView(),
+                      ),
+                    ),
+              ValueListenableBuilder<EmojiStyle>(
+                valueListenable: EmojiManager.emojiStyleNotifier,
+                builder: (context, currentEmojiStyle, _) {
+                  return generateGroup([
+                    ListItem<EmojiStyle>.options(
+                      title: Text(appLocalizations.emojiStyle),
+                      options: EmojiStyle.values,
+                      value: currentEmojiStyle,
+                      textBuilder: (style) => style.label,
+                      onChanged: (style) async {
+                        await EmojiManager.setStyle(style);
+                      },
+                    ),
+                  ]);
+                },
+              ),
+            ],
+          ),
         ),
       ],
     );

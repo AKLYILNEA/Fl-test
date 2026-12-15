@@ -297,7 +297,11 @@ final class IconSetsProvider
   IconSets create() => IconSets();
 }
 
+<<<<<<< upstream-pre4
 String _$iconSetsHash() => r'534cadf2828a6bd875403102aa835142128bfad6';
+=======
+String _$iconSetsHash() => r'2d300cde4859724941c4481041fa8b623c4d8e01';
+>>>>>>> custom
 
 abstract class _$IconSets extends $StreamNotifier<List<IconSet>> {
   Stream<List<IconSet>> build();

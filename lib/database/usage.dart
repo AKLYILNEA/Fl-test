@@ -157,8 +157,22 @@ class UsageDatabase extends _$UsageDatabase {
 
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
+      final file = File(await appPath.usageDatabasePath);
+      // Avoid a persistent Drift worker isolate on Android: when the Activity
+      // destroys the FlutterEngine while VpnService keeps the process alive,
+      // a surviving child isolate delays IsolateGroup cleanup until after
+      // Impeller tears down ContextVK, triggering vkDestroyFramebuffer SIGSEGV.
+      if (Platform.isAndroid) {
+        return NativeDatabase(
+          file,
+          setup: (raw) {
+            raw.execute('PRAGMA journal_mode = WAL');
+            raw.execute('PRAGMA busy_timeout = 5000');
+          },
+        );
+      }
       return NativeDatabase.createInBackground(
-        File(await appPath.usageDatabasePath),
+        file,
         setup: (raw) {
           raw.execute('PRAGMA journal_mode = WAL');
           raw.execute('PRAGMA busy_timeout = 5000');

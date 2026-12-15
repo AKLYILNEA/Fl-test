@@ -1,11 +1,11 @@
 import 'package:drift/native.dart';
 import 'package:fl_clash/database/usage.dart';
+import 'package:fl_clash/features/traffic_stats/view.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/usage_today.dart';
-import 'package:fl_clash/views/usage/usage.dart';
 import 'package:fl_clash/views/usage/usage_summary.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,7 +141,7 @@ void main() {
     await tester.tap(find.text('Turn on'));
     await _until(tester, () => _shows(find.text('2 KB')));
 
-    expect(find.byType(UsageView), findsNothing);
+    expect(find.byType(TrafficStatsView), findsNothing);
     expect(tester.getSize(find.byType(UsageTodayCard)), stopped);
 
     await _close(tester);
@@ -206,7 +206,7 @@ void main() {
     await _until(tester, () => _shows(find.text('No traffic yet')));
 
     await tester.tap(find.byType(DashboardCardHeader));
-    await _until(tester, () => _shows(find.byType(UsageView)));
+    await _until(tester, () => _shows(find.byType(TrafficStatsView)));
 
     await _close(tester);
   });

@@ -427,7 +427,7 @@ void main() {
           'www.msftconnecttest.com',
           '+.lan',
         ]);
-        final kept = await upgrade(5);
+        final kept = await upgrade(Migration.upgradeVersion);
         expect(kept.networkProps.bypassDomain, contains('172.2*'));
         expect(
           kept.patchClashConfig.dns.fakeIpFilter,

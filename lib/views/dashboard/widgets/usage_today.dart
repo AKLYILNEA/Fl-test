@@ -3,12 +3,16 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/usage.dart';
-import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/traffic_stats/client.dart';
+import 'package:fl_clash/features/traffic_stats/store.dart';
+import 'package:fl_clash/features/traffic_stats/view.dart';
+import 'package:fl_clash/features/traffic_stats/widgets.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
-import 'package:fl_clash/views/usage/usage.dart';
 import 'package:fl_clash/views/usage/usage_summary.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -17,35 +21,45 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import 'card.dart';
+import 'traffic_beat.dart';
 
 class UsageTodayCard extends ConsumerWidget {
   const UsageTodayCard({super.key});
 
   static const _bodyHeight = 70.0;
 
+  void _openTrafficStats(BuildContext context) {
+    showNestedSheet<void>(context, builder: (_) => const TrafficStatsView());
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.appLocalizations;
     final recording = ref.watch(
-      appSettingProvider.select((state) => state.trafficStatistics),
+      trafficStatsStoreProvider.select((state) => state.value?.enable ?? false),
     );
     final density = DashboardDensityScope.of(context);
     if (density.isDesktop) {
       return DashboardCard(
         semanticLabel: l.trafficUsage,
-        onTap: () => showUsageSheet(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: density.isCompact ? 8 : 10,
           children: [
             DashboardCardHeader(
               glyph: AppGlyphs.dataUsage,
               title: l.trafficUsage,
               trailing: [
-                if (recording)
-                  Text(l.usageToday, style: DashboardText.label(context)),
+                Transform.translate(
+                  offset: const Offset(8, 0),
+                  child: DashboardIconButton(
+                    glyph: AppGlyphs.chevronForward,
+                    tooltip: l.details(l.trafficUsage),
+                    onPressed: () => _openTrafficStats(context),
+                  ),
+                ),
               ],
             ),
+            SizedBox(height: density.isCompact ? 6 : 8),
             Expanded(child: recording ? const _Recent() : const _CellOff()),
           ],
         ),
@@ -53,7 +67,7 @@ class UsageTodayCard extends ConsumerWidget {
     }
     return DashboardCard(
       semanticLabel: l.trafficUsage,
-      onTap: () => showUsageSheet(context),
+      onTap: () => _openTrafficStats(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -109,7 +123,13 @@ class _Off extends ConsumerWidget {
           level: SurfaceLevel.card,
           child: TonalButton(
             label: l.turnOn,
-            onPressed: () => turnOnUsage(ref),
+            onPressed: () {
+              unawaited(
+                ref
+                    .read(trafficStatsStoreProvider.notifier)
+                    .updateSettings((s) => s.copyWith(enable: true)),
+              );
+            },
           ),
         ),
       ],
@@ -146,7 +166,13 @@ class _CellOff extends ConsumerWidget {
           level: SurfaceLevel.card,
           child: TonalButton(
             label: l.turnOn,
-            onPressed: () => turnOnUsage(ref),
+            onPressed: () {
+              unawaited(
+                ref
+                    .read(trafficStatsStoreProvider.notifier)
+                    .updateSettings((s) => s.copyWith(enable: true)),
+              );
+            },
           ),
         ),
       ],
@@ -161,7 +187,19 @@ class _Recent extends ConsumerStatefulWidget {
   ConsumerState<_Recent> createState() => _RecentState();
 }
 
-class _RecentState extends ConsumerState<_Recent> {
+class _RecentState extends ConsumerState<_Recent>
+    with
+        WidgetsBindingObserver,
+        ActivePollingMixin<_Recent>,
+        TrafficBeatMixin<_Recent> {
+  static const _dayCount = 7;
+
+  UsageRecent? _recent;
+  var _failed = false;
+
+  @override
+  Duration get pollInterval => const Duration(seconds: 5);
+
   @override
   void initState() {
     super.initState();
@@ -169,14 +207,80 @@ class _RecentState extends ConsumerState<_Recent> {
     unawaited(initializeDateFormatting());
   }
 
+  UsageRecent _emptyRecent() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return (
+      today: today,
+      days: List<UsageSum>.filled(_dayCount, const UsageSum()),
+    );
+  }
+
+  @override
+  Future<void> poll(PollGuard isCurrent) async {
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      if (_recent == null && isCurrent()) {
+        setState(() {
+          _recent = _emptyRecent();
+          _failed = false;
+        });
+      }
+      return;
+    }
+    try {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final start = today.subtract(const Duration(days: _dayCount - 1));
+      final result = await ref
+          .read(trafficStatsClientProvider)
+          .getStats(
+            start: trafficStatsDayKey(start),
+            end: trafficStatsDayKey(today),
+            top: 1,
+          );
+      if (!isCurrent()) {
+        return;
+      }
+      final byDay = <String, UsageSum>{
+        for (final point in result.series)
+          point.label: UsageSum(
+            proxyDown: point.proxy.clamp(0, point.total),
+            directDown: math.max(0, point.total - point.proxy),
+          ),
+      };
+      final days = [
+        for (var i = 0; i < _dayCount; i++)
+          byDay[trafficStatsDayKey(start.add(Duration(days: i)))] ??
+              const UsageSum(),
+      ];
+      final next = (today: today, days: days);
+      showOnBeat(() {
+        if (!mounted) return;
+        setState(() {
+          _recent = next;
+          _failed = false;
+        });
+      });
+    } catch (_) {
+      if (!isCurrent()) return;
+      if (_recent == null) {
+        setState(() => _failed = true);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final state = ref.watch(usageRecentProvider);
-    if (state.hasError) {
+    ref.listen(coreStatusProvider, (prev, next) {
+      if (next == CoreStatus.connected && prev != CoreStatus.connected) {
+        restartPolling();
+      }
+    });
+    if (_failed && _recent == null) {
       return Text(l.error, style: DashboardText.label(context));
     }
-    final recent = state.value;
+    final recent = _recent;
     if (recent == null) {
       return const SizedBox.shrink();
     }
@@ -242,47 +346,66 @@ class _Today extends StatelessWidget {
 class _CellSummary extends StatelessWidget {
   const _CellSummary({required this.sum});
 
-  static const _noteShare = 0.6;
-
   final UsageSum sum;
 
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final compact = DashboardDensityScope.of(context).isCompact;
-    final note = Text(
-      sum.total > 0 ? '${l.usageProxy} ${sum.proxyPercent}%' : l.usageNoTraffic,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: DashboardText.label(context),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        spacing: 8,
+    final labelStyle = DashboardText.label(context);
+    final total = sum.total.traffic;
+    final totalText = Text.rich(
+      TextSpan(
+        text: total.value,
+        style: DashboardText.figure(context, AppTextStyle.title2),
         children: [
-          Expanded(
-            child: _Total(
-              sum: sum,
-              style: compact ? AppTextStyle.title2 : AppTextStyle.title1,
-            ),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: constraints.maxWidth * _noteShare,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 5,
-              children: [
-                if (sum.total > 0) const _ProxyDot(),
-                Flexible(child: note),
-              ],
-            ),
+          TextSpan(
+            text: ' ${total.unit}',
+            style: DashboardText.unit(context, AppTextStyle.footnote),
           ),
         ],
       ),
+      maxLines: 1,
+    );
+    final proxyNote = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        if (sum.total > 0) const _ProxyDot(),
+        Text(
+          sum.total > 0
+              ? '${l.usageProxy} ${sum.proxyPercent}%'
+              : l.usageNoTraffic,
+          maxLines: 1,
+          style: labelStyle,
+        ),
+      ],
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 8,
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: compact ? 6 : 8,
+              children: [totalText, proxyNote],
+            ),
+          ),
+        ),
+        Text(
+          l.usageToday,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: labelStyle,
+        ),
+      ],
     );
   }
 }

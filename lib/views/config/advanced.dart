@@ -75,7 +75,7 @@ class AdvancedConfigView extends ConsumerWidget {
       ),
     ];
     return Scaffold(
-      title: appLocalizations.advancedConfig,
+      title: appLocalizations.config,
       isLoading: ref.watch(loadingProvider(LoadingTag.mitm)),
       body: ListView(
         padding: context.listInsets.page().copyWith(
@@ -83,7 +83,10 @@ class AdvancedConfigView extends ConsumerWidget {
           bottom: 16 + context.bottomInset,
         ),
         children: [
-          generateSection(items: items),
+          generateSection(
+            title: appLocalizations.advanced,
+            items: items,
+          ),
           generateSection(
             title: appLocalizations.meshNetworks,
             items: const [TailscaleEntry()],

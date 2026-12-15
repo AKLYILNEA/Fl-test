@@ -14,6 +14,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/editor/editor.dart';
 import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/manager/emoji_manager.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -246,6 +247,13 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
     super.initState();
     _verticalController = sheetScrollController(context);
     widget.findController.addListener(_handleFindChanged);
+    EmojiManager.emojiStyleNotifier.addListener(_handleEmojiStyleChanged);
+  }
+
+  void _handleEmojiStyleChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -268,6 +276,7 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
   @override
   void dispose() {
     widget.findController.removeListener(_handleFindChanged);
+    EmojiManager.emojiStyleNotifier.removeListener(_handleEmojiStyleChanged);
     _verticalController.dispose();
     super.dispose();
   }
@@ -309,9 +318,9 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
     final appFont = AppTextStyle.footnote.of(context);
     final textStyle = TextStyle(
       fontSize: fontSize.value,
-      fontFamily: FontFamily.jetBrainsMono.value,
+      fontFamily: FontFamily.mapleMono.value,
       fontFamilyFallback: [
-        FontFamily.twEmoji.value,
+        ?EmojiManager.currentFamily,
         ?appFont.fontFamily,
         ...?appFont.fontFamilyFallback,
       ],

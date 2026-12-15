@@ -15,6 +15,13 @@ import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
+<<<<<<< upstream-pre4
+=======
+import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/state.dart';
+import 'package:fl_clash/state.dart';
+>>>>>>> custom
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show join;
 
@@ -24,6 +31,8 @@ class Request {
 
   late final Dio dio;
   late final Dio _clashDio;
+  @visibleForTesting
+  late final Dio directDio;
 
   /// Refuses an untrusted certificate even with the certificate check turned
   /// off, because what it fetches is installed, on Windows as administrator.
@@ -55,6 +64,15 @@ class Request {
       };
       return client;
     });
+    directDio = Dio();
+    directDio.httpClientAdapter = _OverridesAwareAdapter(() {
+      final client = HttpClient();
+      client.findProxy = (Uri _) {
+        client.userAgent = globalState.ua;
+        return 'DIRECT';
+      };
+      return client;
+    });
     releaseDio = Dio(BaseOptions(headers: {'User-Agent': browserUa}));
     releaseDio.httpClientAdapter = _OverridesAwareAdapter(_verifyingClient);
   }
@@ -65,13 +83,25 @@ class Request {
 
   String _findProxy(Uri uri) => _proxyFor?.call(uri) ?? 'DIRECT';
 
-  Future<Response<T>> _download<T>(String url, ResponseType responseType) {
+  Future<Response<T>> _download<T>(
+    String url,
+    ResponseType responseType, {
+    bool fresh = false,
+    Dio? client,
+  }) {
     final target = downloadTarget(url);
     final cancelToken = CancelToken();
-    return _clashDio
+    return (client ?? _clashDio)
         .getUri<T>(
           target.uri,
-          options: Options(responseType: responseType, headers: target.headers),
+          options: Options(
+            responseType: responseType,
+            headers: {
+              ...target.headers,
+              if (fresh) 'Cache-Control': 'no-cache',
+              if (fresh) 'Pragma': 'no-cache',
+            },
+          ),
           cancelToken: cancelToken,
           onReceiveProgress: (received, total) {
             if (received > maxSubscriptionDownloadBytes ||
@@ -92,12 +122,89 @@ class Request {
         );
   }
 
+<<<<<<< upstream-pre4
   Future<Response<Uint8List>> getFileResponseForUrl(String url) async =>
       _download<Uint8List>(url, ResponseType.bytes);
+=======
+  Future<Response<Uint8List>> _downloadDirectViaCore(
+    String url,
+    ProviderReader read,
+  ) async {
+    final target = downloadTarget(url);
+    final checkCertificate = read(appSettingProvider).checkCertificate;
+    final result = await read(coreHandlerProvider).downloadProfileDirect(
+      url: target.uri.toString(),
+      headers: {
+        for (final entry in target.headers.entries)
+          entry.key: entry.value.toString(),
+        HttpHeaders.userAgentHeader: globalState.ua,
+      },
+      skipCertVerify: !checkCertificate,
+      timeout: downloadTimeoutDuration,
+    );
+    return Response<Uint8List>(
+      requestOptions: RequestOptions(path: target.uri.toString()),
+      data: result.body,
+      statusCode: HttpStatus.ok,
+      headers: Headers.fromMap(result.headers),
+    );
+  }
 
-  Future<Response<String>> getTextResponseForUrl(String url) async {
+  Future<Response<Uint8List>> getFileResponseForUrl(
+    String url, {
+    bool direct = false,
+  }) async {
     try {
-      return await _download<String>(url, ResponseType.plain);
+      if (direct) {
+        final read = _read;
+        if (read != null && read(isStartProvider) && !read(suspendProvider)) {
+          return await _downloadDirectViaCore(url, read);
+        }
+        return await _download<Uint8List>(
+          url,
+          ResponseType.bytes,
+          client: directDio,
+        );
+      }
+      return await _download<Uint8List>(url, ResponseType.bytes);
+    } catch (e) {
+      commonPrint.log(
+        'getFileResponseForUrl error ${compactError(e)}',
+        logLevel: LogLevel.warning,
+      );
+      rethrow;
+    }
+  }
+>>>>>>> custom
+
+  Future<Uint8List?> getSiteIconBytes(
+    String url, {
+    CancelToken? cancelToken,
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    try {
+      final response = await _clashDio.get<Uint8List>(
+        url,
+        options: Options(
+          responseType: ResponseType.bytes,
+          sendTimeout: timeout,
+          receiveTimeout: timeout,
+          validateStatus: (status) => status == 200,
+        ),
+        cancelToken: cancelToken,
+      );
+      return response.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Response<String>> getTextResponseForUrl(
+    String url, {
+    bool fresh = false,
+  }) async {
+    try {
+      return await _download<String>(url, ResponseType.plain, fresh: fresh);
     } catch (e) {
       commonPrint.log(
         'getTextResponseForUrl error ${compactError(e)}',

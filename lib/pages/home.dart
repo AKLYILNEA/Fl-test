@@ -421,7 +421,8 @@ class _HomePageViewState extends ConsumerState<_HomePageView> {
           controller: _pageController,
           switching: _switching,
           position: index,
-          enabled: fade,
+          label: widget.navigationItems[_order?[index] ?? index].label,
+          fade: fade,
           child: page,
         );
       },
@@ -433,14 +434,14 @@ const _restingDelta = 0.001;
 
 /// Cancels the page view's slide so a tab switch cross-fades in place, and
 /// wraps every page even when off so switching the setting keeps their state.
-/// A page off its resting place is drawn from a snapshot, as a moving route is.
-class _FadeTabPage extends StatefulWidget {
+class _FadeTabPage extends ConsumerStatefulWidget {
   const _FadeTabPage({
     super.key,
     required this.controller,
     required this.switching,
     required this.position,
-    required this.enabled,
+    required this.label,
+    required this.fade,
     required this.child,
   });
 
@@ -449,11 +450,12 @@ class _FadeTabPage extends StatefulWidget {
   /// While set, the page at rest also draws from its snapshot.
   final ValueListenable<bool> switching;
   final int position;
-  final bool enabled;
+  final PageLabel label;
+  final bool fade;
   final Widget child;
 
   @override
-  State<_FadeTabPage> createState() => _FadeTabPageState();
+  ConsumerState<_FadeTabPage> createState() => _FadeTabPageState();
 }
 
 class FadeSnapshotPainter extends SnapshotPainter {
@@ -527,7 +529,7 @@ class FadeSnapshotPainter extends SnapshotPainter {
       oldPainter._opacity != _opacity;
 }
 
-class _FadeTabPageState extends State<_FadeTabPage> {
+class _FadeTabPageState extends ConsumerState<_FadeTabPage> {
   final _snapshot = SnapshotController();
   final _painter = FadeSnapshotPainter();
 
@@ -555,16 +557,25 @@ class _FadeTabPageState extends State<_FadeTabPage> {
 
   @override
   Widget build(BuildContext context) {
+    final glass = LiquidGlassScope.of(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final liveArrival =
+        widget.fade &&
+        !glass &&
+        ref.watch(
+          shownPageLabelProvider.select((label) => label == widget.label),
+        );
     return AnimatedBuilder(
       animation: Listenable.merge([widget.controller, widget.switching]),
       builder: (_, child) {
         final offset = _delta;
         _snapshot.allowSnapshotting =
-            widget.switching.value || offset.abs() > _restingDelta;
-        final delta = widget.enabled ? offset : 0.0;
+            !liveArrival &&
+            (widget.switching.value || offset.abs() > _restingDelta);
+        final delta = widget.fade ? offset : 0.0;
         _painter.opacity = 1 - delta.abs();
         return FractionalTranslation(
-          translation: Offset(-delta, 0),
+          translation: Offset(isRtl ? delta : -delta, 0),
           child: child,
         );
       },
@@ -573,10 +584,7 @@ class _FadeTabPageState extends State<_FadeTabPage> {
         painter: _painter,
         mode: SnapshotMode.permissive,
         autoresize: true,
-        child: LiquidGlassHost(
-          enabled: LiquidGlassScope.of(context),
-          child: widget.child,
-        ),
+        child: LiquidGlassHost(enabled: glass, child: widget.child),
       ),
     );
   }

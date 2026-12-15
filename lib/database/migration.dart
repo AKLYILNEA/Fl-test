@@ -15,9 +15,33 @@ part 'migration_legacy.dart';
 typedef MigrationTransform =
     Future<MigrationData> Function(Map<String, Object?> configMap);
 
+<<<<<<< upstream-pre4
 interface class MigrationStore {
   const MigrationStore();
 
+=======
+Config _updateBundledGeoSources(Config config) {
+  const previousRoot =
+      'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/';
+  const previous = {
+    GeoResource.MMDB: '${previousRoot}geoip.metadb',
+    GeoResource.ASN: '${previousRoot}GeoLite2-ASN.mmdb',
+    GeoResource.GEOSITE: '${previousRoot}geosite.dat',
+  };
+  final current = _fixFormerDefaultHosts(config);
+  final geoUrls = current.patchClashConfig.geoXUrl;
+  return current.copyWith(
+    patchClashConfig: current.patchClashConfig.copyWith(
+      geoXUrl: {
+        for (final MapEntry(:key, :value) in geoUrls.entries)
+          key: value == previous[key] ? defaultGeoXUrl[key] ?? value : value,
+      },
+    ),
+  );
+}
+
+abstract interface class MigrationStore {
+>>>>>>> custom
   /// False when the backing store could not be opened at all, as opposed to a
   /// store that opened but holds nothing.
   Future<bool> get isAvailable => preferences.isInit;
@@ -59,7 +83,7 @@ class Migration {
 
   /// One-off setting changes for upgrades, apart from [currentVersion], which
   /// backups carry and an older app refuses when it is newer than its own.
-  static const upgradeVersion = 7;
+  static const upgradeVersion = 8;
 
   static const Map<int, Config Function(Config config)> _upgrades = {
     1: _resetThemeColors,
@@ -69,6 +93,7 @@ class Migration {
     5: _fixFormerDefaultHosts,
     6: _followDefaultColor,
     7: _adoptBloomStatusCard,
+    8: _updateBundledGeoSources,
   };
 
   Future<Config> run() async {

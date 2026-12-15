@@ -91,7 +91,11 @@ final class SetupActionProvider extends $NotifierProvider<SetupAction, void> {
   }
 }
 
+<<<<<<< upstream-pre4
 String _$setupActionHash() => r'933c823b90a8d0d4eec06f670d35e4a77e91a84e';
+=======
+String _$setupActionHash() => r'017943bf6d663a6a51a705d8734868582827440a';
+>>>>>>> custom
 
 abstract class _$SetupAction extends $Notifier<void> {
   void build();
@@ -302,7 +306,11 @@ final class CoreActionProvider extends $NotifierProvider<CoreAction, void> {
   }
 }
 
+<<<<<<< upstream-pre4
 String _$coreActionHash() => r'28ba3b821a5c4c29e464844376c70e85392cc7d5';
+=======
+String _$coreActionHash() => r'1106922c7fa599f9fac2fcbb4bc2468aea1ec0e0';
+>>>>>>> custom
 
 abstract class _$CoreAction extends $Notifier<void> {
   void build();
@@ -559,7 +567,11 @@ final class ProfilesActionProvider
   }
 }
 
+<<<<<<< upstream-pre4
 String _$profilesActionHash() => r'9f786fd7c5fbfe29a676fc05b12942500bd21a9b';
+=======
+String _$profilesActionHash() => r'0a93a932cbf192dbead8172e97e3bbae27105069';
+>>>>>>> custom
 
 abstract class _$ProfilesAction extends $Notifier<void> {
   void build();
@@ -768,7 +780,11 @@ final class IconSetsActionProvider
   }
 }
 
+<<<<<<< upstream-pre4
 String _$iconSetsActionHash() => r'1d040141bc67b3395738b1f1cfabfbc7d5964593';
+=======
+String _$iconSetsActionHash() => r'da6b404ec3a1e91e477709c6f10a1ba266f70d0c';
+>>>>>>> custom
 
 abstract class _$IconSetsAction extends $Notifier<void> {
   void build();
@@ -872,7 +888,11 @@ final class ResourcesActionProvider
   }
 }
 
+<<<<<<< upstream-pre4
 String _$resourcesActionHash() => r'57713b91f33ddab2ba9f0f2922e515a971dc7302';
+=======
+String _$resourcesActionHash() => r'dbb17ca3f4494faa69d7574da1a25628930ea3a3';
+>>>>>>> custom
 
 abstract class _$ResourcesAction extends $Notifier<void> {
   void build();

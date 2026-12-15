@@ -38,6 +38,11 @@ class _TrayManagerState extends ConsumerState<TrayManager> {
     if (trayPort?.listsGroups ?? false) {
       ref.listenManual(trayDelaysProvider, (_, _) => _requestUpdate());
     }
+    ref.listenManual(systemBrightnessProvider, (prev, next) {
+      if (prev != next) {
+        _requestUpdate();
+      }
+    });
     if (system.isMacOS) {
       ref.listenManual(trayTitleStateProvider, (_, next) {
         _reportFailure(

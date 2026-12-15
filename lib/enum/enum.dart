@@ -438,6 +438,7 @@ enum FunctionTag {
   updateConfig,
   updateGroups,
   applyProfile,
+  switchProfile,
   savePreferences,
   changeProxy,
   autoLaunch,
@@ -465,7 +466,8 @@ enum DashboardWidget {
   connectionStats,
   intranetIp,
   memoryInfo,
-  usageToday;
+  usageToday,
+  clock;
 
   final List<SupportPlatform> platforms;
 

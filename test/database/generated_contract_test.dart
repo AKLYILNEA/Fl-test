@@ -28,6 +28,7 @@ void main() {
       ),
       autoUpdate: true,
       trustInbounds: true,
+      directUpdate: true,
       selectedMap: const {'Select': 'DIRECT'},
       unfoldSet: const {'Select'},
       order: 3,
@@ -36,8 +37,8 @@ void main() {
       ),
     );
 
-    expect(profile.toColumns(true), hasLength(19));
-    expect(profile.toCompanion(true).toColumns(true), hasLength(19));
+    expect(profile.toColumns(true), hasLength(20));
+    expect(profile.toCompanion(true).toColumns(true), hasLength(20));
     expect(RawProfile.fromJson(profile.toJson()).toJson(), profile.toJson());
     expect(profile.copyWith(label: 'Next').label, 'Next');
     expect(
@@ -65,12 +66,13 @@ void main() {
       autoUpdateDurationMillis: 0,
       autoUpdate: false,
       trustInbounds: false,
+      directUpdate: false,
       selectedMap: {},
       unfoldSet: {},
     );
-    expect(emptyProfile.toColumns(true), hasLength(10));
-    expect(emptyProfile.toColumns(false), hasLength(19));
-    expect(emptyProfile.toCompanion(true).toColumns(true), hasLength(10));
+    expect(emptyProfile.toColumns(true), hasLength(11));
+    expect(emptyProfile.toColumns(false), hasLength(20));
+    expect(emptyProfile.toCompanion(true).toColumns(true), hasLength(11));
 
     final insertedProfile = ProfilesCompanion.insert(
       type: ProfileType.file,

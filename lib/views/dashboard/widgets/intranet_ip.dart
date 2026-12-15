@@ -4,21 +4,10 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 
 import 'card.dart';
-
-Future<void> copyToClipboard(BuildContext context, String text) async {
-  await Clipboard.setData(ClipboardData(text: text));
-  if (context.mounted) {
-    dialogs.showBanner(
-      context.appLocalizations.copySuccess,
-      level: BannerLevel.success,
-    );
-  }
-}
 
 typedef _LanRowMetrics = ({
   EdgeInsets padding,
@@ -49,18 +38,18 @@ class IntranetIpCard extends ConsumerWidget {
         : density.isCompact
         ? (style: AppTextStyle.title2, top: 8.0)
         : (style: AppTextStyle.title2, top: 10.0);
-    final _LanRowMetrics row = density.isCompact
+    final _LanRowMetrics row = mobile
         ? (
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-            titleStart: 12,
-            radius: 16,
-            icon: 32,
+            padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+            titleStart: 14,
+            radius: 20,
+            icon: 38,
           )
         : (
             padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
             titleStart: 14,
             radius: 20,
-            icon: 38,
+            icon: 36,
           );
     final style = DashboardText.figure(
       context,
@@ -91,7 +80,7 @@ class IntranetIpCard extends ConsumerWidget {
                   tooltip: appLocalizations.copy,
                   onPressed: address == null
                       ? null
-                      : () => copyToClipboard(context, address),
+                      : () => dialogs.copyToClipboard(context, address),
                 ),
               ),
             ],

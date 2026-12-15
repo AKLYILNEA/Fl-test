@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -14,7 +16,7 @@ import 'package:prism_ui/shapes/shapes.dart';
 import 'card.dart';
 import 'connections_table.dart';
 
-const _stackedIcons = 4;
+const _stackedIcons = 5;
 
 /// The inset of a block's corner, so the icon tile inside it is concentric.
 const _blockInset = 10.0;
@@ -84,9 +86,12 @@ class _GroupIcon extends StatelessWidget {
             size: size - inset * 2,
             color: colorScheme.onSurfaceVariant,
           ),
-          child: CommonTargetIcon(
-            src: group.icon,
-            fallback: GroupMonogram(group.name),
+          child: Consumer(
+            builder: (_, ref, _) => CommonTargetIcon(
+              src: ref.watch(proxyGroupIconProvider(group.name)),
+              fallback: GroupMonogram(group.name),
+              rasterizeSvg: true,
+            ),
           ),
         ),
       ),
@@ -176,7 +181,7 @@ class _GroupsEmpty extends ConsumerWidget {
             color: DashboardColors.of(context).tone,
             size: 64,
             child: GlyphIcon(
-              AppGlyphs.nodeGroup,
+              AppGlyphs.layers,
               size: 26,
               color: colorScheme.onSurfaceVariant,
             ),
@@ -253,10 +258,12 @@ class ProxyGroupsCard extends ConsumerWidget {
                 const Expanded(child: _GroupsEmpty(fit: true))
               else ...[
                 SizedBox(
-                  height:
-                      connectionsTableTop(density, scale) -
-                      padding.top -
-                      DashboardCardHeader.height * scale,
+                  height: math.max(
+                    0,
+                    connectionsTableTop(density, scale) -
+                        padding.top -
+                        DashboardCardHeader.height * scale,
+                  ),
                 ),
                 Expanded(child: tiles),
               ],
@@ -285,7 +292,7 @@ class _GroupsHeader extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     final mobile = !DashboardDensityScope.of(context).isDesktop;
     return DashboardCardHeader(
-      glyph: AppGlyphs.nodeGroup,
+      glyph: AppGlyphs.layers,
       title: appLocalizations.proxyGroup,
       chevron: mobile && groups.isNotEmpty,
       leading: [
@@ -328,21 +335,40 @@ class _GroupsFigure extends StatelessWidget {
             text: '${groups.length}',
             style: DashboardText.figure(context, metrics.style),
           ),
-          TextSpan(
-            text: ' ${context.appLocalizations.groupCountUnit}',
-            style: DashboardText.unit(context),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: Transform.translate(
+              offset: const Offset(0, -1),
+              child: Text(
+                ' ${context.appLocalizations.groupCountUnit}',
+                style: DashboardText.unit(context),
+              ),
+            ),
           ),
         ],
       ),
       maxLines: 1,
     );
-    return DashboardCappedRow(
-      start: count,
-      end: _IconStack(
-        groups: groups,
-        size: metrics.icon,
-        ring: DashboardColors.of(context).card,
-      ),
+    return Row(
+      spacing: 8,
+      children: [
+        count,
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: _IconStack(
+                groups: groups,
+                size: metrics.icon,
+                ring: DashboardColors.of(context).card,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -595,7 +621,6 @@ class ProxyGroupsSummaryCard extends ConsumerWidget {
             _GroupsHeader(groups: groups),
             const Spacer(),
             if (isEmpty) const _GroupsEmptySummary() else figure,
-            const Spacer(),
           ],
         ),
       );

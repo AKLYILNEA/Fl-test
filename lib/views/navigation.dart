@@ -32,7 +32,7 @@ class Navigation implements NavigationPort {
       ),
       if (capturing) requests,
       NavigationItem(
-        glyph: AppGlyphs.proxies,
+        glyph: AppGlyphs.compass,
         label: PageLabel.proxies,
         builder: (_) => const ProxiesView(),
         modes: hasProxies
@@ -58,14 +58,6 @@ class Navigation implements NavigationPort {
         modes: openLogs
             ? [NavigationItemMode.desktop, NavigationItemMode.more]
             : [],
-      ),
-      NavigationItem(
-        glyph: AppGlyphs.dataUsage,
-        label: PageLabel.usage,
-        builder: (_) => const UsageView(),
-        modes: trafficStatistics
-            ? [NavigationItemMode.desktop, NavigationItemMode.more]
-            : [NavigationItemMode.more],
       ),
       NavigationItem(
         glyph: AppGlyphs.tools,

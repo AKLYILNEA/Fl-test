@@ -44,6 +44,7 @@ class Dialogs {
       context: context ?? _context,
       child: child,
       dismissible: dismissible ?? true,
+      useRootNavigator: context != null,
     );
   }
 
@@ -226,6 +227,16 @@ class Dialogs {
             : null,
       ),
     );
+  }
+
+  Future<void> copyToClipboard(BuildContext context, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) {
+      showBanner(
+        context.appLocalizations.copySuccess,
+        level: BannerLevel.success,
+      );
+    }
   }
 
   void showBanner(

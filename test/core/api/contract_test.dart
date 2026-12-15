@@ -4,6 +4,8 @@ import 'package:fl_clash/core/api/core_api.dart';
 import 'package:fl_clash/core/api/dto.dart';
 import 'package:fl_clash/core/api/rpc_core_api.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/speed_test.dart';
+import 'package:fl_clash/models/traffic_stats.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'schema_core.dart';
@@ -35,6 +37,32 @@ Future<Object?> _first<T>(Stream<T> stream) =>
 final Map<String, _Call> _calls = {
   'core.hello': (api) => (api as RpcCoreApi).client.ready(),
   'core.init': (api) => api.init(home: '/home', sdkInt: 34),
+  'ip.country': (api) => api.ipCountry('192.0.2.1'),
+  'ip.cacheGet': (api) => api.readIpCache('192.0.2.1', source: 'iplocate'),
+  'ip.cacheSet': (api) => api.writeIpCache('192.0.2.1', {'score': 25}),
+  'speedTest.probe': (api) =>
+      api.probeSpeedTest(const SpeedTestSettings(), 'DIRECT', 'test'),
+  'speedTest.start': (api) =>
+      api.startSpeedTest(const SpeedTestSettings(), 'DIRECT', 'test'),
+  'speedTest.status': (api) => api.speedTestStatus('test'),
+  'speedTest.cancel': (api) => api.cancelSpeedTest('test'),
+  'speedTest.servers': (api) => api.speedTestServers('DIRECT', 'test', 'test'),
+  'trafficStats.configure': (api) => api.configureTrafficStats(
+    const TrafficStatsSettings(retentionMonths: 12),
+    profile: 'test',
+    tzOffset: 0,
+    screenOn: false,
+    suspended: true,
+  ),
+  'trafficStats.get': (api) =>
+      api.getTrafficStats(start: '2026-11-01', end: '2026-11-24'),
+  'trafficStats.clear': (api) => api.clearTrafficStats(),
+  'profile.downloadDirect': (api) => api.downloadProfileDirect(
+    url: 'https://example.com/sub.yaml',
+    headers: const {'User-Agent': 'FlClash'},
+    skipCertVerify: true,
+    timeout: const Duration(seconds: 5),
+  ),
   'core.releaseMemory': (api) => api.releaseMemory(),
   'core.stats': (api) async {
     await api.stats();
@@ -242,7 +270,19 @@ void main() {
             schema,
             call,
             full: full,
-            adjust: coreFills(schema),
+            adjust: {
+              ...coreFills(schema),
+              'ip.cacheGet': (_) => null,
+              'speedTest.probe': (_) => const {'phase': 'done'},
+              'speedTest.start': (_) => const {'phase': 'connecting'},
+              'speedTest.status': (_) => const {'phase': 'done'},
+              'speedTest.servers': (_) => const <Object?>[],
+              'trafficStats.get': (_) => const {'up': 0, 'down': 0},
+              'profile.downloadDirect': (_) => const {
+                'headers': <String, List<String>>{},
+                'body': '',
+              },
+            },
             check: (_, core) {
               expect(core.problems, isEmpty);
               expect(

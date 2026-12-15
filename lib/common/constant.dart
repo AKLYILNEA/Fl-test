@@ -141,7 +141,11 @@ const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
 const appliedConfigMd5Key = 'applied_config_md5';
 const hostCredentialKey = 'host_credential';
-const repository = 'concord-net/FlClash';
+const wakelockEnabledKey = 'wakelock_enabled';
+const iconRulesKey = 'proxies_icon_rules';
+const profileIconsKey = 'profile_icons';
+const defaultSystemDnsFallback = '223.5.5.5';
+const repository = 'AKLYILNEA/Fl-test';
 const maxMobileWidth = 600;
 const maxLaptopWidth = 840;
 const defaultTestUrl = 'https://www.gstatic.com/generate_204';
@@ -192,7 +196,7 @@ const maxDnsQueriesLength = 1024;
 const pausedMaxLogsLength = maxLogsLength * 2;
 const pausedMaxDnsQueriesLength = maxDnsQueriesLength * 2;
 
-const trafficSampleLength = 30;
+const trafficSampleLength = 60;
 
 // The app's own orange-red, then iOS 27's system colors but the deeper blue of
 // earlier iOS, in the order of the macOS accent colors.

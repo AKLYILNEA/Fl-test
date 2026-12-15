@@ -89,6 +89,10 @@ class Bootstrap {
   ) async {
     await _claimDataDirectory();
     globalState.packageInfo = await PackageInfo.fromPlatform();
+    final appliedCounts = await preferences.getAppliedConfigCounts();
+    if (appliedCounts != null) {
+      globalState.lastConfigCounts = appliedCounts;
+    }
     final storedConfig = await preferences.getConfigMap();
     _resetMixedPort = unusableMixedPort(storedConfig?['patchClashConfig']);
     var config = await migration.run();

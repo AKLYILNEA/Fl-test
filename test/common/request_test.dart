@@ -10,8 +10,32 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/core/api/core_api.dart';
+import 'package:fl_clash/core/backend.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
+<<<<<<< upstream-pre4
 import 'package:flutter_test/flutter_test.dart';
+=======
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/state.dart';
+import 'package:fl_clash/state.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:riverpod/riverpod.dart';
+>>>>>>> custom
+
+class _MockCoreApi extends Mock implements CoreApi {}
+
+class _FakeCoreBackend extends Fake implements CoreBackend {
+  _FakeCoreBackend(this.api);
+
+  @override
+  final CoreApi api;
+}
 
 class _StalledHttpClient extends Fake implements HttpClient {
   @override
@@ -29,6 +53,7 @@ class _HostAdapter implements HttpClientAdapter {
   _HostAdapter(this.byHost);
 
   final Map<String, ResponseBody Function()> byHost;
+  final List<Uri> requested = [];
 
   @override
   Future<ResponseBody> fetch(
@@ -36,6 +61,7 @@ class _HostAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    requested.add(options.uri);
     return byHost[options.uri.host]!();
   }
 
@@ -713,4 +739,99 @@ void main() {
       ),
     );
   });
+
+  group('direct profile download', () {
+    test('uses directDio when the core is not started', () async {
+      final adapter = _HostAdapter({
+        'sub.example.com': () => ResponseBody.fromString(
+          'proxies: []\n',
+          200,
+          headers: {
+            'subscription-userinfo': ['total=100'],
+          },
+        ),
+      });
+      final req = Request()..directDio.httpClientAdapter = adapter;
+
+      final res = await req.getFileResponseForUrl(
+        'https://sub.example.com/profile.yaml',
+        direct: true,
+      );
+
+      expect(adapter.requested, [
+        Uri.parse('https://sub.example.com/profile.yaml'),
+      ]);
+      expect(utf8.decode(res.data!), 'proxies: []\n');
+      expect(res.headers.value('subscription-userinfo'), 'total=100');
+    });
+
+    test('uses core downloadProfileDirect when the core is running', () async {
+      final api = _MockCoreApi();
+      when(
+        () => api.downloadProfileDirect(
+          url: any(named: 'url'),
+          headers: any(named: 'headers'),
+          skipCertVerify: any(named: 'skipCertVerify'),
+          timeout: any(named: 'timeout'),
+        ),
+      ).thenAnswer(
+        (_) async => (
+          headers: {
+            'content-disposition': ['attachment; filename="direct.yaml"'],
+          },
+          body: Uint8List.fromList(utf8.encode('proxies: []\n')),
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(
+            CoreController.scoped(_FakeCoreBackend(api)),
+          ),
+          isStartProvider.overrideWithValue(true),
+          suspendProvider.overrideWithValue(false),
+          appSettingProvider.overrideWith(
+            () => _TestAppSetting(const AppSettingProps(checkCertificate: false)),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      globalState.container = container;
+
+      final req = Request()..attach(container.read);
+      final res = await req.getFileResponseForUrl(
+        'https://user:pass@sub.example.com/profile.yaml',
+        direct: true,
+      );
+
+      expect(utf8.decode(res.data!), 'proxies: []\n');
+      expect(
+        res.headers.value('content-disposition'),
+        'attachment; filename="direct.yaml"',
+      );
+      final captured =
+          verify(
+                () => api.downloadProfileDirect(
+                  url: 'https://sub.example.com/profile.yaml',
+                  headers: captureAny(named: 'headers'),
+                  skipCertVerify: true,
+                  timeout: downloadTimeoutDuration,
+                ),
+              ).captured.single
+              as Map<String, String>;
+      expect(
+        captured[HttpHeaders.authorizationHeader],
+        'Basic ${base64.encode(utf8.encode('user:pass'))}',
+      );
+    });
+  });
+}
+
+class _TestAppSetting extends AppSetting {
+  _TestAppSetting(this._initial);
+
+  final AppSettingProps _initial;
+
+  @override
+  AppSettingProps build() => _initial;
 }

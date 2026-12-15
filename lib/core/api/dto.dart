@@ -204,6 +204,7 @@ enum StatsView { summary, detail }
 @immutable
 class CoreStats {
   final int rss;
+<<<<<<< upstream-pre4
   final int? sharedIdleBytes;
   final ({int used, int limit})? bodyBytes;
   final ({int used, int limit})? captureBytes;
@@ -387,6 +388,16 @@ class CoreStats {
             ),
     );
   }
+=======
+  final int heapInuse;
+
+  const CoreStats({required this.rss, this.heapInuse = 0});
+
+  factory CoreStats.fromJson(JsonMap json) => CoreStats(
+    rss: json['rss'] as int,
+    heapInuse: (json['heapInuse'] as num?)?.toInt() ?? 0,
+  );
+>>>>>>> custom
 }
 
 @immutable

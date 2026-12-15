@@ -10,8 +10,9 @@ import 'package:prism_ui/shapes/shapes.dart'
 import 'card.dart';
 import 'current_outbound_toggle.dart';
 
-const _decorationGrowth = 0.12;
+const _decorationGrowth = 0.06;
 const _decorationTurn = 2 * math.pi / 12;
+const _decorationBottomGap = 10.0;
 
 /// The classic style's twelve lobed shape behind the start button, which turns
 /// and takes the primary tint as the tunnel starts.
@@ -21,13 +22,15 @@ class CookieBackdrop extends StatelessWidget {
     required this.running,
     required this.size,
     required this.end,
-    required this.top,
   });
 
   final bool running;
   final double size;
   final double end;
-  final double top;
+
+  /// Places the unscaled flower box so that when expanded by [_decorationGrowth],
+  /// its lowest lobe rests [_decorationBottomGap] above the card's bottom edge.
+  double get _bottom => _decorationBottomGap + size * _decorationGrowth / 2;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +41,7 @@ class CookieBackdrop extends StatelessWidget {
       children: [
         PositionedDirectional(
           end: end,
-          top: top,
+          bottom: _bottom,
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: running ? 1 : 0),
             duration: context.motionDuration(outboundMorphDuration),

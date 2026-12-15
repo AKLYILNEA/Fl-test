@@ -6,6 +6,11 @@ import 'package:fl_clash/common/system_dns.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
+<<<<<<< upstream-pre4
+=======
+import 'package:path/path.dart' show dirname, join;
+import 'package:prism_ui/banner.dart';
+>>>>>>> custom
 import 'package:rust_api/rust_api.dart' as rust_api;
 
 typedef ProcessRunner =
@@ -129,6 +134,486 @@ class System {
 
 final system = System();
 
+<<<<<<< upstream-pre4
+=======
+// Coupled to `EXIT_CODE_INSECURE_INSTALL_DIR` in `services/helper/src/service/windows.rs`.
+const helperInsecureInstallDirExitCode = 78;
+
+enum HelperInstallResult { launched, failed, insecureInstallDir }
+
+final class _ShellExecuteInfoW extends Struct {
+  @Uint32()
+  external int cbSize;
+  @Uint32()
+  external int fMask;
+  @IntPtr()
+  external int hwnd;
+  external Pointer<Utf16> lpVerb;
+  external Pointer<Utf16> lpFile;
+  external Pointer<Utf16> lpParameters;
+  external Pointer<Utf16> lpDirectory;
+  @Int32()
+  external int nShow;
+  @IntPtr()
+  external int hInstApp;
+  external Pointer<Void> lpIDList;
+  external Pointer<Utf16> lpClass;
+  @IntPtr()
+  external int hkeyClass;
+  @Uint32()
+  external int dwHotKey;
+  @IntPtr()
+  external int hIconOrMonitor;
+  @IntPtr()
+  external int hProcess;
+}
+
+class Windows {
+  static Windows? _instance;
+  static const _swHide = 0;
+  static const _swShowNormal = 1;
+  static const _seeMaskNoCloseProcess = 0x00000040;
+  static const _seeMaskFlagNoUi = 0x00000400;
+  static const _stillActive = 259;
+  late DynamicLibrary _shell32;
+  late DynamicLibrary _kernel32;
+
+  Windows._internal() {
+    _shell32 = DynamicLibrary.open('shell32.dll');
+    _kernel32 = DynamicLibrary.open('kernel32.dll');
+  }
+
+  factory Windows() {
+    _instance ??= Windows._internal();
+    return _instance!;
+  }
+
+  /// Returns `null` if launching fails (including UAC cancel); returns `0` when
+  /// [waitExit] is omitted or no process handle is returned, or the child exit
+  /// code (259 if still running when [waitExit] elapses).
+  Future<int?> runas(
+    String command,
+    String arguments, {
+    bool showWindow = true,
+    Duration? waitExit,
+  }) async {
+    final commandPtr = command.toNativeUtf16();
+    final argumentsPtr = arguments.toNativeUtf16();
+    final operationPtr = 'runas'.toNativeUtf16();
+    final info = calloc<_ShellExecuteInfoW>();
+    final exitCode = calloc<Uint32>();
+    try {
+      info.ref
+        ..cbSize = sizeOf<_ShellExecuteInfoW>()
+        ..fMask =
+            _seeMaskFlagNoUi | (waitExit != null ? _seeMaskNoCloseProcess : 0)
+        ..lpVerb = operationPtr
+        ..lpFile = commandPtr
+        ..lpParameters = argumentsPtr
+        ..nShow = showWindow ? _swShowNormal : _swHide;
+      final shellExecuteEx = _shell32
+          .lookupFunction<
+            Int32 Function(Pointer<_ShellExecuteInfoW>),
+            int Function(Pointer<_ShellExecuteInfoW>)
+          >('ShellExecuteExW');
+      if (shellExecuteEx(info) == 0) {
+        commonPrint.log(
+          'windows runas failed: $command $arguments',
+          logLevel: LogLevel.warning,
+        );
+        return null;
+      }
+      if (waitExit == null) {
+        return 0;
+      }
+      final process = info.ref.hProcess;
+      if (process == 0) {
+        return 0;
+      }
+      final getExitCodeProcess = _kernel32
+          .lookupFunction<
+            Int32 Function(IntPtr, Pointer<Uint32>),
+            int Function(int, Pointer<Uint32>)
+          >('GetExitCodeProcess');
+      final closeHandle = _kernel32
+          .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+            'CloseHandle',
+          );
+      try {
+        final stopwatch = Stopwatch()..start();
+        while (getExitCodeProcess(process, exitCode) != 0 &&
+            exitCode.value == _stillActive &&
+            stopwatch.elapsed < waitExit) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      } finally {
+        closeHandle(process);
+      }
+      commonPrint.log('windows runas exit code: ${exitCode.value}');
+      return exitCode.value;
+    } finally {
+      calloc.free(info);
+      calloc.free(exitCode);
+      calloc.free(commandPtr);
+      calloc.free(argumentsPtr);
+      calloc.free(operationPtr);
+    }
+  }
+
+  bool get isUserAnAdmin {
+    final isUserAnAdmin = _shell32
+        .lookupFunction<Int32 Function(), int Function()>('IsUserAnAdmin');
+    return isUserAnAdmin() != 0;
+  }
+
+  static String _escapeXml(String value) {
+    return value
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
+
+  /// Builds the Windows Task Scheduler XML for logon autostart with
+  /// `HighestAvailable` privileges, matching Bettbox's task configuration.
+  @visibleForTesting
+  static String buildAutostartTaskXml({
+    required String taskName,
+    required String executablePath,
+    required String workingDirectory,
+  }) {
+    final escapedTaskName = _escapeXml(taskName);
+    final escapedExecutablePath = _escapeXml(executablePath);
+    final escapedWorkingDirectory = _escapeXml(workingDirectory);
+    return '''<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Launch $escapedTaskName automatically at logon</Description>
+    <URI>\\$escapedTaskName</URI>
+  </RegistrationInfo>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+    </LogonTrigger>
+  </Triggers>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>false</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>6</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>"$escapedExecutablePath"</Command>
+      <WorkingDirectory>$escapedWorkingDirectory</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>''';
+  }
+
+  Future<bool> hasTask(String taskName) async {
+    try {
+      final result = await system.runProcess('schtasks', [
+        '/Query',
+        '/TN',
+        taskName,
+      ]);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _waitForTaskState(
+    String taskName, {
+    required bool expected,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    const interval = Duration(milliseconds: 150);
+    final stopwatch = Stopwatch()..start();
+    while (true) {
+      if (await hasTask(taskName) == expected) {
+        return true;
+      }
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        return false;
+      }
+      await Future.delayed(remaining < interval ? remaining : interval);
+    }
+  }
+
+  Future<bool> registerTask(String taskName) async {
+    final executablePath = Platform.resolvedExecutable;
+    final workingDirectory = dirname(executablePath);
+    final taskXml = buildAutostartTaskXml(
+      taskName: taskName,
+      executablePath: executablePath,
+      workingDirectory: workingDirectory,
+    );
+    final taskFile = File(
+      join(await appPath.tempPath, 'flclash_autostart_task.xml'),
+    );
+    await taskFile.create(recursive: true);
+    await taskFile.writeAsBytes(taskXml.encodeUtf16LeWithBom, flush: true);
+    try {
+      if (isUserAnAdmin) {
+        try {
+          final result = await system.runProcess('schtasks', [
+            '/Create',
+            '/TN',
+            taskName,
+            '/XML',
+            taskFile.path,
+            '/F',
+          ]);
+          if (result.exitCode == 0) {
+            return true;
+          }
+          commonPrint.log(
+            'schtasks /Create failed (${result.exitCode}): ${result.stderr}',
+            logLevel: LogLevel.warning,
+          );
+        } catch (error) {
+          commonPrint.log(
+            'schtasks /Create error: ${compactError(error)}',
+            logLevel: LogLevel.warning,
+          );
+        }
+      }
+      final exitCode = await runas(
+        'schtasks',
+        '/Create /TN "$taskName" /XML "${taskFile.path}" /F',
+        showWindow: false,
+      );
+      if (exitCode == null) {
+        return false;
+      }
+      return await _waitForTaskState(taskName, expected: true);
+    } finally {
+      try {
+        if (await taskFile.exists()) {
+          await taskFile.delete();
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<bool> unregisterTask(String taskName) async {
+    if (isUserAnAdmin) {
+      try {
+        final result = await system.runProcess('schtasks', [
+          '/Delete',
+          '/TN',
+          taskName,
+          '/F',
+        ]);
+        if (result.exitCode == 0 || !await hasTask(taskName)) {
+          return true;
+        }
+        commonPrint.log(
+          'schtasks /Delete failed (${result.exitCode}): ${result.stderr}',
+          logLevel: LogLevel.warning,
+        );
+      } catch (error) {
+        commonPrint.log(
+          'schtasks /Delete error: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+      }
+    }
+    final exitCode = await runas(
+      'schtasks',
+      '/Delete /TN "$taskName" /F',
+      showWindow: false,
+    );
+    if (exitCode == null) {
+      return false;
+    }
+    return _waitForTaskState(taskName, expected: false);
+  }
+
+  /// The installer may be another administrator, so this process names the owner.
+  @visibleForTesting
+  static String installArguments(int ownerPid) =>
+      'install --owner-pid $ownerPid';
+
+  @visibleForTesting
+  static HelperInstallResult helperInstallResultOf(int? exitCode) =>
+      switch (exitCode) {
+        null => HelperInstallResult.failed,
+        helperInsecureInstallDirExitCode =>
+          HelperInstallResult.insecureInstallDir,
+        0 || _stillActive => HelperInstallResult.launched,
+        _ => HelperInstallResult.failed,
+      };
+
+  Future<HelperInstallResult> _runasInstall() async {
+    final exitCode = await runas(
+      appPath.helperPath,
+      installArguments(pid),
+      showWindow: false,
+      waitExit: const Duration(seconds: 12),
+    );
+    return helperInstallResultOf(exitCode);
+  }
+
+  Future<AuthorizeCode> registerService() {
+    return registerHelperService(_runasInstall);
+  }
+}
+
+typedef ElevatedHelperInstaller = Future<HelperInstallResult> Function();
+
+@visibleForTesting
+Future<AuthorizeCode> registerHelperService(
+  ElevatedHelperInstaller install,
+) async {
+  final readiness = await helperClient.readiness();
+  switch (readiness) {
+    case HelperReadiness.ready:
+      commonPrint.log('helper service is ready');
+      return AuthorizeCode.none;
+    case HelperReadiness.manifestMissing:
+      commonPrint.log(
+        'Core manifest is missing or invalid; Helper service unavailable, '
+        'falling back to direct Core',
+        logLevel: LogLevel.warning,
+      );
+      dialogs.showBanner(
+        currentAppLocalizations.helperCorruptTip,
+        level: BannerLevel.error,
+      );
+      return AuthorizeCode.error;
+    case HelperReadiness.notReady:
+      break;
+  }
+
+  commonPrint.log(
+    'helper service is unavailable, requesting elevated installation',
+    logLevel: LogLevel.warning,
+  );
+  switch (await install()) {
+    case HelperInstallResult.failed:
+      commonPrint.log(
+        'failed to launch elevated helper installation',
+        logLevel: LogLevel.error,
+      );
+      return AuthorizeCode.error;
+    case HelperInstallResult.insecureInstallDir:
+      commonPrint.log(
+        'helper service rejected insecure installation directory permissions',
+        logLevel: LogLevel.error,
+      );
+      return AuthorizeCode.insecureInstallDir;
+    case HelperInstallResult.launched:
+      break;
+  }
+
+  final isRunning = await waitForHelperService();
+  commonPrint.log(
+    isRunning
+        ? 'helper service installation completed'
+        : 'helper service did not become ready after installation',
+    logLevel: isRunning ? LogLevel.info : LogLevel.error,
+  );
+  return isRunning ? AuthorizeCode.success : AuthorizeCode.error;
+}
+
+Future<bool> waitForHelperService({
+  Duration timeout = const Duration(seconds: 6),
+}) async {
+  const interval = Duration(seconds: 1);
+  final stopwatch = Stopwatch()..start();
+  while (true) {
+    final remaining = timeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) return false;
+    final isRunning =
+        await helperClient.readiness(timeout: remaining, logFailure: false) ==
+        HelperReadiness.ready;
+    if (isRunning) return true;
+    final delay = timeout - stopwatch.elapsed;
+    if (delay <= Duration.zero) return false;
+    await Future.delayed(delay < interval ? delay : interval);
+  }
+}
+
+final windows = system.isWindows ? Windows() : null;
+
+class Linux {
+  static Linux? _instance;
+
+  Linux._internal();
+
+  factory Linux() {
+    _instance ??= Linux._internal();
+    return _instance!;
+  }
+
+  /// An autostarted session can beat systemd to starting the installed Helper.
+  Future<AuthorizeCode> registerService() async {
+    if (await _isHelperStillStarting()) {
+      commonPrint.log(
+        'waiting for the helper service to start with the system',
+      );
+      if (await waitForHelperService(timeout: const Duration(seconds: 30))) {
+        commonPrint.log('helper service started with the system');
+        return AuthorizeCode.success;
+      }
+    }
+    return registerHelperService(
+      () async => await installService()
+          ? HelperInstallResult.launched
+          : HelperInstallResult.failed,
+    );
+  }
+
+  Future<bool> _isHelperStillStarting() async {
+    if (!system.helperServiceInstalled ||
+        FileSystemEntity.typeSync(helperSocketPath) !=
+            FileSystemEntityType.notFound) {
+      return false;
+    }
+    try {
+      final result = await Process.run('systemctl', ['is-system-running']);
+      final state = result.stdout.toString().trim();
+      return state == 'starting' || state == 'initializing';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// pkexec and sudo both name the requesting user to the installer, which is
+  /// where the unit takes the account it grants the Helper socket to.
+  @visibleForTesting
+  Future<bool> installService() {
+    return linuxElevation.elevate([appPath.helperPath, 'install']);
+  }
+}
+
+final linux = system.isLinux && system.hasHelperService ? Linux() : null;
+
+>>>>>>> custom
 class MacOS implements SystemDnsPort {
   static MacOS? _instance;
 

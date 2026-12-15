@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/features/ip_quality/ip_address_row.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -158,7 +159,7 @@ class DnsQueryDetailView extends ConsumerWidget {
                     title: '${appLocalizations.answers} ${answers.length}',
                     atTop: !failed,
                     items: [
-                      for (final answer in answers) _AnswerRow(answer: answer),
+                      for (final answer in answers) IpAddressRow(address: answer),
                     ],
                   ),
                 ),
@@ -233,25 +234,6 @@ class _DnsQueryHeader extends StatelessWidget {
         if (showsMenu)
           DetailMenuButton(items: () => dnsQueryMenuItems(context, dnsQuery)),
       ],
-    );
-  }
-}
-
-class _AnswerRow extends StatelessWidget {
-  final String answer;
-
-  const _AnswerRow({required this.answer});
-
-  @override
-  Widget build(BuildContext context) {
-    return DecorationListItem(
-      onPressed: () => dialogs.copy(answer),
-      title: Text(
-        answer,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle().toTabular,
-      ),
     );
   }
 }

@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../helpers/glyph_finders.dart';
 import '../../helpers/test_app.dart';
@@ -246,12 +247,16 @@ void main() {
     expect(stats.bottom, 660 - 24);
     expect(stats.width, closeTo(current.width, 0.01));
     expect(groups.top, stats.top);
-    expect(find.text('12 groups', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^12'), findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text(' groups'), findsOneWidget);
     expect(scrollExtentOf(tester), 0);
     expect(find.byType(Scrollable), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await pumpDashboard(tester, const Size(1220, 700));
+    await pumpDashboard(tester, const Size(1220, 660));
     expect(find.byType(ConnectionsTableCard), findsNothing);
     expect(find.byType(ConnectionStatsCard), findsOneWidget);
 
@@ -465,6 +470,25 @@ void main() {
       expect(find.byType(NetworkSpeedCard), findsNothing);
       expect(tester.takeException(), isNull);
     }
+
+    await teardown(tester);
+  });
+
+  testWidgets('desktop app bar shows wakelock beside live status button', (
+    tester,
+  ) async {
+    await pumpDashboard(
+      tester,
+      const Size(1220, 824),
+      platform: SupportPlatform.Windows,
+    );
+
+    final wakelockFinder = find.widgetWithGlyph(
+      AppBarActionButton,
+      AppGlyphs.sun,
+    );
+    expect(wakelockFinder, findsOneWidget);
+    expect(find.byType(LiveStatusButton), findsOneWidget);
 
     await teardown(tester);
   });

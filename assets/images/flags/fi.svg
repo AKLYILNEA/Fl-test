@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 140 140" width="140" height="140"><title>芬兰</title><defs><clipPath id="cf-clip" clipPathUnits="userSpaceOnUse"><circle cx="72" cy="72" r="70" /></clipPath><linearGradient id="fi-white" x1="72" y1="21.47450" x2="72" y2="122.05260" gradientUnits="userSpaceOnUse"><stop stop-color="#F4F4F4" /><stop offset="1" stop-color="#E5E5E5" /></linearGradient>
+<linearGradient id="fi-blue" x1="72" y1="21.47450" x2="72" y2="122.05260" gradientUnits="userSpaceOnUse"><stop stop-color="#00AEE5" /><stop offset="1" stop-color="#004797" /></linearGradient></defs><g clip-path="url(#cf-clip)"><g transform="translate(-15.6380 -28.6050) scale(1.40190)"><path d="M -5 10 h 155 v 124 h -155 Z" fill="url(#fi-white)" />
+<path d="M 39.97086 10 h 28.82177 v 124 h -28.82177 Z" fill="url(#fi-blue)" stroke="url(#fi-blue)" stroke-width=".5" stroke-linejoin="round" />
+<path d="M -5 58.03883 h 155 v 27.44944 h -155 Z" fill="url(#fi-blue)" stroke="url(#fi-blue)" stroke-width=".5" stroke-linejoin="round" />
+</g></g></svg>

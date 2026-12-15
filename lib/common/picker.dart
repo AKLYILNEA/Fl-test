@@ -13,8 +13,13 @@ import 'path.dart';
 import 'system.dart';
 
 class Picker {
-  Future<PlatformFile?> pickerFile() async {
-    return FilePicker.pickFile(initialDirectory: await appPath.downloadDirPath);
+  Future<PlatformFile?> pickerFile({List<String>? allowedExtensions}) async {
+    final hasExt = allowedExtensions != null && allowedExtensions.isNotEmpty;
+    return FilePicker.pickFile(
+      type: hasExt ? FileType.custom : FileType.any,
+      allowedExtensions: hasExt ? allowedExtensions : null,
+      initialDirectory: await appPath.downloadDirPath,
+    );
   }
 
   Future<Uri?> saveFile(String fileName, Uint8List bytes) async {
@@ -43,6 +48,17 @@ class Picker {
     );
     await localFile.safeDelete();
     return uri;
+  }
+
+  Future<String?> pickImage() async {
+    if (!system.isDesktop) {
+      final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
+      return xFile?.path;
+    }
+    final file = await pickerFile(
+      allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+    );
+    return file?.path;
   }
 
   Future<String?> pickerConfigQRCode() async {

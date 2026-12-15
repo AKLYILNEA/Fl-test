@@ -163,7 +163,10 @@ Future<String> _sent(String os) async {
       authentication: const ['user:pass'],
     ),
   );
-  return result.yaml;
+  return result.yaml.replaceAllMapped(
+    RegExp(r'^(\s+path: "/profiles)([^"]+)"$', multiLine: true),
+    (match) => '${match[1]}${match[2]!.replaceAll(r'\\', '/')}"',
+  );
 }
 
 void _expectFile(String path, String actual) {

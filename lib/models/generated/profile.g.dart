@@ -44,6 +44,7 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
         ),
   autoUpdate: json['autoUpdate'] as bool? ?? true,
   trustInbounds: json['trustInbounds'] as bool? ?? false,
+  directUpdate: json['directUpdate'] as bool? ?? false,
   selectedMap:
       (json['selectedMap'] as Map<String, dynamic>?)?.map(
         (k, e) => MapEntry(k, e as String),
@@ -78,6 +79,7 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'subscriptionInfo': instance.subscriptionInfo,
   'autoUpdate': instance.autoUpdate,
   'trustInbounds': instance.trustInbounds,
+  'directUpdate': instance.directUpdate,
   'selectedMap': instance.selectedMap,
   'unfoldSet': instance.unfoldSet.toList(),
   'scriptId': instance.scriptId,

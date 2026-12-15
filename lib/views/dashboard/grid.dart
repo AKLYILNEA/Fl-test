@@ -10,7 +10,7 @@ import 'widgets/widgets.dart';
 
 // Narrower columns leave a pair of service cells too tight for a status, so
 // the card stacks them in one.
-const _servicePairColumnMin = 290.0;
+const _servicePairColumnMin = 180.0;
 
 extension DashboardWidgetGrid on DashboardWidget {
   bool get fillsRow => switch (this) {
@@ -25,7 +25,8 @@ extension DashboardWidgetGrid on DashboardWidget {
     DashboardWidget.connectionStats ||
     DashboardWidget.intranetIp ||
     DashboardWidget.memoryInfo ||
-    DashboardWidget.usageToday => false,
+    DashboardWidget.usageToday ||
+    DashboardWidget.clock => false,
   };
 
   double gridRowHeight(DashboardRowHeights heights) => switch (this) {
@@ -38,7 +39,8 @@ extension DashboardWidgetGrid on DashboardWidget {
     DashboardWidget.profiles ||
     DashboardWidget.intranetIp ||
     DashboardWidget.memoryInfo ||
-    DashboardWidget.usageToday => heights.middle,
+    DashboardWidget.usageToday ||
+    DashboardWidget.clock => heights.middle,
     DashboardWidget.proxyGroups ||
     DashboardWidget.connectionStats => heights.summary,
   };
@@ -55,7 +57,8 @@ extension DashboardWidgetGrid on DashboardWidget {
     DashboardWidget.connectionStats ||
     DashboardWidget.intranetIp ||
     DashboardWidget.memoryInfo ||
-    DashboardWidget.usageToday => true,
+    DashboardWidget.usageToday ||
+    DashboardWidget.clock => true,
   };
 
   /// The outline of what [gridCard] draws, or null where that is no one card.
@@ -97,6 +100,7 @@ extension DashboardWidgetGrid on DashboardWidget {
       DashboardWidget.intranetIp => const IntranetIpCard(),
       DashboardWidget.memoryInfo => const MemoryInfo(),
       DashboardWidget.usageToday => const UsageTodayCard(),
+      DashboardWidget.clock => const ClockCard(),
     };
   }
 }

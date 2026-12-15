@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'artifact_set.dart';
 import 'build_cache.dart';
 import 'dist.dart';
+import 'error.dart';
 import 'fingerprint.dart';
 import 'options.dart';
 import 'rust_builder.dart';
@@ -53,11 +54,16 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
   final target = request.target;
   final rootDir = request.rootDir;
   final config = BuildConfig.load(rootDir: rootDir);
+  final patch = p.join(rootDir, 'patches', 'concord-customizations.patch');
+  final hasPatch = File(patch).existsSync();
+  if (hasPatch) {
+    _applyConcordPatch(p.join(rootDir, config.concordDir), patch);
+  }
   final cache = BuildCache(rootDir: rootDir);
-  final harnessInputs = switch (request.harnessDir) {
-    null => const <String>[],
-    final dir => collectPackageInputs(dir),
-  };
+  final harnessInputs = [
+    if (request.harnessDir case final dir?) ...collectPackageInputs(dir),
+    if (hasPatch) patch,
+  ];
 
   return cache.locked(target.key, () async {
     final dist = await runDist(
@@ -102,4 +108,29 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
       current: p.join(p.dirname(set), currentName),
     );
   });
+}
+
+void _applyConcordPatch(String directory, String patch) {
+  final reversed = Process.runSync('git', [
+    '-C',
+    directory,
+    'apply',
+    '--reverse',
+    '--check',
+    '--ignore-whitespace',
+    patch,
+  ]);
+  if (reversed.exitCode == 0) return;
+  final result = Process.runSync('git', [
+    '-C',
+    directory,
+    'apply',
+    '--ignore-whitespace',
+    patch,
+  ]);
+  if (result.exitCode != 0) {
+    throw BuildException(
+      'Could not apply Concord customizations: ${result.stderr}',
+    );
+  }
 }

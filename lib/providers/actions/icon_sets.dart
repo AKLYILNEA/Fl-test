@@ -25,6 +25,7 @@ class IconSetsAction extends _$IconSetsAction {
   Future<IconSet> importContent(String fileName, String content) =>
       _create(_parse(content), fileName);
 
+<<<<<<< upstream-pre4
   Future<IconSet> _create(
     _Gallery content,
     String fileName, {
@@ -37,6 +38,24 @@ class IconSetsAction extends _$IconSetsAction {
       url: url,
       icons: content.icons,
       lastUpdateTime: DateTime.now(),
+=======
+  Future<IconSet> sync(IconSet iconSet, {bool fresh = false}) async {
+    final before = await _stored(iconSet.id);
+    final content = await _download(iconSet.url, fresh: fresh);
+    final latest = before == null ? null : await _stored(iconSet.id);
+    if (before != null && (latest == null || latest.url != before.url)) {
+      return latest ?? iconSet;
+    }
+    final base = switch ((before, latest)) {
+      (final before?, final latest?) => latest.copyWith(
+        name: iconSet.name == before.name ? latest.name : iconSet.name,
+        url: iconSet.url,
+      ),
+      _ => iconSet,
+    };
+    return _put(
+      base.copyWith(icons: content.icons, lastUpdateTime: DateTime.now()),
+>>>>>>> custom
     );
     await database.into(database.iconSets).insert(set.toCompanion());
     return set;
@@ -64,8 +83,16 @@ class IconSetsAction extends _$IconSetsAction {
     return currentAppLocalizations.iconSets;
   }
 
+<<<<<<< upstream-pre4
   Future<_Gallery> _download(String url) async {
     final response = await request.getTextResponseForUrl(url);
+=======
+  Future<({String name, List<IconSetIcon> icons})> _download(
+    String url, {
+    bool fresh = false,
+  }) async {
+    final response = await request.getTextResponseForUrl(url, fresh: fresh);
+>>>>>>> custom
     return _parse(response.data ?? '');
   }
 

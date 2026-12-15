@@ -10,8 +10,13 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/app_icon.dart';
+<<<<<<< upstream-pre4
 import 'package:fl_clash/plugins/service.dart';
+=======
+import 'package:fl_clash/providers/config.dart';
+>>>>>>> custom
 import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/profile_provider_cache.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -256,10 +261,23 @@ class Providers extends _$Providers with AutoDisposeNotifierMixin {
     if (index == -1) return;
     final newState = List<ExternalProvider>.from(value)..[index] = provider;
     value = newState;
+    ref.read(profileProviderCacheProvider.notifier).updateCurrent(newState);
   }
 
   Future<void> syncProviders() async {
-    value = await ref.read(coreHandlerProvider).api.getExternalProviders();
+    final profileId = ref.read(currentProfileIdProvider);
+    final providers = await ref
+        .read(coreHandlerProvider)
+        .api
+        .getExternalProviders();
+    if (!ref.mounted) return;
+    value = providers;
+    if (profileId != null &&
+        ref.read(currentProfileIdProvider) == profileId) {
+      ref
+          .read(profileProviderCacheProvider.notifier)
+          .recordSynced(profileId, providers);
+    }
   }
 }
 

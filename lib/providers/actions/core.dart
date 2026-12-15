@@ -16,6 +16,7 @@ class CoreAction extends _$CoreAction {
     if (!isInit) {
       await _core.init(version);
     } else {
+      if (system.isAndroid) await CoreController.initGeo();
       await ref.read(providersProvider.notifier).syncProviders();
     }
   }

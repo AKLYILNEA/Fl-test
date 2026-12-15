@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 140 140" width="140" height="140"><title>苏丹</title><defs><clipPath id="cf-clip" clipPathUnits="userSpaceOnUse"><circle cx="72" cy="72" r="70" /></clipPath><linearGradient id="sd-red" x1="72" y1="21.4745" x2="72" y2="55.4" gradientUnits="userSpaceOnUse"><stop stop-color="#FF3F3E" /><stop offset="1" stop-color="#C00405" /></linearGradient>
+<linearGradient id="sd-white" x1="72" y1="21.4745" x2="72" y2="88.9" gradientUnits="userSpaceOnUse"><stop stop-color="#F5F5F5" /><stop offset="1" stop-color="#E6E6E6" /></linearGradient>
+<linearGradient id="sd-black" x1="72" y1="88.3" x2="72" y2="122.0526" gradientUnits="userSpaceOnUse"><stop stop-color="#3D3838" /><stop offset="1" stop-color="#181616" /></linearGradient>
+<linearGradient id="sd-green" x1="72" y1="21.4745" x2="72" y2="122.0526" gradientUnits="userSpaceOnUse"><stop stop-color="#35C879" /><stop offset="1" stop-color="#008344" /></linearGradient></defs><g clip-path="url(#cf-clip)"><g transform="translate(0.1702 -28.6050) scale(1.00059 1.40190)"><path d="M 1.329 21.4745 h 140.9162 v 100.5781 h -140.9162 Z" fill="url(#sd-black)" stroke="url(#sd-black)" stroke-width="0.6" stroke-linejoin="round" />
+<path d="M 1.329 21.4745 h 140.9162 v 67.4 h -140.9162 Z" fill="url(#sd-white)" stroke="url(#sd-white)" stroke-width="0.6" stroke-linejoin="round" />
+<path d="M 1.329 21.4745 h 140.9162 v 33.9 h -140.9162 Z" fill="url(#sd-red)" stroke="url(#sd-red)" stroke-width="0.6" stroke-linejoin="round" />
+<path d="M 1.329 21.4745 v 100.5781 l 70.4581 -50.2891 Z" fill="url(#sd-green)" stroke="url(#sd-green)" stroke-width="0.6" stroke-linejoin="round" />
+</g></g></svg>

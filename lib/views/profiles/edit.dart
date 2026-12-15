@@ -48,6 +48,11 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   late final TextEditingController _autoUpdateDurationController;
   late bool _autoUpdate;
   late bool _trustInbounds;
+<<<<<<< upstream-pre4
+=======
+  late bool _directUpdate;
+  Uint8List? _editedData;
+>>>>>>> custom
   bool _attempted = false;
   bool _saving = false;
   final _fileInfoNotifier = ValueNotifier<FileInfo?>(null);
@@ -64,6 +69,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     );
     _autoUpdate = widget.profile.autoUpdate;
     _trustInbounds = widget.profile.trustInbounds;
+    _directUpdate = widget.profile.directUpdate;
     _autoUpdateDurationController = TextEditingController(
       text: widget.profile.autoUpdateDuration.inMinutes.toString(),
     );
@@ -175,6 +181,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
       label: _labelController.text,
       autoUpdate: _autoUpdate,
       trustInbounds: _trustInbounds,
+      directUpdate: _directUpdate,
       autoUpdateDuration: interval != null && interval > 0
           ? Duration(minutes: interval)
           : current.autoUpdateDuration,
@@ -237,12 +244,29 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     });
   }
 
+<<<<<<< upstream-pre4
   Future<EditorSaved?> _validate(EditorContent content) async {
     final data = await content.readBytes();
     if (!mounted) return null;
     final issue = await ref
         .read(profilesActionProvider.notifier)
         .validateConfigWithData(data);
+=======
+  void _setDirectUpdate(bool value) {
+    if (_directUpdate == value) return;
+    setState(() {
+      _directUpdate = value;
+    });
+  }
+
+  Future<void> _handleSaveEdit(BuildContext context, Uint8List data) async {
+    final issue = await globalState.safeRun(
+      () => ref
+          .read(profilesActionProvider.notifier)
+          .validateConfigWithData(data),
+      silence: false,
+    );
+>>>>>>> custom
     if (issue != null) {
       unawaited(
         dialogs.showAlert(
@@ -347,6 +371,14 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
                 invalid: issue?.field == _ProfileField.autoUpdateInterval,
                 onChanged: _handleChanged,
               ),
+            FormRow(
+              title: appLocalizations.directUpdate,
+              onPressed: () => _setDirectUpdate(!_directUpdate),
+              trailing: Switch(
+                value: _directUpdate,
+                onChanged: _setDirectUpdate,
+              ),
+            ),
           ],
         ),
       if (isUrl)

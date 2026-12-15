@@ -18,8 +18,12 @@ import 'providers/app_data.dart';
 import 'common/common.dart';
 import 'common/preferences_store.dart';
 import 'common/window.dart';
+<<<<<<< upstream-pre4
 import 'providers/http.dart';
 import 'state.dart';
+=======
+import 'manager/manager.dart';
+>>>>>>> custom
 
 void main() {
   runZonedGuarded(
@@ -42,6 +46,8 @@ void main() {
         await RustLib.init();
         final version = await system.init(() => app!.getDeviceInfo());
         final container = await bootstrap.init(version);
+        await FontManager.init(enabled: true);
+        await EmojiManager.init();
         await FlClashHttpOverrides.trustCoreRoots();
         HttpOverrides.global = FlClashHttpOverrides(container);
         request.attach(

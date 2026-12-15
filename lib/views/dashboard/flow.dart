@@ -85,7 +85,8 @@ class _DashboardFlowState extends ConsumerState<DashboardFlow>
     vsync: this,
     duration: DashboardEditSway.loop,
   );
-  late final _move = AnimationController.unbounded(vsync: this, value: 1);
+  late final _move = AnimationController.unbounded(vsync: this, value: 1)
+    ..addStatusListener(_onMoveStatus);
   late final _mouseDrag = ImmediateMultiDragGestureRecognizer(debugOwner: this)
     ..onStart = _lift;
   late final _touchDrag = DelayedMultiDragGestureRecognizer(
@@ -142,11 +143,23 @@ class _DashboardFlowState extends ConsumerState<DashboardFlow>
     _syncSway();
   }
 
+  void _onMoveStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed &&
+        _held == null &&
+        _raised != null &&
+        mounted) {
+      setState(() => _raised = null);
+    }
+  }
+
   @override
   void didUpdateWidget(DashboardFlow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.editing || !listEquals(widget.widgets, _shown)) {
       _release(keep: false);
+      if (!widget.editing) {
+        _raised = null;
+      }
       _cards = widget.widgets;
       _leaving.clear();
       _entering.clear();
@@ -185,6 +198,9 @@ class _DashboardFlowState extends ConsumerState<DashboardFlow>
     });
     if (context.disableAnimations) {
       _move.value = 1;
+      if (_held == null) {
+        _raised = null;
+      }
     } else {
       _move.animateWith(
         SpringSimulation(_makeWaySpring, 0, 1, 0, snapToEnd: true),

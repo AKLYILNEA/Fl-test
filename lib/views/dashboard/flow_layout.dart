@@ -84,6 +84,7 @@ class DashboardFlowLayout extends MultiChildRenderObjectWidget {
     BuildContext context,
     RenderDashboardFlow renderObject,
   ) {
+    final raisedChanged = renderObject.raised != raised;
     renderObject
       ..twoColumns = twoColumns
       ..gap = gap
@@ -94,6 +95,9 @@ class DashboardFlowLayout extends MultiChildRenderObjectWidget {
       ..raised = raised
       ..textDirection = Directionality.of(context)
       ..markNeedsLayout();
+    if (raisedChanged) {
+      renderObject.markNeedsPaint();
+    }
   }
 }
 

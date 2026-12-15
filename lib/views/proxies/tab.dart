@@ -159,6 +159,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    MeasureScope.of(context);
     ref.watch(themeSettingProvider.select((state) => state.textScale));
     final groups = ref.watch(
       proxiesTabStateProvider.select((state) => state.groups),
@@ -250,13 +251,16 @@ class ProxyGroupView extends ConsumerWidget {
     );
   }
 
+  Widget _scrollbar(Widget child) => system.isDesktop
+      ? Scrollbar(controller: controller, child: child)
+      : child;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final measure = MeasureScope.of(context);
     final proxies = group.all;
-    return Scrollbar(
-      controller: controller,
-      thumbVisibility: true,
-      child: ArrivalCacheExtentBuilder(
+    return _scrollbar(
+      ArrivalCacheExtentBuilder(
         builder: (cacheExtent) => GridView.builder(
           key: _getPageStorageKey(ref),
           controller: controller,
@@ -266,7 +270,7 @@ class ProxyGroupView extends ConsumerWidget {
             crossAxisCount: columns,
             mainAxisSpacing: proxyGridSpacing,
             crossAxisSpacing: 8,
-            mainAxisExtent: getItemHeight(cardType),
+            mainAxisExtent: getItemHeight(cardType, measure),
           ),
           itemCount: proxies.length,
           addAutomaticKeepAlives: false,
@@ -275,7 +279,14 @@ class ProxyGroupView extends ConsumerWidget {
             final proxy = proxies[index];
             return MemoBuilder(
               key: ValueKey(proxy.name),
-              inputs: [proxy, group.name, group.type, group.testUrl, cardType],
+              inputs: [
+                proxy,
+                group.name,
+                group.type,
+                group.testUrl,
+                cardType,
+                measure,
+              ],
               builder: (_) => ProxyCard(
                 testUrl: group.testUrl,
                 groupType: group.type,

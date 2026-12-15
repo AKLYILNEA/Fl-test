@@ -123,10 +123,26 @@ const liveStatusSources = <LiveStatusSource>[
 bool _isRunningCore(LiveStatus status) =>
     status is CoreLiveStatus && status.phase == CoreStatus.connected;
 
+<<<<<<< upstream-pre4
 List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
   final separateCore = ref.watch(separateCoreProvider);
+=======
+bool _isQuietStatus(LiveStatus status) =>
+    _isRunningCore(status) ||
+    (status is WakelockLiveStatus && !status.enabled);
+
+/// [separateCore] is a core in its own process, which the user can watch
+/// start and restart; one inside the app only ever shows having stopped.
+List<LiveStatus> watchLiveStatuses(
+  WidgetRef ref, {
+  required bool separateCore,
+}) {
+>>>>>>> custom
   final core = ref.watch(heldCoreStatusProvider);
+  final showWakelock = separateCore && system.isDesktop;
+  final wakelock = showWakelock && ref.watch(wakelockProvider);
   return [
+<<<<<<< upstream-pre4
     if (core == CoreStatus.disconnected ||
         separateCore && core == CoreStatus.connecting)
       CoreLiveStatus(
@@ -136,8 +152,14 @@ List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
         ),
       ),
     for (final source in liveStatusSources) ...source.watch(ref),
+=======
+    for (final source in liveStatusSources)
+      ...source.watch(ref, separateCore: separateCore),
+    if (showWakelock && wakelock) const WakelockLiveStatus(enabled: true),
+>>>>>>> custom
     if (separateCore && core == CoreStatus.connected)
       const CoreLiveStatus(CoreStatus.connected),
+    if (showWakelock && !wakelock) const WakelockLiveStatus(enabled: false),
   ];
 }
 
@@ -197,6 +219,7 @@ class LiveStatusButton extends ConsumerWidget {
     final top = statuses.firstOrNull;
     return FadeScaleBox(
       alignment: Alignment.centerRight,
+<<<<<<< upstream-pre4
       child: top == null
           ? const SizedBox.shrink()
           : _LiveStatusPill(
@@ -205,6 +228,21 @@ class LiveStatusButton extends ConsumerWidget {
               count: statuses.where((it) => !_isRunningCore(it)).length,
               onPressed: () => _open(context),
             ),
+=======
+      child: switch (top) {
+        null => const SizedBox.shrink(),
+        _ when _isRunningCore(top) => _RunningCoreButton(
+          key: const ValueKey(CoreStatus.connected),
+          onPressed: () => _open(context, separateCore: isSeparateCore),
+        ),
+        _ => _LiveStatusPill(
+          key: ValueKey(top.pillKind),
+          status: top,
+          count: statuses.where((it) => !_isQuietStatus(it)).length,
+          onPressed: () => _open(context, separateCore: isSeparateCore),
+        ),
+      },
+>>>>>>> custom
     );
   }
 }
@@ -240,6 +278,7 @@ class _LiveStatusPill extends StatelessWidget {
     final duration = context.motionDuration(commonDuration);
     final (:fill, :content, :label, :glyph) = status.pillOf(context);
     final shown = status.pillNumber(count);
+<<<<<<< upstream-pre4
     final iconOnly = shown == null;
     final glyphSize = _isRunningCore(status)
         ? TonalButtonSize.bar.icon
@@ -249,6 +288,12 @@ class _LiveStatusPill extends StatelessWidget {
             horizontal: (TonalButtonSize.bar.button - glyphSize) / 2,
           )
         : _numberedPadding;
+=======
+    final inlineIcon = SizedBox.square(
+      dimension: globalState.measure.textHeight(AppTextStyle.subheadline),
+      child: glyph,
+    );
+>>>>>>> custom
     final style = statusBadgeStyle(
       context,
       background: iconOnly ? fill : fill ?? context.colorScheme.primary,
@@ -256,6 +301,7 @@ class _LiveStatusPill extends StatelessWidget {
       glyphSize: glyphSize,
     );
     final badge = status.pillBadgeOf(context);
+<<<<<<< upstream-pre4
     return Stack(
       children: [
         Semantics(
@@ -293,6 +339,33 @@ class _LiveStatusPill extends StatelessWidget {
                   ),
                 ),
               ),
+=======
+    final button = Semantics(
+      label: shown == null ? label : '$label, $shown',
+      onTap: onPressed,
+      excludeSemantics: true,
+      button: true,
+      child: shown != null
+          ? Tooltip(
+              message: appLocalizations.liveStatus,
+              child: FilledButton.icon(
+                onPressed: onPressed,
+                style: style,
+                icon: inlineIcon,
+                label: Text(
+                  shown,
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            )
+          : IconButton.filled(
+              tooltip: appLocalizations.liveStatus,
+              style: style,
+              onPressed: onPressed,
+              icon: glyph,
+>>>>>>> custom
             ),
           ),
         ),

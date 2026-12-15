@@ -40,6 +40,7 @@ export 'protocol.dart';
 export 'provider_reader.dart';
 export 'proxy.dart';
 export 'proxy_index.dart';
+export 'proxy_multiplier.dart';
 export 'request.dart';
 export 'search.dart';
 export 'snowflake.dart';

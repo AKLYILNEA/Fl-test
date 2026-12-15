@@ -1,5 +1,8 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/ip_quality/ip_lookup_view.dart';
+import 'package:fl_clash/features/speed_test/view.dart';
+import 'package:fl_clash/features/traffic_stats/view.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -8,6 +11,7 @@ import 'package:fl_clash/views/about.dart';
 import 'package:fl_clash/views/access.dart';
 import 'package:fl_clash/views/backup_and_restore.dart';
 import 'package:fl_clash/views/config/general.dart';
+import 'package:fl_clash/views/connection/requests.dart';
 import 'package:fl_clash/views/hotkey.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -31,7 +35,15 @@ class _ToolViewState extends ConsumerState<ToolsView> {
   @override
   void initState() {
     super.initState();
-    _controller = sheetScrollController(context);
+    _controller = sheetScrollController(
+      context,
+      initialScrollOffset:
+          context
+              .getInheritedWidgetOfExactType<PrimaryScrollController>()
+              ?.controller
+              ?.initialScrollOffset ??
+          0,
+    );
   }
 
   @override
@@ -84,11 +96,56 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       Consumer(
         builder: (_, ref, _) {
           final state = ref.watch(moreToolsSelectorStateProvider);
-          if (state.navigationItems.isEmpty) {
-            return Container();
-          }
+          final navigation = state.navigationItems;
+          final dns = navigation.indexWhere(
+            (item) => item.label == PageLabel.dns,
+          );
+          final resources = navigation.indexWhere(
+            (item) => item.label == PageLabel.resources,
+          );
+          final logs = navigation.indexWhere(
+            (item) => item.label == PageLabel.logs,
+          );
+          final customToolsIndex = dns >= 0
+              ? dns
+              : resources >= 0
+              ? resources
+              : logs >= 0
+              ? logs
+              : 0;
           return generateSection(
-            items: state.navigationItems.map(_buildNavigationMenuItem),
+            items: [
+              for (var index = 0; index <= navigation.length; index++) ...[
+                if (index == customToolsIndex) ...[
+                  ListItem.open(
+                    leading: const GlyphIcon(AppGlyphs.dns),
+                    title: Text(context.appLocalizations.dnsQueries),
+                    widget: const RequestsView(entry: RequestsEntry.dns),
+                    forceFull: true,
+                  ),
+                  ListItem.open(
+                    leading: const GlyphIcon(AppGlyphs.location),
+                    title: Text(context.appLocalizations.ipQuery),
+                    widget: const IpLookupView(),
+                    forceFull: true,
+                  ),
+                  ListItem.open(
+                    leading: const GlyphIcon(AppGlyphs.dataUsage),
+                    title: Text(context.appLocalizations.trafficStats),
+                    widget: const TrafficStatsView(),
+                    forceFull: true,
+                  ),
+                  ListItem.open(
+                    leading: const GlyphIcon(AppGlyphs.speed),
+                    title: Text(context.appLocalizations.speedTest),
+                    widget: const SpeedTestView(),
+                    forceFull: true,
+                  ),
+                ],
+                if (index < navigation.length && index != dns)
+                  _buildNavigationMenuItem(navigation[index]),
+              ],
+            ],
           );
         },
       ),
@@ -98,15 +155,18 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return Scaffold(
       title: context.appLocalizations.tools,
       body: Builder(
-        builder: (context) => PrismListView(
+        builder: (context) => CustomScrollView(
           key: toolsStoreKey,
           controller: _controller,
-          itemCount: items.length,
-          itemBuilder: (_, index) => items[index],
-          padding: context.listInsets.page(
-            top: context.sectionsTopPadding,
-            bottom: 20 + context.bottomInset,
-          ),
+          slivers: [
+            SliverPadding(
+              padding: context.listInsets.page(
+                top: context.sectionsTopPadding,
+                bottom: 20 + context.bottomInset,
+              ),
+              sliver: SliverToBoxAdapter(child: Column(children: items)),
+            ),
+          ],
         ),
       ),
     );
@@ -218,7 +278,7 @@ class _AdvancedConfigItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListItem.open(
       leading: const GlyphIcon(AppGlyphs.wrench),
-      title: Text(context.appLocalizations.advancedConfig),
+      title: Text(context.appLocalizations.config),
       widget: const AdvancedConfigView(),
     );
   }

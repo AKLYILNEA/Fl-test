@@ -55,7 +55,15 @@ class GlobalState {
     return isDebug || appEnv == 'dev';
   }
 
-  AppliedConfig appliedConfig = const AppliedUnknown();
+  AppliedConfig _appliedConfig = const AppliedUnknown();
+  AppliedConfig get appliedConfig => _appliedConfig;
+  set appliedConfig(AppliedConfig value) {
+    _appliedConfig = value;
+    configCountsNotifier.value = lastConfigCounts;
+  }
+
+  final configCountsNotifier = ValueNotifier<ConfigCounts?>(null);
+  ConfigCounts? _fallbackConfigCounts;
   bool isAttach = false;
 
   GlobalState._internal();
@@ -65,21 +73,27 @@ class GlobalState {
     return _instance!;
   }
 
-  String? get lastConfigMd5 => switch (appliedConfig) {
+  String? get lastConfigMd5 => switch (_appliedConfig) {
     AppliedRunning(:final md5) => md5,
     _ => null,
   };
 
-  ConfigCounts? get lastConfigCounts => switch (appliedConfig) {
-    AppliedRunning(:final built) => built?.counts,
+  ConfigCounts? get lastConfigCounts => switch (_appliedConfig) {
+    AppliedRunning(:final built) => built?.counts ?? _fallbackConfigCounts,
     AppliedFallback() => configCountsOf(const {}),
-    AppliedUnknown() => null,
+    AppliedUnknown() => _fallbackConfigCounts,
   };
 
+<<<<<<< upstream-pre4
   void addLog(Log log) {
     if (isAttach) {
       container.read(logsProvider.notifier).add(log);
     }
+=======
+  set lastConfigCounts(ConfigCounts? value) {
+    _fallbackConfigCounts = value;
+    configCountsNotifier.value = lastConfigCounts;
+>>>>>>> custom
   }
 
   String get ua => container

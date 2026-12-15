@@ -14,3 +14,5 @@ export 'references.dart';
 export 'rule_table.dart';
 export 'state.dart';
 export 'tracker_speed_sampler.dart';
+export 'speed_test.dart';
+export 'traffic_stats.dart';

@@ -39,6 +39,8 @@ dependencies:
     path: plugins/code_forge
   re_highlight: ^0.0.3
   archive: ^4.3.0
+  connectivity_plus: 7.2.0
+  wakelock_plus: ^1.4.0
   flutter_riverpod: ^3.4.3
   riverpod_annotation: ^4.0.7
   riverpod: ^3.4.3
@@ -47,6 +49,7 @@ dependencies:
   circle_flags: ^7.0.0
   path_parsing: ^1.1.0
   flutter_cache_manager: ^3.4.5
+  file: ^7.0.1
   crypto: ^3.0.7
   yaml: ^3.1.4
   drift: ^2.35.1
@@ -80,11 +83,15 @@ dev_dependencies:
 
 flutter:
   generate: true
+  shaders:
+    - shaders/about_bg.frag
+    - shaders/about_title.frag
   assets:
     - assets/data/
     - assets/fonts/
     - assets/images/
     - assets/images/avatar/
+    - assets/images/flags/
     - assets/images/services/
     - concord/assets/ca-certificates.crt
     - path: assets/images/tray/unix/
@@ -94,9 +101,19 @@ flutter:
     - path: assets/images/tray/windows/
       platforms: [ windows ]
   fonts:
+    - family: MapleMono
+      fonts:
+        - asset: assets/fonts/MapleMono-Regular.ttf
+        - asset: assets/fonts/MapleMono-Bold.ttf
+          weight: 700
     - family: JetBrainsMono
       fonts:
-        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+        - asset: assets/fonts/MapleMono-Regular.ttf
+        - asset: assets/fonts/MapleMono-Bold.ttf
+          weight: 700
     - family: Twemoji
       fonts:
         - asset: assets/fonts/Twemoji.Mozilla.ttf
+    - family: OpenMoji
+      fonts:
+        - asset: assets/fonts/Openmoji.ttf

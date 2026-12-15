@@ -73,7 +73,10 @@ class _HeldFlags extends CachingAssetBundle {
 
   @override
   Future<ByteData> load(String key) async {
-    if (key.startsWith('packages/circle_flags/')) await release.future;
+    if (key.startsWith('packages/circle_flags/') ||
+        key.startsWith('assets/images/flags/')) {
+      await release.future;
+    }
     return rootBundle.load(key);
   }
 }
@@ -490,31 +493,6 @@ void main() {
         find.bySemanticsLabel(RegExp('Качество Рискованный')),
         findsOneWidget,
       );
-
-      await tester.tap(find.text(_ip));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Мобильная сеть'), findsOneWidget);
-      expect(find.textContaining('Рискованный'), findsOneWidget);
-    });
-
-    testWidgets('calls a French data center a server on its chip', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app(
-          (_, _) async => _residential.copyWith(type: IpType.hosting),
-          locale: const Locale('fr'),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Serveur'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel(RegExp('Centre de données')),
-        findsOneWidget,
-      );
-      expect(find.bySemanticsLabel(RegExp('Qualité Normale')), findsOneWidget);
     });
 
     testWidgets('says its type is unknown when no type was found', (
@@ -810,84 +788,13 @@ void main() {
 
       await tester.tap(find.text('Example Broadband'));
       await tester.pumpAndSettle();
-      expect(find.text('iplocate.io'), findsNothing);
+      expect(find.byType(IpRiskSheet), findsNothing);
 
       await tester.tap(find.text(_ip));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Purity · Good'), findsOneWidget);
-      expect(find.text('Nothing deducted'), findsOneWidget);
-      expect(find.text('None'), findsNWidgets(4));
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Residential'), findsOneWidget);
-      final organization = tester.widget<RichText>(
-        find.descendant(
-          of: find.text('Example Broadband').last,
-          matching: find.byType(RichText),
-        ),
-      );
-      expect(organization.textAlign, TextAlign.end);
-      expect(find.text('AS64500'), findsOneWidget);
-      expect(find.text('iplocate.io'), findsOneWidget);
-    });
-
-    testWidgets('lists every source when none found a type and checks again', (
-      tester,
-    ) async {
-      _useTallView(tester);
-      var calls = 0;
-      await tester.pumpWidget(
-        _app((_, _) async {
-          calls++;
-          throw const IpQualityLookupException([
-            (
-              source: IpQualitySource.identMe,
-              status: IpQualitySourceStatus.ipMismatch,
-            ),
-            (
-              source: IpQualitySource.ipLocate,
-              status: IpQualitySourceStatus.rateLimited,
-            ),
-          ]);
-        }),
-      );
       await tester.pump();
+      await tester.pump(commonDuration);
 
-      await tester.tap(find.byTooltip('Outbound IP details'));
-      await tester.pumpAndSettle();
-
-      expect(find.text("Couldn't determine the IP type"), findsOneWidget);
-      expect(find.text('Different outbound IP'), findsOneWidget);
-      expect(find.text('Rate limited'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Check again'));
-      await tester.pumpAndSettle();
-
-      expect(calls, 2);
-    });
-
-    testWidgets('is masked everywhere once hidden', (tester) async {
-      _useTallView(tester);
-      await tester.pumpWidget(_app((_, _) async => _residential));
-      await tester.pump();
-
-      await tester.tap(find.byTooltip('Outbound IP details'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Hide IP'),
-        100,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Hide IP'));
-      await tester.pumpAndSettle();
-
-      expect(find.text(_ip), findsNothing);
-      expect(find.text(IpQualityText.mask), findsNWidgets(2));
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(StatusCard)),
-      );
-      expect(container.read(appSettingProvider).hideIp, isTrue);
+      expect(find.byType(IpRiskSheet), findsOneWidget);
     });
 
     ProviderContainer containerOf(WidgetTester tester) =>

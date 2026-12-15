@@ -78,12 +78,14 @@ class DetailRow extends StatelessWidget {
   final String? copyText;
   final Widget? leading;
   final bool _stacked;
+  final VoidCallback? onPressed;
 
   const DetailRow({
     super.key,
     required this.title,
     required this.value,
     this.copyText,
+    this.onPressed,
   }) : leading = null,
        _stacked = false;
 
@@ -97,6 +99,7 @@ class DetailRow extends StatelessWidget {
   }) : value = Text(value),
        copyText = copyable ? value : null,
        leading = null,
+       onPressed = null,
        _stacked = false;
 
   /// [value] under the title in up to three lines, for one too long to end
@@ -109,13 +112,16 @@ class DetailRow extends StatelessWidget {
     this.leading,
   }) : value = Text(value, maxLines: 3, overflow: TextOverflow.ellipsis),
        copyText = copyable ? value : null,
+       onPressed = null,
        _stacked = true;
 
   @override
   Widget build(BuildContext context) {
     final value = this.value;
     final copyText = this.copyText;
-    final onPressed = copyText == null ? null : () => dialogs.copy(copyText);
+    final onPressed =
+        this.onPressed ??
+        (copyText == null ? null : () => dialogs.copy(copyText));
     if (_stacked) {
       return DecorationListItem(
         onPressed: onPressed,

@@ -141,6 +141,38 @@ class Preferences {
     return created;
   }
 
+  Future<ConfigCounts?> getAppliedConfigCounts() async {
+    final preferences = await _store.value;
+    final jsonStr = preferences?.getString('appliedConfigCounts');
+    if (jsonStr == null) return null;
+    try {
+      final map = json.decode(jsonStr) as Map<String, dynamic>;
+      return (
+        groups: map['groups'] as int? ?? 0,
+        proxies: map['proxies'] as int? ?? 0,
+        rules: map['rules'] as int? ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveAppliedConfigCounts(ConfigCounts? counts) async {
+    final preferences = await _store.value;
+    if (counts == null) {
+      await preferences?.remove('appliedConfigCounts');
+    } else {
+      await preferences?.setString(
+        'appliedConfigCounts',
+        json.encode({
+          'groups': counts.groups,
+          'proxies': counts.proxies,
+          'rules': counts.rules,
+        }),
+      );
+    }
+  }
+
   Future<Map<String, Object?>?> getConfigMap() async {
     try {
       final preferences = await _store.value;
@@ -233,6 +265,60 @@ class Preferences {
   Future<void> saveBootRecord(BootRecord record) async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.setString(bootRecordKey, json.encode(record));
+  }
+
+  Future<SharedPreferences?> get sharedPreferences => _store.value;
+
+  Future<bool> getWakelockEnabled() async {
+    final sharedPreferencesIns = await _store.value;
+    return sharedPreferencesIns?.getBool(wakelockEnabledKey) ?? false;
+  }
+
+  Future<void> setWakelockEnabled(bool value) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setBool(wakelockEnabledKey, value);
+  }
+
+  Future<String?> getSpeedTestData() async =>
+      (await _store.value)?.getString('speed_test_data');
+  Future<void> setSpeedTestData(String data) async {
+    await (await _store.value)?.setString('speed_test_data', data);
+  }
+
+  Future<String?> getTrafficStatsSettings() async =>
+      (await _store.value)?.getString('traffic_stats_settings');
+  Future<void> setTrafficStatsSettings(String data) async {
+    await (await _store.value)?.setString('traffic_stats_settings', data);
+  }
+
+  Future<String?> getIconRules() async {
+    final sharedPreferencesIns = await _store.value;
+    return sharedPreferencesIns?.getString(iconRulesKey);
+  }
+
+  Future<void> setIconRules(String value) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setString(iconRulesKey, value);
+  }
+
+  Future<String?> getProfileIcons() async {
+    final sharedPreferencesIns = await _store.value;
+    return sharedPreferencesIns?.getString(profileIconsKey);
+  }
+
+  Future<void> setProfileIcons(String value) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setString(profileIconsKey, value);
+  }
+
+  Future<String?> getProfileProviderUsages() async {
+    final sharedPreferencesIns = await _store.value;
+    return sharedPreferencesIns?.getString('profile_provider_usages');
+  }
+
+  Future<void> setProfileProviderUsages(String value) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setString('profile_provider_usages', value);
   }
 
   Future<void> clearPreferences() async {

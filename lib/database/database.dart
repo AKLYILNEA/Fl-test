@@ -70,16 +70,22 @@ class Database extends _$Database {
   static Future<String> _appDatabasePath() => appPath.databasePath;
 
   @override
-  int get schemaVersion => 27;
+  int get schemaVersion => 28;
 
   static QueryExecutor _openFile(File file) {
-    return NativeDatabase.createInBackground(
-      file,
-      setup: (raw) {
-        raw.execute('PRAGMA journal_mode = WAL');
-        raw.execute('PRAGMA busy_timeout = 5000');
-      },
-    );
+    void setup(dynamic raw) {
+      raw.execute('PRAGMA journal_mode = WAL');
+      raw.execute('PRAGMA busy_timeout = 5000');
+    }
+
+    // Avoid a persistent Drift worker isolate on Android: when the Activity
+    // destroys the FlutterEngine while VpnService keeps the process alive,
+    // a surviving child isolate delays IsolateGroup cleanup until after
+    // Impeller tears down ContextVK, triggering vkDestroyFramebuffer SIGSEGV.
+    if (Platform.isAndroid) {
+      return NativeDatabase(file, setup: setup);
+    }
+    return NativeDatabase.createInBackground(file, setup: setup);
   }
 
   static LazyDatabase _openConnection() {
@@ -247,6 +253,9 @@ class Database extends _$Database {
         }
         if (from < 27) {
           await _addColumnIfMissing(m, profiles, profiles.trustInbounds);
+        }
+        if (from < 28) {
+          await _addColumnIfMissing(m, profiles, profiles.directUpdate);
         }
       }),
       beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

@@ -6,10 +6,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/icon.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,7 +40,12 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     });
     ref.listenManual(groupsProvider, (prev, next) {
       if (prev != next) {
-        unawaited(precacheTargetIcons(next.map((group) => group.icon)));
+        _precacheProxyIcons();
+      }
+    }, fireImmediately: true);
+    ref.listenManual(iconRulesProvider, (prev, next) {
+      if (prev != next) {
+        _precacheProxyIcons();
       }
     }, fireImmediately: true);
     ref.listenManual(iconSetsProvider, (_, next) {
@@ -104,10 +107,25 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     };
   }
 
+  Iterable<String> _proxyIconSources() {
+    final groups = ref.read(groupsProvider);
+    final rules = ref.read(iconRulesProvider);
+    return [
+      for (final group in groups)
+        resolveProxyGroupIcon(group.name, group.icon, rules),
+      for (final rule in rules) rule.icon,
+    ];
+  }
+
+  void _precacheProxyIcons() {
+    unawaited(precacheTargetIcons(_proxyIconSources()));
+  }
+
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
     _updateVisible(state);
     if (state == AppLifecycleState.resumed) {
+      _precacheProxyIcons();
       unawaited(ref.read(locationPermissionsProvider.notifier).refresh());
       // A certificate removed meanwhile stops decryption before the next start.
       if (ref.read(patchClashConfigProvider).mitm.enable) {
@@ -142,10 +160,7 @@ class AppEnvManager extends ConsumerWidget {
     if (safeMode) {
       return 'SAFE MODE';
     }
-    if (!globalState.isPre) {
-      return null;
-    }
-    return kDebugMode ? 'DEBUG' : globalState.appEnv.toUpperCase();
+    return null;
   }
 
   @override
@@ -285,7 +300,9 @@ class AppSidebarContainer extends ConsumerWidget {
               color: backdropOpacity != null
                   ? chrome.withValues(alpha: backdropOpacity)
                   : chrome,
-              shape: BorderDirectional(end: Divider.createBorderSide(context)),
+              shape: BorderDirectional(
+                end: Divider.createBorderSide(context),
+              ),
               child: _SidePaddingRemoved(
                 left: !isLtr,
                 right: isLtr,

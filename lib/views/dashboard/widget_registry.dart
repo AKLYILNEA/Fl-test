@@ -18,6 +18,7 @@ extension DashboardWidgetView on DashboardWidget {
     DashboardWidget.intranetIp => const IntranetIpCard(),
     DashboardWidget.memoryInfo => const MemoryInfo(),
     DashboardWidget.usageToday => const UsageTodayCard(),
+    DashboardWidget.clock => const ClockCard(),
   };
 
   Glyph get glyph => switch (this) {
@@ -27,12 +28,13 @@ extension DashboardWidgetView on DashboardWidget {
     DashboardWidget.vpnButton => AppGlyphs.vpn,
     DashboardWidget.networkTakeover => AppGlyphs.shuffle,
     DashboardWidget.serviceStatus => AppGlyphs.radar,
-    DashboardWidget.profiles => AppGlyphs.profiles,
-    DashboardWidget.proxyGroups => AppGlyphs.nodeGroup,
+    DashboardWidget.profiles => AppGlyphs.rocket,
+    DashboardWidget.proxyGroups => AppGlyphs.layers,
     DashboardWidget.connectionStats => AppGlyphs.connections,
     DashboardWidget.intranetIp => AppGlyphs.devices,
     DashboardWidget.memoryInfo => AppGlyphs.memory,
     DashboardWidget.usageToday => AppGlyphs.dataUsage,
+    DashboardWidget.clock => AppGlyphs.clock,
   };
 
   String label(BuildContext context) {
@@ -50,6 +52,7 @@ extension DashboardWidgetView on DashboardWidget {
       DashboardWidget.intranetIp => appLocalizations.intranetIP,
       DashboardWidget.memoryInfo => appLocalizations.memoryInfo,
       DashboardWidget.usageToday => appLocalizations.trafficUsage,
+      DashboardWidget.clock => appLocalizations.clockCard,
     };
   }
 

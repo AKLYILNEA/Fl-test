@@ -75,6 +75,7 @@ abstract class Profile with _$Profile {
     SubscriptionInfo? subscriptionInfo,
     @Default(true) bool autoUpdate,
     @Default(false) bool trustInbounds,
+    @Default(false) bool directUpdate,
     @Default({}) Map<String, String> selectedMap,
     @Default({}) Set<String> unfoldSet,
     int? scriptId,
@@ -169,11 +170,19 @@ extension ProfileExtension on Profile {
     required bool Function() accept,
   }) => _update(validate, accept);
 
+<<<<<<< upstream-pre4
   Future<Profile?> _update(
     ValidateConfig validate,
     bool Function()? accept,
   ) async {
     final response = await request.getFileResponseForUrl(url);
+=======
+  Future<Profile> update({required ValidateConfig validate}) async {
+    final response = await request.getFileResponseForUrl(
+      url,
+      direct: directUpdate,
+    );
+>>>>>>> custom
     final disposition = response.headers.firstValue('content-disposition');
     final userinfo = response.headers.firstValue('subscription-userinfo');
     return copyWith(

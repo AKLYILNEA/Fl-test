@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/launch.dart';
+import 'package:fl_clash/common/system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +81,7 @@ void main() {
   });
 
   test(
+<<<<<<< upstream-pre4
     'the Android entry switches the boot receiver through the app channel',
     () async {
       final calls = <MethodCall>[];
@@ -178,4 +180,89 @@ void main() {
       ),
     ]);
   });
+=======
+    'the system entry registers by id under a display name',
+    () async {
+      final prevIsEnabled = AutoLaunch.isAutostartEnabled;
+      final prevSetAutostart = AutoLaunch.setAutostart;
+      addTearDown(() {
+        AutoLaunch.isAutostartEnabled = prevIsEnabled;
+        AutoLaunch.setAutostart = prevSetAutostart;
+      });
+      final queries = <({String id, String executable})>[];
+      final updates =
+          <({String id, String displayName, String executable, bool enabled})>[];
+      AutoLaunch.isAutostartEnabled =
+          ({required String id, required String executable}) async {
+            queries.add((id: id, executable: executable));
+            return true;
+          };
+      AutoLaunch.setAutostart =
+          ({
+            required String id,
+            required String displayName,
+            required String executable,
+            required bool enabled,
+          }) async {
+            updates.add((
+              id: id,
+              displayName: displayName,
+              executable: executable,
+              enabled: enabled,
+            ));
+            return true;
+          };
+
+      final executable = Platform.resolvedExecutable;
+      expect(await systemEntry.isEnabled(), isTrue);
+      expect(await systemEntry.setEnabled(true), isTrue);
+
+      expect(queries, [(id: appName, executable: executable)]);
+      expect(updates, [
+        (
+          id: appName,
+          displayName: appName,
+          executable: executable,
+          enabled: true,
+        ),
+      ]);
+    },
+    skip: Platform.isWindows,
+  );
+
+  test(
+    'Windows autostart task XML uses HighestAvailable logon trigger and '
+    'escapes paths',
+    () {
+      final xml = Windows.buildAutostartTaskXml(
+        taskName: appName,
+        executablePath: r'C:\Program Files\FlClash & Friends\FlClash.exe',
+        workingDirectory: r'C:\Program Files\FlClash & Friends',
+      );
+
+      expect(xml, startsWith('<?xml version="1.0" encoding="UTF-16"?>'));
+      expect(xml, contains('<URI>\\$appName</URI>'));
+      expect(xml, contains('<LogonType>InteractiveToken</LogonType>'));
+      expect(xml, contains('<RunLevel>HighestAvailable</RunLevel>'));
+      expect(xml, contains('<LogonTrigger>'));
+      expect(xml, contains('<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>'));
+      expect(xml, contains('<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>'));
+      expect(xml, contains('<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>'));
+      expect(xml, contains('<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>'));
+      expect(xml, contains('<Priority>6</Priority>'));
+      expect(
+        xml,
+        contains(
+          r'<Command>"C:\Program Files\FlClash &amp; Friends\FlClash.exe"</Command>',
+        ),
+      );
+      expect(
+        xml,
+        contains(
+          r'<WorkingDirectory>C:\Program Files\FlClash &amp; Friends</WorkingDirectory>',
+        ),
+      );
+    },
+  );
+>>>>>>> custom
 }

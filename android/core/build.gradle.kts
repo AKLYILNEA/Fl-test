@@ -143,6 +143,7 @@ abstract class CargoBuild : DefaultTask() {
 
     @TaskAction
     fun build() {
+        applyConcordPatch()
         val ndk = ndkDirectory.get().asFile
         val bin = Ndk.bin(ndk)
         val host = bin.parentFile
@@ -219,6 +220,23 @@ abstract class CargoBuild : DefaultTask() {
         val out = outputDirectory.get().asFile
         fileSystemOperations.delete { delete(out) }
         built.forEach { (abi, files) -> files.forEach { it.copyTo(out.resolve("$abi/${it.name}"), overwrite = true) } }
+    }
+
+    private fun applyConcordPatch() {
+        val patch = checkoutDirectory.get().file("patches/concord-customizations.patch").asFile
+        if (!patch.isFile) return
+        val directory = workspace.get().asFile
+        val reversed = execOperations.exec {
+            workingDir(directory)
+            commandLine("git", "apply", "--reverse", "--check", "--ignore-whitespace", patch.absolutePath)
+            isIgnoreExitValue = true
+            errorOutput = ByteArrayOutputStream()
+        }
+        if (reversed.exitValue == 0) return
+        execOperations.exec {
+            workingDir(directory)
+            commandLine("git", "apply", "--ignore-whitespace", patch.absolutePath)
+        }
     }
 
     private fun rustc(vararg args: String): String {
