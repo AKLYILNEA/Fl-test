@@ -1736,6 +1736,94 @@ index 953f21a4..9b6bac11 100644
  blake2 = { workspace = true }
  blake3 = { workspace = true }
  aes = { workspace = true }
+diff --git a/crates/proxy/src/anytls/session.rs b/crates/proxy/src/anytls/session.rs
+index 972cace3..b0a31b9a 100644
+--- a/crates/proxy/src/anytls/session.rs
++++ b/crates/proxy/src/anytls/session.rs
+@@ -1,5 +1,6 @@
+ use std::future::poll_fn;
+ use std::io;
++use std::net::SocketAddr;
+ use std::ops::Deref;
+ #[cfg(any(test, feature = "server"))]
+ use std::sync::atomic::AtomicBool;
+@@ -12,7 +13,7 @@ use arc_swap::ArcSwap;
+ #[cfg(test)]
+ use concord_common::stream_buffer::ReadBufferOptions;
+ use concord_common::stream_buffer::StreamBuffer;
+-use concord_common::{BoxRead, BoxStream, Tasks};
++use concord_common::{BoxRead, BoxStream, Stream, Tasks};
+ use tokio::io::AsyncWrite;
+ use tokio::sync::{Notify, mpsc};
+ use tokio_util::sync::CancellationToken;
+@@ -55,6 +56,7 @@ pub(super) struct Session {
+     peer_version: AtomicU8,
+     padding: Arc<ArcSwap<Padding>>,
+     pub(super) role: Role,
++    peer_addr: Option<SocketAddr>,
+ }
+ 
+ pub(super) enum Role {
+@@ -146,6 +148,7 @@ impl Session {
+     ) -> Arc<Session> {
+         let (out, queue) = mpsc::channel(OUT_QUEUE);
+         let (fin_tx, fin_rx) = mpsc::channel(concord_transport::MAX_INCOMING_STREAMS);
++        let peer_addr = conn.peer_addr();
+         let (source, sink) = conn.into_split();
+         let session = Arc::new(Session {
+             out,
+@@ -157,6 +160,7 @@ impl Session {
+             peer_version: AtomicU8::new(0),
+             padding,
+             role,
++            peer_addr,
+         });
+         let write_guard = SessionCloseGuard::new(session.clone());
+         let read_guard = SessionCloseGuard::new(session.clone());
+@@ -175,6 +179,10 @@ impl Session {
+         self.die.is_cancelled()
+     }
+ 
++    pub(super) fn peer_addr(&self) -> Option<SocketAddr> {
++        self.peer_addr
++    }
++
+     pub(super) fn close(self: &Arc<Self>) {
+         let (removed, lent, writer) = {
+             let mut table = lock(&self.streams);
+@@ -747,6 +755,7 @@ mod tests {
+             die,
+             peer_version: AtomicU8::new(0),
+             padding: Arc::new(ArcSwap::from_pointee(Padding::default_scheme())),
++            peer_addr: None,
+             role: Role::Client(Arc::new(ClientSide {
+                 seq: 1,
+                 pool: Weak::new(),
+diff --git a/crates/proxy/src/anytls/stream.rs b/crates/proxy/src/anytls/stream.rs
+index af9ff2ac..5c308a2f 100644
+--- a/crates/proxy/src/anytls/stream.rs
++++ b/crates/proxy/src/anytls/stream.rs
+@@ -1,4 +1,5 @@
+ use std::io;
++use std::net::SocketAddr;
+ use std::pin::Pin;
+ use std::sync::Arc;
+ use std::task::{Context, Poll, ready};
+@@ -341,8 +342,12 @@ impl AsyncWrite for WriteHalf {
+ }
+ 
+ impl Stream for AnyTlsStream {
+-    concord_common::stream_policy!(own: into_split, poll_read_buffer, write_requirements, poll_write_buffer;
+-        default: read_requirements, tcp, peer_addr, needs_handshake, direct, into_tcp);
++    concord_common::stream_policy!(own: into_split, poll_read_buffer, write_requirements, poll_write_buffer, peer_addr;
++        default: read_requirements, tcp, needs_handshake, direct, into_tcp);
++
++    fn peer_addr(&self) -> Option<SocketAddr> {
++        self.closer.session.peer_addr()
++    }
+ 
+     fn poll_read_buffer(
+         &mut self,
 diff --git a/crates/proxy/src/build.rs b/crates/proxy/src/build.rs
 index 9d4b4545..f7760eb6 100644
 --- a/crates/proxy/src/build.rs
@@ -1763,11 +1851,51 @@ index e5881a1a..772e07e1 100644
              "ssh" => json!({"username": "u", "password": "p"}),
              "mieru" => json!({"transport": "TCP", "username": "u", "password": "p"}),
              _ => json!({}),
+diff --git a/crates/proxy/src/hysteria/mod.rs b/crates/proxy/src/hysteria/mod.rs
+index a776a783..a077cdff 100644
+--- a/crates/proxy/src/hysteria/mod.rs
++++ b/crates/proxy/src/hysteria/mod.rs
+@@ -138,7 +138,8 @@ impl Hysteria {
+             |conn| &conn.shared.quic.conn,
+         )
+         .await?;
+-        let mut stream = QuicStream::new(send, recv, Box::new(conn.clone()));
++        let peer = conn.shared.quic.conn.remote_address();
++        let mut stream = QuicStream::new(send, recv, Box::new(conn.clone())).with_peer(peer);
+         stream.write_all(&client_request(udp, host, port)?).await?;
+         Ok((conn, stream))
+     }
+diff --git a/crates/proxy/src/hysteria2/mod.rs b/crates/proxy/src/hysteria2/mod.rs
+index 71cbdf59..c16d2557 100644
+--- a/crates/proxy/src/hysteria2/mod.rs
++++ b/crates/proxy/src/hysteria2/mod.rs
+@@ -226,8 +226,12 @@ impl Outbound for Hysteria2 {
+ 
+     async fn connect(&self, cx: &DialCx<'_>, dst: &Address) -> io::Result<BoxStream> {
+         let (conn, send, recv) = self.open_stream(cx).await?;
++        let peer = conn.shared.quic.conn.remote_address();
+         let head = wire::tcp_request(&dst.to_string());
+-        let stream = HeadFirst::new(QuicStream::new(send, recv, Box::new(conn)), head);
++        let stream = HeadFirst::new(
++            QuicStream::new(send, recv, Box::new(conn)).with_peer(peer),
++            head,
++        );
+         Ok(Box::new(Kick::new(hy2_stream(stream))))
+     }
+ 
 diff --git a/crates/proxy/src/lib.rs b/crates/proxy/src/lib.rs
-index 82759915..6a5ddc5c 100644
+index 82759915..4f354052 100644
 --- a/crates/proxy/src/lib.rs
 +++ b/crates/proxy/src/lib.rs
-@@ -29,6 +29,7 @@ mod session_slot;
+@@ -20,6 +20,7 @@ mod mieru;
+ mod naive;
+ mod node;
+ mod openvpn;
++mod peer;
+ mod quic;
+ mod reject;
+ mod rematch;
+@@ -29,6 +30,7 @@ mod session_slot;
  mod shadowquic;
  mod smux;
  mod snell;
@@ -1775,6 +1903,252 @@ index 82759915..6a5ddc5c 100644
  mod socks5;
  mod ss;
  mod ssh;
+diff --git a/crates/proxy/src/mieru/stream.rs b/crates/proxy/src/mieru/stream.rs
+index 6fa58952..c8206241 100644
+--- a/crates/proxy/src/mieru/stream.rs
++++ b/crates/proxy/src/mieru/stream.rs
+@@ -1,5 +1,6 @@
+ use std::future::poll_fn;
+ use std::io;
++use std::net::SocketAddr;
+ use std::pin::Pin;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex, MutexGuard};
+@@ -518,8 +519,12 @@ impl AsyncWrite for MieruStream {
+ }
+ 
+ impl Stream for MieruStream {
+-    concord_common::stream_policy!(own: into_split;
+-        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, peer_addr, needs_handshake, direct, into_tcp);
++    concord_common::stream_policy!(own: into_split, peer_addr;
++        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, needs_handshake, direct, into_tcp);
++
++    fn peer_addr(&self) -> Option<SocketAddr> {
++        self.read.shared.underlay.peer_addr()
++    }
+ 
+     fn into_split(self: Box<Self>) -> (BoxRead, BoxWrite) {
+         let MieruStream { read, write } = *self;
+diff --git a/crates/proxy/src/mieru/underlay.rs b/crates/proxy/src/mieru/underlay.rs
+index 275efc0a..2e721e27 100644
+--- a/crates/proxy/src/mieru/underlay.rs
++++ b/crates/proxy/src/mieru/underlay.rs
+@@ -1,13 +1,14 @@
+ use std::collections::HashMap;
+ use std::future::Future;
+ use std::io;
++use std::net::SocketAddr;
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::{Arc, Mutex};
+ use std::task::{Context, Poll, ready};
+ use std::time::{Duration, Instant};
+ 
+ use bytes::{Bytes, BytesMut};
+-use concord_common::{BoxRead, BoxStream, BoxWrite, Tasks};
++use concord_common::{BoxRead, BoxStream, BoxWrite, Stream, Tasks};
+ use rand::RngExt;
+ use tokio::io::{AsyncReadExt, AsyncWriteExt};
+ use tokio::sync::mpsc::{self, error::TrySendError};
+@@ -31,6 +32,10 @@ const IDLE_BASE: Duration = Duration::from_secs(120);
+ 
+ /// What a session's stream asks of whatever carries it, at either end.
+ pub(crate) trait Link: Send + Sync {
++    fn peer_addr(&self) -> Option<SocketAddr> {
++        None
++    }
++
+     /// Queues `frame` in the place reserved in `sink`, refusing a session that takes no
+     /// more writes.
+     fn submit(&self, _id: u32, sink: &mut PollSender<Out>, frame: Option<Out>) -> io::Result<()> {
+@@ -132,6 +137,7 @@ pub(crate) struct Underlay<E> {
+     die: CancellationToken,
+     tasks: Tasks,
+     end: E,
++    peer_addr: Option<SocketAddr>,
+ }
+ 
+ /// What the writer takes. Dropping it ends the sessions, also when the writer is cancelled
+@@ -148,7 +154,7 @@ impl Drop for Outbox {
+ }
+ 
+ impl<E: End> Underlay<E> {
+-    pub(crate) fn new(end: E, tasks: &Tasks) -> (Arc<Self>, Outbox) {
++    pub(crate) fn new(end: E, tasks: &Tasks, peer_addr: Option<SocketAddr>) -> (Arc<Self>, Outbox) {
+         let (out, frames) = mpsc::channel(OUT_QUEUE);
+         let sessions = Sessions::new();
+         let queue = Outbox {
+@@ -161,6 +167,7 @@ impl<E: End> Underlay<E> {
+             die: tasks.child_token(),
+             tasks: tasks.clone(),
+             end,
++            peer_addr,
+         });
+         (underlay, queue)
+     }
+@@ -296,6 +303,10 @@ impl<E: End> Underlay<E> {
+ }
+ 
+ impl<E: End> Link for Underlay<E> {
++    fn peer_addr(&self) -> Option<SocketAddr> {
++        self.peer_addr
++    }
++
+     fn submit(&self, id: u32, sink: &mut PollSender<Out>, frame: Option<Out>) -> io::Result<()> {
+         self.sessions.submit(id, sink, frame)
+     }
+@@ -370,13 +381,14 @@ impl Underlay<Dialed> {
+         factor: usize,
+         tasks: &Tasks,
+     ) -> Arc<Self> {
++        let peer_addr = conn.peer_addr();
+         let end = Dialed {
+             last_used: Mutex::new(Instant::now()),
+             idle_limit: IDLE_BASE + Duration::from_secs(rand::rng().random_range(0..61)),
+             volume_limit: (512u64 << 20) << factor.min(8),
+             bytes: AtomicU64::new(0),
+         };
+-        let (underlay, queue) = Underlay::new(end, tasks);
++        let (underlay, queue) = Underlay::new(end, tasks, peer_addr);
+         let (source, sink) = conn.into_split();
+         underlay.spawn_writer(sink, queue, FrameWriter::new(key, user, pattern));
+         let mut reader = Reader::new(source, key);
+diff --git a/crates/proxy/src/node.rs b/crates/proxy/src/node.rs
+index a1a9f2c7..03f38493 100644
+--- a/crates/proxy/src/node.rs
++++ b/crates/proxy/src/node.rs
+@@ -11,6 +11,8 @@ use concord_net::dial_stream;
+ use concord_tls::{TlsConn, TlsConnector};
+ use concord_transport::{DialScope, TransportStack};
+ 
++use crate::peer::with_peer;
++
+ pub(crate) fn join_host_port(host: &str, port: u16) -> String {
+     if host.contains(':') && !host.starts_with('[') {
+         format!("[{host}]:{port}")
+@@ -218,7 +220,9 @@ impl Link {
+                     concord_common::CoreError::DialerLoop(self.egress.name().to_string()).into(),
+                 );
+             }
+-            return self.stack.apply_owned(&self.transport_host, &scope).await;
++            let stream = self.stack.apply_owned(&self.transport_host, &scope).await?;
++            let peer = stream.peer_addr();
++            return Ok(with_peer(stream, peer));
+         }
+         let dial = || self.egress.dial(cx, &self.server);
+         let secured: BoxStream = match &self.tls {
+@@ -229,9 +233,12 @@ impl Link {
+             }
+             None => dial().await?,
+         };
+-        self.stack
++        let peer = secured.peer_addr();
++        let stream = self
++            .stack
+             .apply(secured, &self.transport_host, &scope)
+-            .await
++            .await?;
++        Ok(with_peer(stream, peer))
+     }
+ 
+     /// The link keeps this connection for good, so a rustls handshake goes on to the native record engine, whose
+diff --git a/crates/proxy/src/peer.rs b/crates/proxy/src/peer.rs
+new file mode 100644
+index 00000000..71d90476
+--- /dev/null
++++ b/crates/proxy/src/peer.rs
+@@ -0,0 +1,77 @@
++use std::io;
++use std::net::SocketAddr;
++use std::pin::Pin;
++use std::task::{Context, Poll};
++
++use concord_common::{BoxStream, Stream};
++use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
++
++pub(crate) struct PeerStream {
++    inner: BoxStream,
++    peer: SocketAddr,
++}
++
++impl PeerStream {
++    pub(crate) fn new(inner: BoxStream, peer: SocketAddr) -> Self {
++        Self { inner, peer }
++    }
++}
++
++pub(crate) fn with_peer(inner: BoxStream, peer: Option<SocketAddr>) -> BoxStream {
++    match peer {
++        Some(peer) => Box::new(PeerStream::new(inner, peer)),
++        None => inner,
++    }
++}
++
++impl AsyncRead for PeerStream {
++    fn poll_read(
++        self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        buf: &mut ReadBuf<'_>,
++    ) -> Poll<io::Result<()>> {
++        Pin::new(&mut self.get_mut().inner).poll_read(cx, buf)
++    }
++}
++
++impl AsyncWrite for PeerStream {
++    fn poll_write(
++        self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        data: &[u8],
++    ) -> Poll<io::Result<usize>> {
++        Pin::new(&mut self.get_mut().inner).poll_write(cx, data)
++    }
++
++    fn poll_write_vectored(
++        self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        bufs: &[io::IoSlice<'_>],
++    ) -> Poll<io::Result<usize>> {
++        Pin::new(&mut self.get_mut().inner).poll_write_vectored(cx, bufs)
++    }
++
++    fn is_write_vectored(&self) -> bool {
++        self.inner.is_write_vectored()
++    }
++
++    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
++        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
++    }
++
++    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
++        Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
++    }
++}
++
++impl Stream for PeerStream {
++    concord_common::stream_policy!(inner;
++        forward: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer,
++            tcp, into_tcp, needs_handshake, direct;
++        own: peer_addr;
++        default: into_split);
++
++    fn peer_addr(&self) -> Option<SocketAddr> {
++        Some(self.peer)
++    }
++}
+diff --git a/crates/proxy/src/shadowquic/mod.rs b/crates/proxy/src/shadowquic/mod.rs
+index 5e928188..b1789732 100644
+--- a/crates/proxy/src/shadowquic/mod.rs
++++ b/crates/proxy/src/shadowquic/mod.rs
+@@ -174,7 +174,9 @@ impl ShadowQuic {
+         let conn = self.offer(cx).await?;
+         match conn.shared.quic.conn.open_bi().await {
+             Ok((send, recv)) => {
+-                let mut stream = QuicStream::new(send, recv, Box::new(conn.clone()));
++                let peer = conn.shared.quic.conn.remote_address();
++                let mut stream =
++                    QuicStream::new(send, recv, Box::new(conn.clone())).with_peer(peer);
+                 stream.write_all(&request(command, target)?).await?;
+                 Ok((conn, stream))
+             }
 diff --git a/crates/proxy/src/sntp_eclipse/cipher.rs b/crates/proxy/src/sntp_eclipse/cipher.rs
 new file mode 100644
 index 00000000..af281108
@@ -2830,6 +3204,276 @@ index 00000000..fd8a1d3f
 +        self.shutdown();
 +    }
 +}
+diff --git a/crates/proxy/src/ssh/mod.rs b/crates/proxy/src/ssh/mod.rs
+index 1ef5f12e..1f530b30 100644
+--- a/crates/proxy/src/ssh/mod.rs
++++ b/crates/proxy/src/ssh/mod.rs
+@@ -4,6 +4,7 @@ mod tests;
+ 
+ use std::borrow::Cow;
+ use std::io;
++use std::net::SocketAddr;
+ use std::pin::Pin;
+ use std::sync::Arc;
+ use std::task::{Context, Poll, ready};
+@@ -12,7 +13,7 @@ use async_trait::async_trait;
+ use base64::Engine;
+ use concord_common::{
+     Address, BoxStream, CoreError, DialCx, Outbound, OutboundInfo, OutboundKind, PacketSession,
+-    Tasks,
++    Stream, Tasks,
+ };
+ use concord_config::proxy::{ProxyDef, SshOpts};
+ use russh::client::{self, Handle, Handler};
+@@ -30,6 +31,7 @@ use tokio::sync::oneshot;
+ use self::rsa_key::{RsaSigner, Sign};
+ use crate::ctx::{BuildCtx, BuildError};
+ use crate::node::{Link, info_for};
++use crate::peer::with_peer;
+ use crate::session_slot::SessionSlot;
+ 
+ enum Key {
+@@ -44,6 +46,11 @@ struct HostKeys {
+     _ended: oneshot::Sender<()>,
+ }
+ 
++struct SshSession {
++    handle: Handle<HostKeys>,
++    peer: Option<SocketAddr>,
++}
++
+ impl Handler for HostKeys {
+     type Error = russh::Error;
+ 
+@@ -78,7 +85,7 @@ struct Ssh {
+     key: Option<Key>,
+     host_keys: Vec<Vec<u8>>,
+     config: Arc<client::Config>,
+-    session: SessionSlot<Handle<HostKeys>>,
++    session: SessionSlot<SshSession>,
+     tasks: Tasks,
+ }
+ 
+@@ -157,19 +164,21 @@ fn auth_error(err: russh::Error) -> io::Error {
+ }
+ 
+ impl Ssh {
+-    async fn handle(&self, cx: &DialCx<'_>) -> io::Result<Arc<Handle<HostKeys>>> {
++    async fn handle(&self, cx: &DialCx<'_>) -> io::Result<Arc<SshSession>> {
+         self.session
+             .offer(
+                 cx,
+-                |handle| !handle.is_closed(),
++                |session| !session.handle.is_closed(),
+                 async |cx| self.establish(cx).await,
+                 drop,
+             )
+             .await
+     }
+ 
+-    async fn establish(&self, cx: &DialCx<'_>) -> io::Result<Arc<Handle<HostKeys>>> {
+-        let raw = FlushBeforeFirstRead::new(self.link.open(cx).await?);
++    async fn establish(&self, cx: &DialCx<'_>) -> io::Result<Arc<SshSession>> {
++        let io = self.link.open(cx).await?;
++        let peer = io.peer_addr();
++        let raw = FlushBeforeFirstRead::new(io);
+         let (ended, session_ended) = oneshot::channel();
+         self.tasks.spawn_to_end(async move {
+             let _ = session_ended.await;
+@@ -235,7 +244,7 @@ impl Ssh {
+                 "ssh: unable to authenticate",
+             ));
+         }
+-        Ok(Arc::new(handle))
++        Ok(Arc::new(SshSession { handle, peer }))
+     }
+ }
+ 
+@@ -252,6 +261,7 @@ impl Outbound for Ssh {
+             Address::Socket(addr) => addr.ip().to_string(),
+         };
+         let channel = handle
++            .handle
+             .channel_open_direct_tcpip(host, u32::from(dst.port()), "127.0.0.1", 0)
+             .await
+             .map_err(|err| match err {
+@@ -260,9 +270,12 @@ impl Outbound for Ssh {
+                 }
+                 err => io::Error::other(format!("ssh: {err}")),
+             })?;
+-        Ok(Box::new(Forwarded {
+-            stream: channel.into_stream(),
+-        }))
++        Ok(with_peer(
++            Box::new(Forwarded {
++                stream: channel.into_stream(),
++            }),
++            handle.peer,
++        ))
+     }
+ 
+     async fn associate(
+diff --git a/crates/proxy/src/tuic/mod.rs b/crates/proxy/src/tuic/mod.rs
+index 46a81c6e..4f6fe859 100644
+--- a/crates/proxy/src/tuic/mod.rs
++++ b/crates/proxy/src/tuic/mod.rs
+@@ -65,15 +65,20 @@ impl Tuic {
+         let live = slot.live(&self.shared, cx).await?;
+         let counted = slot.count();
+         let (mut send, mut recv) = live.quic.conn.open_bi().await.map_err(io_error)?;
++        let peer = live.quic.conn.remote_address();
+         let head = wire::connect(self.shared.version, dst)?;
+         if self.shared.version == Version::V5 {
+-            let stream =
+-                HeadFirst::new(QuicStream::new(send, recv, Box::new((live, counted))), head);
++            let stream = HeadFirst::new(
++                QuicStream::new(send, recv, Box::new((live, counted))).with_peer(peer),
++                head,
++            );
+             return Ok(Box::new(Kick::new(stream)));
+         }
+         if self.fast_open {
+-            let stream =
+-                HeadFirst::new(QuicStream::new(send, recv, Box::new((live, counted))), head);
++            let stream = HeadFirst::new(
++                QuicStream::new(send, recv, Box::new((live, counted))).with_peer(peer),
++                head,
++            );
+             return Ok(Box::new(Kick::new(v4_response(
+                 stream,
+                 self.request_timeout,
+@@ -91,11 +96,9 @@ impl Tuic {
+         };
+         read.map_err(io_error)?;
+         check_response(&answer)?;
+-        Ok(Box::new(QuicStream::new(
+-            send,
+-            recv,
+-            Box::new((live, counted)),
+-        )))
++        Ok(Box::new(
++            QuicStream::new(send, recv, Box::new((live, counted))).with_peer(peer),
++        ))
+     }
+ }
+ 
+diff --git a/crates/proxy/src/vless/mod.rs b/crates/proxy/src/vless/mod.rs
+index f1efcd9f..8e714e15 100644
+--- a/crates/proxy/src/vless/mod.rs
++++ b/crates/proxy/src/vless/mod.rs
+@@ -8,6 +8,7 @@ use std::sync::Arc;
+ use async_trait::async_trait;
+ use concord_common::{
+     Address, BoxStream, DialCx, Outbound, OutboundInfo, OutboundKind, PacketBuf, PacketSession,
++    Stream,
+ };
+ use concord_config::proxy::{ProxyDef, VlessOpts};
+ 
+@@ -32,6 +33,7 @@ use crate::dgram::{Decoded, Decoder, Encoder, StreamSession};
+ use crate::lazy::{HeadFirst, Kick};
+ use crate::link::{Flavor, LinkSpec, build_link};
+ use crate::node::{Link, info_for};
++use crate::peer::with_peer;
+ use crate::v2ray::{
+     PACKET_ADDR_MAGIC, PacketEncoding, XudpReceiver, XudpSender, parse_packet_encoding, user_id,
+ };
+@@ -56,14 +58,16 @@ impl Vless {
+         let flow = self.vision.then_some(FLOW_VISION);
+         let header = request_header(&self.user, flow, command, dst)?;
+         if let Some(encryption) = &self.encryption {
+-            let encrypted = encryption.handshake(self.link.open(cx).await?).await?;
+-            if self.vision {
++            let io = self.link.open(cx).await?;
++            let peer = io.peer_addr();
++            let encrypted = encryption.handshake(io).await?;
++            let stream: BoxStream = if self.vision {
+                 let (read, write) = encrypted.into_halves();
+-                return Ok(Box::new(Vision::from_halves(
+-                    read, write, header, self.user,
+-                )));
+-            }
+-            return Ok(Box::new(response_skip(HeadFirst::new(encrypted, header))));
++                Box::new(Vision::from_halves(read, write, header, self.user))
++            } else {
++                Box::new(response_skip(HeadFirst::new(encrypted, header)))
++            };
++            return Ok(with_peer(stream, peer));
+         }
+         if self.vision {
+             if self.link.tls.is_none() || !self.link.stack.is_empty() {
+@@ -72,10 +76,14 @@ impl Vless {
+                 ));
+             }
+             let tls = self.link.open_tls(cx).await?;
+-            return Ok(Box::new(Vision::new(tls, header, self.user)?));
++            let peer = tls.peer_addr();
++            let vision = Vision::new(tls, header, self.user)?;
++            return Ok(with_peer(Box::new(vision), peer));
+         }
+         let io = self.link.open(cx).await?;
+-        Ok(Box::new(response_skip(HeadFirst::new(io, header))))
++        let peer = io.peer_addr();
++        let stream = Box::new(response_skip(HeadFirst::new(io, header)));
++        Ok(with_peer(stream, peer))
+     }
+ }
+ 
+diff --git a/crates/quic/src/lib.rs b/crates/quic/src/lib.rs
+index b1a11a6f..813ccd94 100644
+--- a/crates/quic/src/lib.rs
++++ b/crates/quic/src/lib.rs
+@@ -12,6 +12,7 @@ mod tasks;
+ mod transport;
+ 
+ use std::io;
++use std::net::SocketAddr;
+ use std::pin::Pin;
+ use std::sync::{Arc, Mutex};
+ use std::task::{Context, Poll};
+@@ -211,6 +212,7 @@ pub struct QuicStream {
+     send: SendStream,
+     recv: RecvStream,
+     _hold: Box<dyn Send + Sync>,
++    peer: Option<SocketAddr>,
+ }
+ 
+ impl QuicStream {
+@@ -220,8 +222,14 @@ impl QuicStream {
+             send,
+             recv,
+             _hold: hold,
++            peer: None,
+         }
+     }
++
++    pub fn with_peer(mut self, peer: SocketAddr) -> Self {
++        self.peer = Some(peer);
++        self
++    }
+ }
+ 
+ impl AsyncRead for QuicStream {
+@@ -255,11 +263,17 @@ impl AsyncWrite for QuicStream {
+ }
+ 
+ impl Stream for QuicStream {
+-    concord_common::stream_policy!(own: into_split;
+-        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, peer_addr, needs_handshake, direct, into_tcp);
++    concord_common::stream_policy!(own: into_split, peer_addr;
++        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, needs_handshake, direct, into_tcp);
++
++    fn peer_addr(&self) -> Option<SocketAddr> {
++        self.peer
++    }
+ 
+     fn into_split(self: Box<Self>) -> (BoxRead, BoxWrite) {
+-        let QuicStream { send, recv, _hold } = *self;
++        let QuicStream {
++            send, recv, _hold, ..
++        } = *self;
+         let hold: Arc<dyn Send + Sync> = Arc::from(_hold);
+         (
+             Box::new(QuicRead {
 diff --git a/crates/rpc/tests/rpc.rs b/crates/rpc/tests/rpc.rs
 index f4bc4850..843e9178 100644
 --- a/crates/rpc/tests/rpc.rs
@@ -2846,6 +3490,77 @@ index f4bc4850..843e9178 100644
      }
  
      async fn core_init(&self, params: CoreInitParams) -> Result<Empty, ApiError> {
+diff --git a/crates/tls/src/conn.rs b/crates/tls/src/conn.rs
+index 39b243e5..f853f97a 100644
+--- a/crates/tls/src/conn.rs
++++ b/crates/tls/src/conn.rs
+@@ -141,8 +141,17 @@ impl AsyncWrite for TlsConn {
+ }
+ 
+ impl Stream for TlsConn {
+-    concord_common::stream_policy!(own: into_split;
+-        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, peer_addr, needs_handshake, direct, into_tcp);
++    concord_common::stream_policy!(own: into_split, peer_addr;
++        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, needs_handshake, direct, into_tcp);
++
++    fn peer_addr(&self) -> Option<std::net::SocketAddr> {
++        match self {
++            TlsConn::Buffered(stream) => Stream::peer_addr(stream.io()),
++            TlsConn::Record(stream) => Stream::peer_addr(&**stream),
++            TlsConn::Boring(stream) => Stream::peer_addr(stream.get_ref()),
++            TlsConn::Tls13(stream) => Stream::peer_addr(&**stream),
++        }
++    }
+ 
+     fn into_split(self: Box<Self>) -> (BoxRead, BoxWrite) {
+         match *self {
+diff --git a/crates/tls/src/record/mod.rs b/crates/tls/src/record/mod.rs
+index 175c5823..e87609e2 100644
+--- a/crates/tls/src/record/mod.rs
++++ b/crates/tls/src/record/mod.rs
+@@ -178,9 +178,11 @@ impl RecordStream {
+ }
+ 
+ impl concord_common::Stream for RecordStream {
+-    concord_common::stream_policy!(own: into_split;
++    concord_common::stream_policy!(io;
++        forward: peer_addr;
++        own: into_split;
+         default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer,
+-            tcp, peer_addr, needs_handshake, direct, into_tcp);
++            tcp, needs_handshake, direct, into_tcp);
+ 
+     fn into_split(self: Box<Self>) -> (BoxRead, BoxWrite) {
+         RecordStream::into_split(*self)
+diff --git a/crates/tls/src/record_io.rs b/crates/tls/src/record_io.rs
+index f2617365..0c966811 100644
+--- a/crates/tls/src/record_io.rs
++++ b/crates/tls/src/record_io.rs
+@@ -288,7 +288,9 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for RecordIo<S> {
+ }
+ 
+ impl<S: Stream> Stream for RecordIo<S> {
+-    concord_common::stream_policy!(default: all);
++    concord_common::stream_policy!(inner;
++        forward: peer_addr;
++        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, into_tcp, needs_handshake, direct, into_split);
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/tls/src/tls13/stream.rs b/crates/tls/src/tls13/stream.rs
+index 0cf62306..7542e919 100644
+--- a/crates/tls/src/tls13/stream.rs
++++ b/crates/tls/src/tls13/stream.rs
+@@ -92,6 +92,7 @@ impl AsyncWrite for Tls13Stream {
+ }
+ 
+ impl Stream for Tls13Stream {
+-    concord_common::stream_policy!(inner; forward: into_split;
+-        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, peer_addr, needs_handshake, direct, into_tcp);
++    concord_common::stream_policy!(inner;
++        forward: into_split, peer_addr;
++        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, needs_handshake, direct, into_tcp);
+ }
 diff --git a/crates/tunnel/Cargo.toml b/crates/tunnel/Cargo.toml
 index e2096574..b00d0cad 100644
 --- a/crates/tunnel/Cargo.toml
