@@ -22,7 +22,7 @@ import 'risk_view.dart';
 const _wideLeftFlex = 9;
 const _wideRightFlex = 13;
 const _wideCardGap = 12.0;
-const _wideMinLeftWidth = 228.0;
+const _wideMinLeftWidth = 170.0;
 const _flagCardHorizontalPadding = 20.0;
 
 double _measureSingleLineFlagsCardWidth(BuildContext context, IpRisk risk) {
@@ -79,7 +79,7 @@ double _measureSingleLineFlagsCardWidth(BuildContext context, IpRisk risk) {
       maxRowWidth = rowWidth;
     }
   }
-  return maxRowWidth + _flagCardHorizontalPadding * 2 + 2.0;
+  return maxRowWidth + _flagCardHorizontalPadding * 2 + 12.0;
 }
 
 ({double left, double right}) _wideColumnWidths(

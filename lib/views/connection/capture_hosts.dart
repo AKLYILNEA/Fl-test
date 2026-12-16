@@ -256,7 +256,7 @@ class _CaptureHostsState extends State<CaptureHosts> {
           final shape = AppShape.all(DashboardCorner.desktopCard);
           return CustomScrollView(
             controller: _scroll,
-            clipBehavior: Clip.hardEdge,
+            clipBehavior: Clip.none,
             slivers: [
               SliverToBoxAdapter(child: widget.top),
               DecoratedSliver(

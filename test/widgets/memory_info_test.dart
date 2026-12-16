@@ -171,7 +171,7 @@ void main() {
           .update((s) => s.copyWith(memoryTrend: false));
       await tester.pump(const Duration(seconds: 28));
       expect(reads, 2);
-      await tester.tap(find.byType(MemoryInfo));
+      await tester.tap(find.byTooltip('Memory info details'));
       await tester.pumpAndSettle();
       final detail = find.byType(MemoryDetailSheet);
       expect(
@@ -659,7 +659,11 @@ void main() {
             ..path()
             ..circle(),
         );
-        await tester.tap(find.byType(MemoryInfo));
+        await tester.tap(
+          desktop
+              ? find.byTooltip('Memory info details')
+              : find.byType(MemoryInfo),
+        );
         await tester.pumpAndSettle();
         final sheet = find.byType(MemoryDetailSheet);
         final plot = find.descendant(of: sheet, matching: _memoryGraph);
@@ -3264,7 +3268,7 @@ void main() {
         verify(() => mocks.api.stats(view: StatsView.summary)).called(1);
         verifyNever(() => mocks.api.stats(view: StatsView.detail));
         verifyNever(() => mocks.api.stats());
-        await tester.tap(find.byType(MemoryInfo));
+        await tester.tap(find.byTooltip('Memory info details'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         expect(find.byType(MemoryDetailSheet), findsOneWidget);

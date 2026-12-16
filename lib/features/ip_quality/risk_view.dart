@@ -1465,7 +1465,7 @@ class RiskChecksCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -1516,13 +1516,11 @@ class RiskChecksCard extends StatelessWidget {
           for (final (index, group) in groups.indexed) ...[
             if (index > 0) ...[
               SizedBox(height: isWide ? 8 : 14),
-              if (isWide) const Spacer(),
               Divider(
                 height: 1,
                 thickness: Divider.separatorThicknessOf(context),
               ),
               SizedBox(height: isWide ? 8 : 14),
-              if (isWide) const Spacer(),
             ],
             _FlagGroupRow(
               singleLine: isWide,
