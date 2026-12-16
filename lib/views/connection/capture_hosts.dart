@@ -254,42 +254,45 @@ class _CaptureHostsState extends State<CaptureHosts> {
         final body = _body(context, columns, widths, rowHeight);
         if (short) {
           final shape = AppShape.all(DashboardCorner.desktopCard);
-          return CustomScrollView(
-            controller: _scroll,
-            clipBehavior: Clip.none,
-            slivers: [
-              SliverToBoxAdapter(child: widget.top),
-              DecoratedSliver(
-                decoration: ShapeDecoration(
-                  shape: shape,
-                  color: colors.card,
-                  shadows: DashboardShadows.e1(context),
-                ),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    PinnedHeaderSliver(
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: colors.card,
-                          shape: AppShape.top(DashboardCorner.desktopCard),
+          return ClipRect(
+            clipper: const _HorizontalShadowClipper(64),
+            child: CustomScrollView(
+              controller: _scroll,
+              clipBehavior: Clip.none,
+              slivers: [
+                SliverToBoxAdapter(child: widget.top),
+                DecoratedSliver(
+                  decoration: ShapeDecoration(
+                    shape: shape,
+                    color: colors.card,
+                    shadows: DashboardShadows.e1(context),
+                  ),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      PinnedHeaderSliver(
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: colors.card,
+                            shape: AppShape.top(DashboardCorner.desktopCard),
+                          ),
+                          child: heading,
                         ),
-                        child: heading,
                       ),
-                    ),
-                    SliverPadding(
-                      padding: EdgeInsets.only(
-                        bottom:
-                            12 +
-                            (_hosts.isEmpty
-                                ? 0
-                                : (3 - _hosts.length).clamp(0, 3) * rowHeight),
+                      SliverPadding(
+                        padding: EdgeInsets.only(
+                          bottom:
+                              12 +
+                              (_hosts.isEmpty
+                                  ? 0
+                                  : (3 - _hosts.length).clamp(0, 3) * rowHeight),
+                        ),
+                        sliver: body,
                       ),
-                      sliver: body,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         }
         return Column(
@@ -427,4 +430,18 @@ class _HostRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HorizontalShadowClipper extends CustomClipper<Rect> {
+  const _HorizontalShadowClipper(this.bleed);
+
+  final double bleed;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-bleed, 0, size.width + bleed, size.height);
+
+  @override
+  bool shouldReclip(_HorizontalShadowClipper oldDelegate) =>
+      oldDelegate.bleed != bleed;
 }
