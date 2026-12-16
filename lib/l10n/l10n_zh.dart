@@ -5534,7 +5534,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speedTestManual => '手动指定';
 
   @override
-  String get speedTestExitNode => '出站节点';
+  String get speedTestExitNode => '出站选择';
 
   @override
   String get speedTestRoute => '路由规则';

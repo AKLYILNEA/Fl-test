@@ -429,7 +429,6 @@ class _FlyingShadowPainter extends CustomPainter {
 
 class _ProfilesContentState extends ConsumerState<_ProfilesContent>
     with SingleTickerProviderStateMixin {
-  static const _horizontalPadding = 16.0;
   static const _swapDuration = Duration(milliseconds: 380);
   static const _flipCurve = Cubic(0.22, 1.0, 0.36, 1.0);
   static const _metricsRevealCurve = Cubic(0.16, 1.0, 0.3, 1.0);
@@ -445,6 +444,7 @@ class _ProfilesContentState extends ConsumerState<_ProfilesContent>
   _ActiveProfileSwap? _activeSwap;
 
   double _layoutWidth = 0;
+  double _horizontalPadding = 16;
   int _layoutColumns = 1;
   bool _layoutIsWide = false;
   TextDirection _layoutTextDirection = TextDirection.ltr;
@@ -954,6 +954,7 @@ class _ProfilesContentState extends ConsumerState<_ProfilesContent>
     return LayoutBuilder(
       builder: (context, constraints) {
         _controller ??= sheetScrollController(context);
+        _horizontalPadding = context.listInsets.margin;
         final width = constraints.maxWidth;
         final isWide = width >= _wideBoardingPassBreakpoint;
         final columns = _columnsFor(width);

@@ -1698,7 +1698,7 @@
   "speedTestQuality": "网络质量",
   "speedTestStreams": "{count} 条连接",
   "speedTestManual": "手动指定",
-  "speedTestExitNode": "出站节点",
+  "speedTestExitNode": "出站选择",
   "speedTestRoute": "路由规则",
   "speedTestCredit": "测速服务器由 Speedtest by Ookla 提供。",
   "speedTestStop": "停止测速",

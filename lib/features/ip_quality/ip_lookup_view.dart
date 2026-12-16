@@ -277,7 +277,7 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
           loadingStatus: const Center(child: ActivityIndicator.page()),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              const sidePadding = 16.0;
+              final sidePadding = context.listInsets.margin;
               final isWide = constraints.maxWidth >= 760;
               final showSubsequentLoading = !_retrying && isLoading;
               return Stack(
