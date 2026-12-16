@@ -259,142 +259,139 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
 
     final hidden = ref.watch(appSettingProvider.select((s) => s.hideIp));
 
-    return Theme(
-      data: Theme.of(context),
-      child: Scaffold(
-        title: l.ipQuery,
-        iconActions: [
-          IconButtonData(
-            glyph: hidden ? AppGlyphs.eyeOff : AppGlyphs.eye,
-            tooltip: l.hideIp,
-            onPressed: () => ref
-                .read(appSettingProvider.notifier)
-                .update((s) => s.copyWith(hideIp: !hidden)),
-          ),
-        ],
-        body: Builder(
-          builder: (context) => NullStatusSwitcher(
-            isLoading: !_retrying && isLoading,
-            isEmpty: false,
-            loadingStatus: const Center(child: ActivityIndicator.page()),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const sidePadding = 16.0;
-                final isWide = constraints.maxWidth >= 760;
-                final showSubsequentLoading = !_retrying && isLoading;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        sidePadding,
-                        context.contentTopPadding,
-                        sidePadding,
-                        24 + context.bottomInset,
+    return Scaffold(
+      title: l.ipQuery,
+      iconActions: [
+        IconButtonData(
+          glyph: hidden ? AppGlyphs.eyeOff : AppGlyphs.eye,
+          tooltip: l.hideIp,
+          onPressed: () => ref
+              .read(appSettingProvider.notifier)
+              .update((s) => s.copyWith(hideIp: !hidden)),
+        ),
+      ],
+      body: Builder(
+        builder: (context) => NullStatusSwitcher(
+          isLoading: !_retrying && isLoading,
+          isEmpty: false,
+          loadingStatus: const Center(child: ActivityIndicator.page()),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const sidePadding = 16.0;
+              final isWide = constraints.maxWidth >= 760;
+              final showSubsequentLoading = !_retrying && isLoading;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      sidePadding,
+                      context.contentTopPadding,
+                      sidePadding,
+                      24 + context.bottomInset,
+                    ),
+                    children: [
+                      _IpSearchBar(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        showOutboundShortcut: isCustom,
+                        isWide: constraints.maxWidth >= 600,
+                        onSubmitted: _submitSearch,
+                        onUseOutbound: _useOutboundIp,
                       ),
-                      children: [
-                        _IpSearchBar(
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          showOutboundShortcut: isCustom,
-                          isWide: constraints.maxWidth >= 600,
-                          onSubmitted: _submitSearch,
-                          onUseOutbound: _useOutboundIp,
+                      const SizedBox(height: 12),
+                      AnimatedSwitcher(
+                        duration: context.motionDuration(commonDuration),
+                        reverseDuration: context.motionDuration(
+                          const Duration(milliseconds: 160),
                         ),
-                        const SizedBox(height: 12),
-                        AnimatedSwitcher(
-                          duration: context.motionDuration(commonDuration),
-                          reverseDuration: context.motionDuration(
-                            const Duration(milliseconds: 160),
-                          ),
-                          switchInCurve: Easing.emphasizedDecelerate,
-                          switchOutCurve: Curves.easeIn,
-                          layoutBuilder: (currentChild, previousChildren) =>
-                              Align(
+                        switchInCurve: Easing.emphasizedDecelerate,
+                        switchOutCurve: Curves.easeIn,
+                        layoutBuilder: (currentChild, previousChildren) =>
+                            Align(
+                              alignment: Alignment.topCenter,
+                              child: Stack(
                                 alignment: Alignment.topCenter,
-                                child: Stack(
-                                  alignment: Alignment.topCenter,
-                                  children: <Widget>[
-                                    ...previousChildren,
-                                    ?currentChild,
-                                  ],
-                                ),
+                                children: <Widget>[
+                                  ...previousChildren,
+                                  ?currentChild,
+                                ],
                               ),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child:
-                                    child.key is ValueKey<String> &&
-                                        (child.key as ValueKey<String>).value
-                                            .startsWith('data:')
-                                    ? ScaleTransition(
-                                        scale: animation.drive(
-                                          Tween(begin: 0.96, end: 1.0),
-                                        ),
-                                        child: child,
-                                      )
-                                    : child,
-                              ),
-                          child: _buildContent(
-                            context,
-                            isWide: isWide,
-                            contentWidth: math.max(
-                              0.0,
-                              constraints.maxWidth - sidePadding * 2,
                             ),
-                            activeIp: activeIp,
-                            isOutbound: isOutbound,
-                            hidden: hidden,
-                            isLoading: isLoading,
-                            outboundFailed: outboundFailed,
-                            risk: risk,
-                            attribution: attribution,
-                            onRetry: () => _retryFailed(
-                              activeIp,
-                              riskFailed: riskFailed,
-                              attributionFailed: attributionFailed,
+                        transitionBuilder: (child, animation) =>
+                            FadeTransition(
+                              opacity: animation,
+                              child:
+                                  child.key is ValueKey<String> &&
+                                      (child.key as ValueKey<String>).value
+                                          .startsWith('data:')
+                                  ? ScaleTransition(
+                                      scale: animation.drive(
+                                        Tween(begin: 0.96, end: 1.0),
+                                      ),
+                                      child: child,
+                                    )
+                                  : child,
                             ),
+                        child: _buildContent(
+                          context,
+                          isWide: isWide,
+                          contentWidth: math.max(
+                            0.0,
+                            constraints.maxWidth - sidePadding * 2,
                           ),
-                        ),
-                      ],
-                    ),
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: AnimatedSwitcher(
-                          duration: context.motionDuration(commonDuration),
-                          reverseDuration: context.motionDuration(
-                            const Duration(milliseconds: 150),
+                          activeIp: activeIp,
+                          isOutbound: isOutbound,
+                          hidden: hidden,
+                          isLoading: isLoading,
+                          outboundFailed: outboundFailed,
+                          risk: risk,
+                          attribution: attribution,
+                          onRetry: () => _retryFailed(
+                            activeIp,
+                            riskFailed: riskFailed,
+                            attributionFailed: attributionFailed,
                           ),
-                          switchInCurve: Easing.emphasizedDecelerate,
-                          switchOutCurve: Curves.easeIn,
-                          transitionBuilder: (child, animation) =>
-                              ActivityPresence(
-                                animation: animation,
-                                child: FadeTransition(
-                                  opacity: animation,
-                                  child: ScaleTransition(
-                                    scale: animation.drive(
-                                      Tween(begin: 0.92, end: 1.0),
-                                    ),
-                                    child: child,
-                                  ),
-                                ),
-                              ),
-                          child: showSubsequentLoading
-                              ? Center(
-                                  key: ValueKey('loading:$activeIp'),
-                                  child: const ActivityIndicator.page(),
-                                )
-                              : const SizedBox.shrink(
-                                  key: ValueKey('loading:idle'),
-                                ),
                         ),
                       ),
+                    ],
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedSwitcher(
+                        duration: context.motionDuration(commonDuration),
+                        reverseDuration: context.motionDuration(
+                          const Duration(milliseconds: 150),
+                        ),
+                        switchInCurve: Easing.emphasizedDecelerate,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: (child, animation) =>
+                            ActivityPresence(
+                              animation: animation,
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: animation.drive(
+                                    Tween(begin: 0.92, end: 1.0),
+                                  ),
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                        child: showSubsequentLoading
+                            ? Center(
+                                key: ValueKey('loading:$activeIp'),
+                                child: const ActivityIndicator.page(),
+                              )
+                            : const SizedBox.shrink(
+                                key: ValueKey('loading:idle'),
+                              ),
+                      ),
                     ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

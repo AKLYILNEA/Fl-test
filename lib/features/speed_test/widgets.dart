@@ -128,17 +128,6 @@ class SpeedTestPhaseBar extends StatelessWidget {
   }
 }
 
-class SpeedTestScope extends StatelessWidget {
-  const SpeedTestScope({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Theme(
-    data: Theme.of(context),
-    child: child,
-  );
-}
-
 String speedTestBytes(int bytes) => bytes >= 1000000000
     ? '${(bytes / 1000000000).toStringAsFixed(2)} GB'
     : '${(bytes / 1000000).toStringAsFixed(1)} MB';
@@ -449,26 +438,24 @@ class SpeedTestConnectionCard extends StatelessWidget {
       label: l.speedTestServer,
       value: server,
     );
-    return SpeedTestScope(
-      child: LayoutBuilder(
-        builder: (context, constraints) => constraints.maxWidth >= 640
-            ? Row(
-                children: [
-                  Expanded(child: outboundCard),
-                  const SizedBox(width: 12),
-                  Expanded(child: serverCard),
-                ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  outboundCard,
-                  const SizedBox(height: 12),
-                  serverCard,
-                ],
-              ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth >= 640
+          ? Row(
+              children: [
+                Expanded(child: outboundCard),
+                const SizedBox(width: 12),
+                Expanded(child: serverCard),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                outboundCard,
+                const SizedBox(height: 12),
+                serverCard,
+              ],
+            ),
     );
   }
 }
@@ -495,90 +482,88 @@ class SpeedTestStatGrid extends StatelessWidget {
       (l.speedTestLoadedLatency, _loadedLatencyValue(s), 'ms', loadActive),
       (l.speedTestResponsiveness, number(s?.rpm.toDouble()), 'RPM', loadActive),
     ];
-    return SpeedTestScope(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 640 ? 4 : 2;
-          final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final (label, value, unit, active) in items)
-                SizedBox(
-                  width: width,
-                  child: Card(
-                    radius: AppCorner.lg,
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.footnote
-                              .of(context)
-                              .copyWith(
-                                color: context.colorScheme.onSurfaceVariant,
-                              ),
-                        ),
-                        const SizedBox(height: 6),
-                        SizedBox(
-                          height:
-                              28 * MediaQuery.textScalerOf(context).scale(1),
-                          width: double.infinity,
-                          child: FadeBox(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: active
-                                ? const ActivityIndicator(
-                                    key: ValueKey('loading'),
-                                    size: 18,
-                                  )
-                                : FittedBox(
-                                    key: const ValueKey('value'),
-                                    fit: BoxFit.scaleDown,
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: Text.rich(
-                                      TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text: value,
-                                            style: AppTextStyle.title2
-                                                .of(context, emphasized: true)
-                                                .toTabular
-                                                .copyWith(
-                                                  color: context
-                                                      .colorScheme
-                                                      .onSurface,
-                                                ),
-                                          ),
-                                          TextSpan(
-                                            text: ' $unit',
-                                            style: AppTextStyle.caption1
-                                                .of(context)
-                                                .copyWith(
-                                                  color: context
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                      maxLines: 1,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 640 ? 4 : 2;
+        final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final (label, value, unit, active) in items)
+              SizedBox(
+                width: width,
+                child: Card(
+                  radius: AppCorner.lg,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.footnote
+                            .of(context)
+                            .copyWith(
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height:
+                            28 * MediaQuery.textScalerOf(context).scale(1),
+                        width: double.infinity,
+                        child: FadeBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: active
+                              ? const ActivityIndicator(
+                                  key: ValueKey('loading'),
+                                  size: 18,
+                                )
+                              : FittedBox(
+                                  key: const ValueKey('value'),
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text: value,
+                                          style: AppTextStyle.title2
+                                              .of(context, emphasized: true)
+                                              .toTabular
+                                              .copyWith(
+                                                color: context
+                                                    .colorScheme
+                                                    .onSurface,
+                                              ),
+                                        ),
+                                        TextSpan(
+                                          text: ' $unit',
+                                          style: AppTextStyle.caption1
+                                              .of(context)
+                                              .copyWith(
+                                                color: context
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
                                     ),
+                                    maxLines: 1,
                                   ),
-                          ),
+                                ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -717,18 +702,16 @@ class SpeedTestWaveform extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => SpeedTestScope(
-    child: LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= 640
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _chart(context, upload: false)),
-                const SizedBox(width: 12),
-                Expanded(child: _chart(context, upload: true)),
-              ],
-            )
-          : _chart(context),
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => constraints.maxWidth >= 640
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _chart(context, upload: false)),
+              const SizedBox(width: 12),
+              Expanded(child: _chart(context, upload: true)),
+            ],
+          )
+        : _chart(context),
   );
 }

@@ -13,18 +13,6 @@ import 'package:flutter/widgets.dart';
 import 'ring_chart.dart';
 import 'site_icon.dart';
 
-class TrafficStatsScope extends StatelessWidget {
-  const TrafficStatsScope({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Theme(
-    data: Theme.of(context),
-    child: child,
-  );
-}
-
 enum TrafficStatsPeriod { day, week, month }
 
 enum TrafficStatsRankTab { domain, process, node, profile }
@@ -2034,55 +2022,53 @@ class _TrafficStatsRankingAllViewState
             for (final item in widget.items)
               if (item.name.toLowerCase().contains(query)) item,
           ];
-    return TrafficStatsScope(
-      child: Scaffold(
-        title: _rankingTabTitle(context, widget.tab),
-        searchState: AppBarSearchState(
-          onSearch: (value) => setState(() => _query = value),
+    return Scaffold(
+      title: _rankingTabTitle(context, widget.tab),
+      searchState: AppBarSearchState(
+        onSearch: (value) => setState(() => _query = value),
+      ),
+      body: NullStatusSwitcher(
+        isLoading: false,
+        isEmpty: filtered.isEmpty,
+        isSearching: query.isNotEmpty,
+        nullStatus: NullStatus(
+          label: l.noData,
+          illustration: NullStatusIllustration.data,
         ),
-        body: NullStatusSwitcher(
-          isLoading: false,
-          isEmpty: filtered.isEmpty,
-          isSearching: query.isNotEmpty,
-          nullStatus: NullStatus(
-            label: l.noData,
-            illustration: NullStatusIllustration.data,
-          ),
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: context.listInsets.page(
-                  top: context.contentTopPadding,
-                  bottom: 20 + context.bottomInset,
-                ),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: ListHeader(
-                        atTop: true,
-                        title: widget.scope,
-                        trailing: Text(
-                          trafficStatsFormatBytes(widget.sumTotal),
-                          style: context.listCaptionStyle.toTabular,
-                        ),
-                      ),
-                    ),
-                    generateSliverSection<TrafficStatsItem>(
-                      atTop: true,
-                      items: filtered,
-                      itemBuilder: (item) => _TrafficStatsRankRow(
-                        key: ValueKey(item.name),
-                        tab: widget.tab,
-                        settings: widget.settings,
-                        item: item,
-                        sumTotal: widget.sumTotal,
-                      ),
-                    ),
-                  ],
-                ),
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: context.listInsets.page(
+                top: context.contentTopPadding,
+                bottom: 20 + context.bottomInset,
               ),
-            ],
-          ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: ListHeader(
+                      atTop: true,
+                      title: widget.scope,
+                      trailing: Text(
+                        trafficStatsFormatBytes(widget.sumTotal),
+                        style: context.listCaptionStyle.toTabular,
+                      ),
+                    ),
+                  ),
+                  generateSliverSection<TrafficStatsItem>(
+                    atTop: true,
+                    items: filtered,
+                    itemBuilder: (item) => _TrafficStatsRankRow(
+                      key: ValueKey(item.name),
+                      tab: widget.tab,
+                      settings: widget.settings,
+                      item: item,
+                      sumTotal: widget.sumTotal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
