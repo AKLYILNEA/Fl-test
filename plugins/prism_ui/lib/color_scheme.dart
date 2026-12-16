@@ -89,9 +89,6 @@ class ColorScheme {
   final GlyphFills glyphFills;
   final StatusFills statusFills;
 
-  final StatusFills? _statusFills;
-  StatusFills get statusFills => _statusFills ?? StatusFills.vivid(brightness);
-
   ColorScheme copyWith({
     Brightness? brightness,
     Color? primary,

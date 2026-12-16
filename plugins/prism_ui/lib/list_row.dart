@@ -490,7 +490,6 @@ class _RenderListRow extends RenderBox
     if (position != null) {
       position(_title, Offset(textX, titleY));
       if (leading != null && leadingSize != null) {
-        final inset = (_leadingSlot(leadingSize.width) - leadingSize.width) / 2;
         position(
           leading,
           Offset(

@@ -4,7 +4,6 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/material.dart' show VisualDensity;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -127,7 +126,7 @@ class _IpRiskSheetState extends ConsumerState<IpRiskSheet>
         ? l.outboundIpAddress
         : l.ipAddress;
     return Theme(
-      data: Theme.of(context).copyWith(visualDensity: VisualDensity.standard),
+      data: Theme.of(context),
       child: Scaffold(
         title: widget.proxyName != null
             ? l.ipRiskCheck

@@ -71,16 +71,15 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
   } finally {
     content.close();
   }
+  final scripts = read?.read.declaredScripts.isNotEmpty ?? module.scripts > 0;
   final asksConsent = read?.read.asksConsent ?? true;
-  if (!module.copyWith(asksConsent: asksConsent).asksBeforeTurningOn) {
-    await action.recordConsent(module.id, asksConsent: asksConsent);
-    return true;
+  if (!asksConsent && !scripts) {
+    return await action.turnOnWithoutPrompt(module) != null;
   }
   final changes = read?.network.changes ?? const <MitmNetworkChange>[];
   final unverified =
       read?.hostsOf(MitmList.skipVerifyHostname) ?? const <String>[];
   final sources = read?.clientSources ?? const <String>[];
-  final scripts = read?.read.declaredScripts.isNotEmpty ?? module.scripts > 0;
   final appLocalizations = currentAppLocalizations;
   String line(MitmNetworkChange change) {
     final title = mitmNetworkChangeTitle(appLocalizations, change);
@@ -125,12 +124,7 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
   if (agreed == null) {
     return false;
   }
-  await action.recordConsent(
-    module.id,
-    asksConsent: asksConsent,
-    agreed: agreed,
-  );
-  return true;
+  return action.recordConsent(module, agreed: agreed);
 }
 
 Future<void> offerMitmModule(WidgetRef ref, MitmModule? module) async {
@@ -162,6 +156,7 @@ Future<void> openMitmModuleEditor(
       final saved = module == null
           ? await action.create(text)
           : await action.edit(module, text);
+      if (saved == null) return null;
       for (final MapEntry(key: name, value: bytes) in attachments.entries) {
         await action.attach(saved, name, bytes);
       }

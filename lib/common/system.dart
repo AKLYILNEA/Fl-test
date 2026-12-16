@@ -17,7 +17,6 @@ class System {
   static System? _instance;
   bool _isTV = false;
 
-  @visibleForTesting
   ProcessRunner runProcess = Process.run;
 
   System._internal();

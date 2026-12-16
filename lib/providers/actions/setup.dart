@@ -37,11 +37,44 @@ class SetupAction extends _$SetupAction
   Future<void>? _initialRun;
   var _resumeOnRestart = false;
   var _pendingForceApply = false;
+  var _switchDebouncePending = false;
 
   @override
-  void build() {}
+  void build() {
+    ref.onDispose(() => debouncer.cancel(FunctionTag.switchProfile));
+  }
+
+  /// Short debounce that coalesces rapid profile taps before pushing to Core,
+  /// flushed immediately when navigating away or starting the VPN.
+  @protected
+  Duration get switchProfileDebounceDuration =>
+      const Duration(milliseconds: 250);
+
+  void switchProfileDebounce() {
+    if (!ref.read(initProvider)) return;
+    _switchDebouncePending = true;
+    debouncer.cancel(FunctionTag.applyProfile);
+    _pendingForceApply = false;
+    ref.read(proxiesActionProvider.notifier).cancelDelayTests();
+    debouncer.call(FunctionTag.switchProfile, () {
+      _switchDebouncePending = false;
+      unawaited(fullSetup());
+    }, duration: switchProfileDebounceDuration);
+  }
+
+  /// Immediately runs a pending profile switch when the user navigates away
+  /// from the profiles list or starts the VPN before the debounce fires.
+  void flushPendingProfileSwitch() {
+    if (!_switchDebouncePending) return;
+    _switchDebouncePending = false;
+    debouncer.cancel(FunctionTag.switchProfile);
+    if (!ref.read(initProvider)) return;
+    unawaited(fullSetup());
+  }
 
   Future<bool> fullSetup() async {
+    _switchDebouncePending = false;
+    debouncer.cancel(FunctionTag.switchProfile);
     ref.read(proxiesActionProvider.notifier).cancelDelayTests();
     ref.read(delayDataSourceProvider.notifier).value = {};
     final setupResult = applyProfile(force: true);
@@ -218,6 +251,9 @@ class SetupAction extends _$SetupAction
   });
 
   Future<bool> setRunning(bool running, {bool initialize = false}) {
+    if (running) {
+      flushPendingProfileSwitch();
+    }
     if (running &&
         !initialize &&
         !ref.read(initProvider) &&

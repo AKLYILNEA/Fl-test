@@ -18,10 +18,14 @@ class _TestIconSets extends IconSets {
   _TestIconSets(this.initial);
 
   final List<IconSet> initial;
+  final saved = <IconSet>[];
   final deleted = <int>[];
 
   @override
   Stream<List<IconSet>> build() => Stream.value(initial);
+
+  @override
+  void put(IconSet iconSet) => saved.add(iconSet);
 
   @override
   void del(int id) => deleted.add(id);
@@ -45,14 +49,6 @@ class _RecordingIconSetsAction extends IconSetsAction {
   final Exception? failure;
   final imported = <({String url, String name})>[];
   final synced = <IconSet>[];
-  final saved = <IconSet>[];
-
-  @override
-  Future<IconSet> edit(IconSet set, String name, {String? url}) async {
-    final next = set.copyWith(name: name, url: url ?? set.url);
-    saved.add(next);
-    return next;
-  }
 
   @override
   Future<IconSet> importUrl(String url, {String name = ''}) async {
@@ -225,8 +221,7 @@ void main() {
 
   testWidgets('a local set is renamed from its options', (tester) async {
     final iconSets = _TestIconSets(const [_local]);
-    final action = _RecordingIconSetsAction();
-    await _pumpView(tester, iconSets: iconSets, action: action);
+    await _pumpView(tester, iconSets: iconSets);
 
     await _openMenu(tester, 'Mine');
     await tester.tap(find.text('Options'));
@@ -238,7 +233,7 @@ void main() {
     await tester.tap(find.text('Submit'));
     await tester.pumpAndSettle();
 
-    expect(action.saved.single, _local.copyWith(name: 'Flags'));
+    expect(iconSets.saved.single, _local.copyWith(name: 'Flags'));
   });
 
   testWidgets('tapping a set previews its icons', (tester) async {

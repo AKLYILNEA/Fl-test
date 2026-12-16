@@ -30,6 +30,7 @@ class MinIconButtonTheme extends StatelessWidget {
   const MinIconButtonTheme({super.key, required this.child});
 
   static const _padding = 4.0;
+  static const _minimumSize = 32.0;
 
   static double _glyphSizeOf(BuildContext context) => 20.ap(context);
 
@@ -37,9 +38,7 @@ class MinIconButtonTheme extends StatelessWidget {
   /// 32 minimum, or the padding once the glyph outgrows it.
   static double edgeInsetOf(BuildContext context) {
     final glyph = _glyphSizeOf(context);
-    final minimum =
-        IconButton.minimumSize + VisualDensity.compact.baseSizeAdjustment.dx;
-    return (math.max(minimum, glyph + 2 * _padding) - glyph) / 2;
+    return (math.max(_minimumSize, glyph + 2 * _padding) - glyph) / 2;
   }
 
   @override
@@ -48,7 +47,7 @@ class MinIconButtonTheme extends StatelessWidget {
       data: ButtonThemeData(
         icon: ButtonStyle(
           padding: const EdgeInsets.symmetric(horizontal: _padding),
-          visualDensity: VisualDensity.compact,
+          minimumSize: const Size.square(_minimumSize),
           tapTargetSize: TapTargetSize.shrinkWrap,
           iconSize: _glyphSizeOf(context),
         ),

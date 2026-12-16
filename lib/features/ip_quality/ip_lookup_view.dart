@@ -10,7 +10,6 @@ import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/material.dart' show VisualDensity;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -261,7 +260,7 @@ class _IpLookupViewState extends ConsumerState<IpLookupView>
     final hidden = ref.watch(appSettingProvider.select((s) => s.hideIp));
 
     return Theme(
-      data: Theme.of(context).copyWith(visualDensity: VisualDensity.standard),
+      data: Theme.of(context),
       child: Scaffold(
         title: l.ipQuery,
         iconActions: [
