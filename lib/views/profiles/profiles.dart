@@ -520,10 +520,15 @@ class _ProfilesContentState extends ConsumerState<_ProfilesContent>
   }
 
   int _columnsFor(double width) {
+    final contentWidth = width - _horizontalPadding * 2;
     if (width < _wideBoardingPassBreakpoint) {
       return 1;
     }
-    return 2;
+    return getProfilesColumns(
+      contentWidth,
+      spacing: widget.spacing,
+      minItemWidth: profileItemMinWidth.ap(context),
+    ).clamp(1, 3);
   }
 
   void _selectProfile(int? profileId) {

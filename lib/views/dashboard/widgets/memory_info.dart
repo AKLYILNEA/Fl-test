@@ -360,7 +360,7 @@ class _MemorySummary extends ConsumerWidget {
                 ],
               ),
             ),
-          _MemoryLegend(parts: parts, desktop: !mobile),
+          _MemoryLegend(parts: parts),
         ] else if (mobile)
           const SizedBox(
             height: _MemoryGraph.cardHeight,
@@ -374,10 +374,9 @@ class _MemorySummary extends ConsumerWidget {
 }
 
 class _MemoryLegend extends StatelessWidget {
-  const _MemoryLegend({required this.parts, required this.desktop});
+  const _MemoryLegend({required this.parts});
 
   final List<_MemoryPart> parts;
-  final bool desktop;
 
   @override
   Widget build(BuildContext context) {
@@ -413,53 +412,6 @@ class _MemoryLegend extends StatelessWidget {
         width('$digit$digit$digit$digit.$digit ${unit.name}', value),
     ].reduce(max).ceilToDouble();
 
-    Widget marker(_MemoryPart? part) => part == null
-        ? const SizedBox.square(dimension: dot)
-        : DecoratedBox(
-            decoration: ShapeDecoration(
-              color: part.color,
-              shape: AppShape.circle,
-            ),
-            child: const SizedBox.square(dimension: dot),
-          );
-
-    String valueText(_MemoryPart? part) =>
-        part == null ? '' : _size(part.bytes) ?? _pendingValue;
-
-    final single = parts.length == 1;
-    if (desktop) {
-      Widget line(String name, _MemoryPart? part) => Row(
-        spacing: 6,
-        children: [
-          marker(part),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: label,
-            ),
-          ),
-          SizedBox(
-            width: valueWidth,
-            child: Text(
-              valueText(part),
-              maxLines: 1,
-              textAlign: TextAlign.end,
-              style: value,
-            ),
-          ),
-        ],
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          line(l.app, parts.first),
-          line(l.core, single ? null : parts.last),
-        ],
-      );
-    }
     return LayoutBuilder(
       builder: (context, constraints) {
         Widget entry(String name, _MemoryPart? part) {
@@ -469,7 +421,16 @@ class _MemoryLegend extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: (space / 2).clamp(2.0, 6.0),
             children: [
-              marker(part),
+              if (part == null)
+                const SizedBox.square(dimension: dot)
+              else
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: part.color,
+                    shape: AppShape.circle,
+                  ),
+                  child: const SizedBox.square(dimension: dot),
+                ),
               Flexible(
                 child: IndexedStack(
                   index: part == null ? null : 0,
@@ -478,12 +439,16 @@ class _MemoryLegend extends StatelessWidget {
               ),
               SizedBox(
                 width: valueWidth,
-                child: Text(valueText(part), style: value),
+                child: Text(
+                  part == null ? '' : _size(part.bytes) ?? _pendingValue,
+                  style: value,
+                ),
               ),
             ],
           );
         }
 
+        final single = parts.length == 1;
         return Wrap(
           spacing: 16,
           runSpacing: 4,
