@@ -73,18 +73,6 @@ index 3b625f80..627ed133 100644
  blake2 = "0.11"
  blake3 = "1"
  aes = "0.9"
-diff --git a/bins/android/src/lib.rs b/bins/android/src/lib.rs
-index 9c950478..343ba976 100644
---- a/bins/android/src/lib.rs
-+++ b/bins/android/src/lib.rs
-@@ -13,4 +13,7 @@ pub mod core;
- mod logcat;
- pub mod platform;
- 
-+#[global_allocator]
-+static ALLOCATOR: concord_platform::TrackingAllocator = concord_platform::TrackingAllocator;
-+
- pub use abi::{ConcordPlatformHost, concord_set_platform_host, concord_start};
 diff --git a/crates/api/src/control.rs b/crates/api/src/control.rs
 index 690d8774..f2704cba 100644
 --- a/crates/api/src/control.rs
