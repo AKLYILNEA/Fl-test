@@ -1305,7 +1305,7 @@ class _ProfileBoardingPassState extends ConsumerState<ProfileBoardingPass>
       return cardShell(
         key: key,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1324,7 +1324,7 @@ class _ProfileBoardingPassState extends ConsumerState<ProfileBoardingPass>
       return cardShell(
         key: key,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: const EdgeInsets.all(20),
           child: _buildLandscapeActionMatrix(
             context,
             profile,
