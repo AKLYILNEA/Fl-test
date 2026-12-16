@@ -247,8 +247,11 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
     if (_testing || _confirming) return;
     final l = context.appLocalizations;
     final groups = ref.read(groupsProvider);
-    final groupNames = {for (final group in groups) group.name};
-    final names = <String>{};
+    final groupTypes = <String, String>{
+      for (final group in groups) group.name: group.type.name,
+    };
+    final groupNames = groupTypes.keys.toSet();
+    final nodeTypes = <String, String>{};
     for (final group in groups) {
       for (final node in group.all) {
         if (!groupNames.contains(node.name) &&
@@ -264,7 +267,7 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
               'Pass',
               'Compatible',
             }.contains(node.type)) {
-          names.add(node.name);
+          nodeTypes[node.name] = node.type;
         }
       }
     }
@@ -275,7 +278,18 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
       title: l.speedTestChangeOutbound,
       sections: [
         SelectionSection(items: const ['', 'DIRECT']),
-        if (names.isNotEmpty) SelectionSection(items: names.toList()),
+        if (groupTypes.isNotEmpty)
+          SelectionSection(
+            label: l.proxyGroup,
+            items: groupTypes.keys.toList(),
+            subtitleBuilder: (_, name) => groupTypes[name],
+          ),
+        if (nodeTypes.isNotEmpty)
+          SelectionSection(
+            label: l.proxies,
+            items: nodeTypes.keys.toList(),
+            subtitleBuilder: (_, name) => nodeTypes[name],
+          ),
       ],
       labelBuilder: (name) => name.isEmpty
           ? l.speedTestFollowRules
