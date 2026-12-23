@@ -283,7 +283,7 @@ class FlagGlobePainter extends CustomPainter {
       );
       canvas.drawCircle(
         center + (shadow.offset + Offset(0, 5 * raised)) * scale,
-        side / 2 * scale,
+        (side / 2 + shadow.spreadRadius) * scale,
         lifted.toPaint(),
       );
     }

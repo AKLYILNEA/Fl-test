@@ -675,7 +675,7 @@ class _CountryBadgeState extends ConsumerState<_CountryBadge>
                                   painter: FlagGlobePainter(
                                     globe: globe,
                                     progress: _swap,
-                                    shadows: DashboardShadows.mark(context),
+                                    shadows: _MarkShadow.shadowsOf(context),
                                     devicePixelRatio:
                                         MediaQuery.devicePixelRatioOf(context),
                                   ),
@@ -840,41 +840,45 @@ class _MarkShadow extends StatelessWidget {
 
   final Widget child;
 
+  static List<BoxShadow> shadowsOf(BuildContext context) {
+    final dark = context.colorScheme.brightness == Brightness.dark;
+    return dark
+        ? const [
+            BoxShadow(
+              color: Color(0x1E000000),
+              blurRadius: 3,
+              spreadRadius: 0,
+              offset: Offset.zero,
+            ),
+            BoxShadow(
+              color: Color(0x2C000000),
+              blurRadius: 8,
+              spreadRadius: 0.25,
+              offset: Offset.zero,
+            ),
+          ]
+        : const [
+            BoxShadow(
+              color: Color(0x0C000000),
+              blurRadius: 3,
+              spreadRadius: 0,
+              offset: Offset.zero,
+            ),
+            BoxShadow(
+              color: Color(0x11000000),
+              blurRadius: 7,
+              spreadRadius: 0.25,
+              offset: Offset.zero,
+            ),
+          ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final dark = context.colorScheme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: ShapeDecoration(
         shape: AppShape.circle,
-        shadows: dark
-            ? const [
-                BoxShadow(
-                  color: Color(0x1E000000),
-                  blurRadius: 3,
-                  spreadRadius: 0,
-                  offset: Offset.zero,
-                ),
-                BoxShadow(
-                  color: Color(0x2C000000),
-                  blurRadius: 8,
-                  spreadRadius: 0.25,
-                  offset: Offset.zero,
-                ),
-              ]
-            : const [
-                BoxShadow(
-                  color: Color(0x0C000000),
-                  blurRadius: 3,
-                  spreadRadius: 0,
-                  offset: Offset.zero,
-                ),
-                BoxShadow(
-                  color: Color(0x11000000),
-                  blurRadius: 7,
-                  spreadRadius: 0.25,
-                  offset: Offset.zero,
-                ),
-              ],
+        shadows: shadowsOf(context),
       ),
       child: child,
     );

@@ -561,6 +561,8 @@ enum PageLabel {
   resources,
   dns,
   usage,
+  ipQuery,
+  speedTest,
 }
 
 enum RuleAction {
