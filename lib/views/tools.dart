@@ -105,9 +105,6 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     final developerMode = ref.watch(
       appSettingProvider.select((state) => state.developerMode),
     );
-    final navigation = ref
-        .watch(moreToolsSelectorStateProvider)
-        .navigationItems;
     final items = [
       Consumer(
         builder: (_, ref, _) {

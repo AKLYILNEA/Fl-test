@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:flutter/foundation.dart' show VoidCallback, visibleForTesting;
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart';
 import 'package:native/tray.dart';
 
 import 'app_localizations.dart';
@@ -17,15 +20,55 @@ import 'window.dart';
 /// Past about 40 rows macOS scrolls a menu; 100 is a submenu's usable limit.
 const trayGroupItemLimit = 100;
 
+@visibleForTesting
+bool Function()? isWindowsTaskbarDarkOverride;
+
+bool isWindowsTaskbarDark() {
+  if (isWindowsTaskbarDarkOverride != null) {
+    return isWindowsTaskbarDarkOverride!();
+  }
+  if (!Platform.isWindows) {
+    return false;
+  }
+  try {
+    final result = Process.runSync('reg', const [
+      'query',
+      r'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize',
+      '/v',
+      'SystemUsesLightTheme',
+    ]);
+    if (result.exitCode == 0) {
+      final output = result.stdout.toString();
+      final match = RegExp(
+        r'SystemUsesLightTheme\s+REG_DWORD\s+0x([0-9a-fA-F]+)',
+      ).firstMatch(output);
+      if (match != null) {
+        return int.tryParse(match.group(1)!, radix: 16) == 0;
+      }
+    }
+  } catch (_) {}
+  try {
+    return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+  } catch (_) {
+    return false;
+  }
+}
+
 class AppTray implements TrayPort {
   static AppTray? _instance;
 
   final bool isMacOS;
   final bool isWindows;
+  final bool Function() isTaskbarDark;
 
   bool _isShutDown = false;
 
-  AppTray._internal({required this.isMacOS, required this.isWindows});
+  AppTray._internal({
+    required this.isMacOS,
+    required this.isWindows,
+    bool Function()? isTaskbarDark,
+  }) : isTaskbarDark = isTaskbarDark ?? isWindowsTaskbarDark;
 
   factory AppTray() {
     _instance ??= AppTray._internal(
@@ -39,8 +82,13 @@ class AppTray implements TrayPort {
   factory AppTray.forPlatform({
     required bool isMacOS,
     required bool isWindows,
+    bool isTaskbarDark = false,
   }) {
-    return AppTray._internal(isMacOS: isMacOS, isWindows: isWindows);
+    return AppTray._internal(
+      isMacOS: isMacOS,
+      isWindows: isWindows,
+      isTaskbarDark: () => isTaskbarDark,
+    );
   }
 
   String get _trayIconSuffix {
@@ -66,6 +114,7 @@ class AppTray implements TrayPort {
     required bool tunEnable,
     required bool developerBuild,
     bool monochrome = true,
+    bool? isTaskbarDark,
   }) {
     final status = switch ((
       developerBuild,
@@ -77,6 +126,10 @@ class AppTray implements TrayPort {
       (false, false, false) => 2,
       (false, false, true) => 3,
     };
+    final taskbarDark = isTaskbarDark ?? this.isTaskbarDark();
+    if (isWindows && status == 1 && taskbarDark) {
+      return '${_trayIconDir(monochrome)}/status_1_dark.$_trayIconSuffix';
+    }
     return '${_trayIconDir(monochrome)}/status_$status.$_trayIconSuffix';
   }
 

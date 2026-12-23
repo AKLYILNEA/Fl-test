@@ -253,10 +253,6 @@ class ProxyGroupView extends ConsumerWidget {
     );
   }
 
-  Widget _scrollbar(Widget child) => system.isDesktop
-      ? Scrollbar(controller: controller, child: child)
-      : child;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final measure = MeasureScope.of(context);

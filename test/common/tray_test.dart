@@ -44,7 +44,7 @@ void main() {
         darkWindows.getTrayIcon(
           isStart: false,
           tunEnable: false,
-          safeMode: false,
+          developerBuild: false,
         ),
         'assets/images/tray/windows/status_1_dark.ico',
       );
@@ -52,7 +52,7 @@ void main() {
         darkWindows.getTrayIcon(
           isStart: true,
           tunEnable: false,
-          safeMode: false,
+          developerBuild: false,
         ),
         'assets/images/tray/windows/status_2.ico',
       );

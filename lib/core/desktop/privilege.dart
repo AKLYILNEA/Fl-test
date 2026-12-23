@@ -370,7 +370,7 @@ class Windows {
 
   Future<bool> hasTask(String taskName) async {
     try {
-      final result = await system.runProcess('schtasks', [
+      final result = await runSystemProcess('schtasks', [
         '/Query',
         '/TN',
         taskName,
@@ -416,7 +416,7 @@ class Windows {
     try {
       if (isUserAnAdmin) {
         try {
-          final result = await system.runProcess('schtasks', [
+          final result = await runSystemProcess('schtasks', [
             '/Create',
             '/TN',
             taskName,
@@ -459,7 +459,7 @@ class Windows {
   Future<bool> unregisterTask(String taskName) async {
     if (isUserAnAdmin) {
       try {
-        final result = await system.runProcess('schtasks', [
+        final result = await runSystemProcess('schtasks', [
           '/Delete',
           '/TN',
           taskName,

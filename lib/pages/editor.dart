@@ -6,7 +6,6 @@ import 'package:code_forge/code_forge.dart'
     show
         CodeForgeController,
         CodeForgeDocument,
-        CodeForgeKeyboardShortcuts,
         UndoRedoController;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -139,21 +138,29 @@ class _EditorPageState extends ConsumerState<EditorPage>
 
   EditorViewState? get _editor => _editorKey.currentState;
 
-  CodeForgeKeyboardShortcuts get _shortcuts =>
-      CodeForgeKeyboardShortcuts.forPlatform(defaultTargetPlatform);
-
-  SingleActivator get _saveShortcut => switch (defaultTargetPlatform) {
-    TargetPlatform.macOS || TargetPlatform.iOS => const SingleActivator(
-      LogicalKeyboardKey.keyS,
-      meta: true,
-      includeRepeats: false,
-    ),
-    _ => const SingleActivator(
-      LogicalKeyboardKey.keyS,
-      control: true,
-      includeRepeats: false,
-    ),
-  };
+  Map<ShortcutActivator, VoidCallback> get _shortcuts {
+    final apple = switch (defaultTargetPlatform) {
+      TargetPlatform.macOS || TargetPlatform.iOS => true,
+      _ => false,
+    };
+    SingleActivator primary(LogicalKeyboardKey key, {bool alt = false}) =>
+        SingleActivator(
+          key,
+          control: !apple,
+          meta: apple,
+          alt: alt,
+          includeRepeats: false,
+        );
+    return {
+      primary(LogicalKeyboardKey.keyS): _handleSave,
+      primary(LogicalKeyboardKey.keyF): _handleSearch,
+      // `Cmd + H` hides the application on macOS before the page sees it.
+      apple
+          ? primary(LogicalKeyboardKey.keyF, alt: true)
+          : primary(LogicalKeyboardKey.keyH): () =>
+          _handleSearch(replace: true),
+    };
+  }
 
   bool get _isDirty {
     final controller = _editor?.controller;
@@ -349,11 +356,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     return PopGuard(
       onPop: _handlePop,
       child: CallbackShortcuts(
-        bindings: {
-          _saveShortcut: _handleSave,
-          _shortcuts.showFindBar: _handleSearch,
-          _shortcuts.showFindAndReplaceBar: () => _handleSearch(replace: true),
-        },
+        bindings: _shortcuts,
         child: Focus(
           autofocus: true,
           child: Scaffold(

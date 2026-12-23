@@ -183,7 +183,7 @@ void main() {
           paused: paused,
           view: Consumer(
             builder: (_, ref, _) =>
-                Text('live ${watchTailnetStatuses(ref).length}'),
+                Text('live ${watchTailnetStatuses(ref, separateCore: true).length}'),
           ),
         );
         expect(find.text('live ${paused ? 0 : 1}'), findsOneWidget);

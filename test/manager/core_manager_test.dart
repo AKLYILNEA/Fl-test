@@ -2605,7 +2605,7 @@ void main() {
         late ProviderContainer container;
         when(() => _applied(harness.mocks.api)).thenAnswer((_) async {
           appliedProfileIds.add(container.read(currentProfileIdProvider));
-          return const [];
+          return const ConfigApplyResult();
         });
         container = await _pumpCoreManager(
           tester,
