@@ -72,51 +72,46 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'a desktop MemoryInfo shows the trend card with the combined total',
-    (tester) async {
-      Future<MemorySnapshot> readMemory() async => const MemorySnapshot(
-        app: 300 * 1024 * 1024,
-        coreTotal: 100 * 1024 * 1024,
-      );
+  testWidgets('a desktop MemoryInfo splits the total between app and core', (
+    tester,
+  ) async {
+    Future<MemorySnapshot> readMemory() async => const MemorySnapshot(
+      app: 300 * 1024 * 1024,
+      coreTotal: 100 * 1024 * 1024,
+    );
 
-      await tester.pumpWidget(
-        TestApp(
-          wrapInProviderScope: true,
-          child: SizedBox(
-            width: 300,
-            height: 176,
-            child: DashboardDensityScope(
-              density: DashboardDensity.standard,
-              scale: 1,
-              child: MemoryInfo(memoryReader: readMemory),
-            ),
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: SizedBox(
+          width: 300,
+          height: 176,
+          child: DashboardDensityScope(
+            density: DashboardDensity.standard,
+            scale: 1,
+            child: MemoryInfo(memoryReader: readMemory),
           ),
-          homeBuilder: (child) => HostScaffold(body: Center(child: child)),
         ),
-      );
-      await tester.pump();
+        homeBuilder: (child) => HostScaffold(body: Center(child: child)),
+      ),
+    );
+    await tester.pump();
 
-      String shown(int bytes) =>
-          '${bytes.traffic.value} ${bytes.traffic.unit}';
-      expect(
-        find.text(shown(400 * 1024 * 1024), findRichText: true),
-        findsOneWidget,
-      );
-      expect(_memoryGraph, findsOneWidget);
-      expect(find.byType(ProportionBar), findsNothing);
-      expect(find.text(shown(300 * 1024 * 1024)), findsNothing);
-      expect(find.text(shown(100 * 1024 * 1024)), findsNothing);
-      expect(find.byTooltip('Memory info details'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+    String shown(int bytes) => '${bytes.traffic.value} ${bytes.traffic.unit}';
+    expect(
+      find.text(shown(400 * 1024 * 1024), findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text(shown(300 * 1024 * 1024)), findsOneWidget);
+    expect(find.text(shown(100 * 1024 * 1024)), findsOneWidget);
+    expect(find.byTooltip('Memory info details'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
-    'desktop keeps the trend card through the setting and keeps detail '
-    'shares',
+    'desktop switches the card without polling again and keeps detail shares',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1;
@@ -156,18 +151,16 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('App'), findsNothing);
-      expect(find.text('Core'), findsNothing);
-      expect(_memoryGraph, findsOneWidget);
-      expect(find.byType(ProportionBar), findsNothing);
+      expect(find.text('App'), findsOneWidget);
+      expect(find.text('Core'), findsOneWidget);
       expect(find.text('Now'), findsNothing);
-      expect(find.text('256 MB', findRichText: true), findsOneWidget);
-      expect(reads, 1);
       container
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(memoryTrend: true));
       await tester.pump();
       expect(_memoryGraph, findsOneWidget);
+      expect(find.text('Now'), findsNothing);
+      expect(find.text('256 MB', findRichText: true), findsOneWidget);
       expect(find.byType(ProportionBar), findsNothing);
       expect(reads, 1);
       await tester.pump(const Duration(seconds: 1));
@@ -176,9 +169,7 @@ void main() {
       container
           .read(appSettingProvider.notifier)
           .update((s) => s.copyWith(memoryTrend: false));
-      await tester.pump();
-      expect(_memoryGraph, findsOneWidget);
-      expect(find.byType(ProportionBar), findsNothing);
+      await tester.pump(const Duration(seconds: 28));
       expect(reads, 2);
       await tester.tap(find.byTooltip('Memory info details'));
       await tester.pumpAndSettle();
@@ -1773,6 +1764,8 @@ void main() {
   for (final (width, density, stacked, language) in [
     (300.0, DashboardDensity.mobile, true, 'en'),
     (270.0, DashboardDensity.mobile, true, 'ru'),
+    (300.0, DashboardDensity.standard, true, 'en'),
+    (540.0, DashboardDensity.standard, false, 'en'),
   ]) {
     testWidgets('legend reserves space at $width in $density ($language)', (
       tester,
@@ -2079,7 +2072,7 @@ void main() {
         status,
       );
       addTearDown(container.dispose);
-      tester.view.physicalSize = Size(800, height);
+      tester.view.physicalSize = Size(600, height);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -2525,7 +2518,7 @@ void main() {
         container
             .read(patchClashConfigProvider.notifier)
             .update((s) => s.copyWith(mitm: s.mitm.copyWith(enable: true)));
-        tester.view.physicalSize = const Size(800, 3000);
+        tester.view.physicalSize = const Size(600, 3000);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(

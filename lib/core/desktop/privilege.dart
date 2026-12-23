@@ -18,9 +18,6 @@ import 'package:prism_ui/banner.dart';
 import 'helper_client.dart';
 
 class CorePrivilege {
-  @visibleForTesting
-  ProcessRunner runProcess = Process.run;
-
   CorePrivilege._();
 
   /// [corePath] is handed to `Process.run` as an argv entry, so it must stay
@@ -76,7 +73,7 @@ class CorePrivilege {
 
   Future<bool> _isInAdminGroup() async {
     try {
-      final result = await runProcess('id', ['-Gn']);
+      final result = await runSystemProcess('id', ['-Gn']);
       return result.exitCode == 0 &&
           result.stdout
               .toString()
@@ -93,7 +90,7 @@ class CorePrivilege {
       return await helperClient.readiness() == HelperReadiness.ready;
     }
     if (system.isMacOS) {
-      final result = await runProcess(
+      final result = await runSystemProcess(
         'stat',
         statArguments(appPath.corePath, isMacOS: true),
       );
@@ -103,7 +100,7 @@ class CorePrivilege {
       );
     }
     if (system.isLinux) {
-      final result = await runProcess(
+      final result = await runSystemProcess(
         'stat',
         statArguments(appPath.corePath, isMacOS: false),
       );
@@ -152,7 +149,7 @@ class CorePrivilege {
         return AuthorizeCode.error;
       }
       final arguments = ['-e', appleScriptElevationCommand(appPath.corePath)];
-      final result = await runProcess('osascript', arguments);
+      final result = await runSystemProcess('osascript', arguments);
       if (result.exitCode != 0) {
         return AuthorizeCode.error;
       }

@@ -1,20 +1,8 @@
-diff --git a/.agents/reference-choices.md b/.agents/reference-choices.md
-index 4de53673..131d6fb0 100644
---- a/.agents/reference-choices.md
-+++ b/.agents/reference-choices.md
-@@ -1885,6 +1885,7 @@ tunables. `module::*` covers every constant in that module and its submodules th
- | `proxy::naive::h2::MAX_WINDOW` | HTTP/2's largest flow-control window, 2^31 - 1 (RFC 9113 §6.9.1) |
- | `proxy::naive::padding::*` | NaiveProxy padding protocol Variant1 (naiveproxy `d04efe1e`): frame header of a 16-bit payload length and an 8-bit padding length, 3 bytes (`src/net/tools/naive/naive_padding_framer.h:15-20`); padding at most 255; payload at most 65535 (`:28`, `:30` for the padding) and one write at most kMaxBufferSize = 64 KiB (`naive_padding_socket.cc:19`); only the first kFirstPaddings = 8 frames each way are padded (`naive_padding_socket.cc:20`); a client write under 100 bytes pads from 255 - len to 255 (`naive_padding_socket.cc:196-205`); a client frame of 201 to 1023 bytes goes out in writes of 100 to 200 bytes (`naive_padding_socket.cc:255-258`) |
- | `proxy::naive::request::*` | NaiveProxy `padding` request header (naiveproxy `d04efe1e`): 16 to 32 characters, the first up to 16 picked by 4 random bits each from the first 17 printable characters, by code, that HPACK's Huffman code spends at least 8 bits on, the rest the 17th (`src/net/tools/naive/padding_utils.cc:18-46`, `naive_proxy_delegate.cc:64-66`) |
-+| `proxy::sntp_eclipse::cipher::HEADER_LEN`, `proxy::sntp_eclipse::cipher::TAG_LEN`, `proxy::sntp_eclipse::cipher::MAX_FRAME_PLAINTEXT` | SNTP `sntp-eclipse-v3-native-1` framing (`SNTPCore 3.0.21` `transport/titannative/wire.go`): a 2-byte big-endian encrypted payload length plus the 16-byte XChaCha20-Poly1305 tag is the 18-byte header; seal accepts plaintext up to 0x3ffe bytes |
- | `proxy::openvpn::config::MIN_MTU` | IPv6 minimum link MTU 1280, RFC 8200 §5, as `proxy::wireguard::config::MIN_MTU` |
- | `proxy::openvpn::data::BLOCK` | AES block size 16 (FIPS 197 §3.1), the CBC IV and padding unit; mihomo DataChannelCBCIVSize = aes.BlockSize (`transport/openvpn/data.go:25`) |
- | `proxy::openvpn::data::IMPLICIT_IV` | OpenVPN AEAD nonce = packet id (4) ‖ the first 8 bytes of the implicit IV from the key block; mihomo DataChannelIVSize = 12 (`transport/openvpn/data.go:24`) |
 diff --git a/Cargo.lock b/Cargo.lock
-index 5dba21ba..2c354741 100644
+index 63e453a0..0ed45a1b 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1141,6 +1141,7 @@ dependencies = [
+@@ -1123,6 +1123,7 @@ dependencies = [
   "concord-net",
   "concord-platform",
   "concord-proxy",
@@ -22,7 +10,7 @@ index 5dba21ba..2c354741 100644
   "concord-rules",
   "concord-test-support",
   "concord-tls",
-@@ -1148,6 +1149,8 @@ dependencies = [
+@@ -1130,6 +1131,8 @@ dependencies = [
   "concord-tunnel",
   "flate2",
   "futures-util",
@@ -31,15 +19,15 @@ index 5dba21ba..2c354741 100644
   "http",
   "http-body-util",
   "hyper",
-@@ -1421,6 +1424,7 @@ dependencies = [
+@@ -1448,6 +1451,7 @@ dependencies = [
   "h3-quinn",
   "hex",
   "hickory-proto",
 + "hkdf",
-  "hmac 0.13.0",
+  "hmac",
   "http",
   "http-body-util",
-@@ -1455,6 +1459,7 @@ dependencies = [
+@@ -1482,6 +1486,7 @@ dependencies = [
   "tracing",
   "tun-rs",
   "uuid",
@@ -47,24 +35,25 @@ index 5dba21ba..2c354741 100644
   "x509-parser",
  ]
  
-@@ -1658,9 +1663,12 @@ dependencies = [
+@@ -1689,10 +1694,13 @@ dependencies = [
   "concord-tls",
   "dashmap",
   "hex",
 + "psl",
-  "rand 0.10.3",
+  "rand",
 + "serde",
   "serde_json",
+  "socket2",
   "thiserror 2.0.21",
 + "time",
   "tokio",
   "tokio-util",
   "tracing",
 diff --git a/Cargo.toml b/Cargo.toml
-index 3b625f80..627ed133 100644
+index d81f8dcd..e8e20546 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -146,6 +146,8 @@ sha1 = "0.11"
+@@ -156,6 +156,8 @@ sha1 = "0.11"
  sha2 = "0.11"
  md-5 = "0.11"
  hmac = "0.13"
@@ -74,10 +63,10 @@ index 3b625f80..627ed133 100644
  blake3 = "1"
  aes = "0.9"
 diff --git a/crates/api/src/control.rs b/crates/api/src/control.rs
-index 690d8774..f2704cba 100644
+index 8cddef1b..1a128a3d 100644
 --- a/crates/api/src/control.rs
 +++ b/crates/api/src/control.rs
-@@ -7,7 +7,7 @@ use concord_common::sync::lock;
+@@ -6,7 +6,7 @@ use concord_common::sync::lock;
  use concord_engine::{ControllerCors, Engine, Failure, LifeTicket};
  use concord_proto::ApiError;
  use concord_proto::types::*;
@@ -86,33 +75,33 @@ index 690d8774..f2704cba 100644
  
  use crate::bus::EventBus;
  use crate::convert::{self, Blame, api_error};
-@@ -18,6 +18,7 @@ use crate::stream::Subscription;
- use crate::fds::AdoptedFds;
+@@ -18,6 +18,7 @@ use crate::fds::AdoptedFds;
  
+ mod compose;
  mod config;
 +mod customization;
  mod lifecycle;
  pub(crate) mod mesh;
  mod mitm;
-@@ -60,6 +61,8 @@ pub struct Control {
+@@ -63,6 +64,8 @@ pub struct Control {
      status: watch::Sender<EngineStatus>,
      /// The last failure and the lifetime it happened in; it shows only while that lifetime lasts.
      failed: Mutex<Option<(Option<LifeTicket>, String)>>,
 +    ip_cache_lock: AsyncMutex<()>,
 +    speed_tests: Mutex<customization::SpeedTests>,
      controller: watch::Sender<ControllerSettings>,
-     profile_source: Mutex<Option<PathBuf>>,
      #[cfg(unix)]
-@@ -110,6 +113,8 @@ impl Control {
+     fds: AdoptedFds,
+@@ -112,6 +115,8 @@ impl Control {
                  options,
                  status,
                  failed: Mutex::new(None),
 +                ip_cache_lock: AsyncMutex::new(()),
 +                speed_tests: Mutex::new(customization::SpeedTests::default()),
                  controller: watch::Sender::new(ControllerSettings::default()),
-                 profile_source: Mutex::new(None),
                  #[cfg(unix)]
-@@ -161,6 +166,7 @@ impl Control {
+                 fds: AdoptedFds::default(),
+@@ -162,6 +167,7 @@ impl Control {
      }
  
      pub async fn shutdown(&self) {
@@ -446,26 +435,26 @@ index 00000000..e1052e9f
 +    }
 +}
 diff --git a/crates/common/src/outbound.rs b/crates/common/src/outbound.rs
-index 2ebaf5a2..6f30ea56 100644
+index 589fa62a..0613ac2d 100644
 --- a/crates/common/src/outbound.rs
 +++ b/crates/common/src/outbound.rs
-@@ -47,6 +47,7 @@ pub enum OutboundKind {
-     AnyTls,
+@@ -48,6 +48,7 @@ pub enum OutboundKind {
      ShadowQuic,
      Naive,
+     EasyTier,
 +    SntpEclipse,
  }
  
  impl OutboundKind {
-@@ -81,6 +82,7 @@ impl OutboundKind {
-             OutboundKind::AnyTls => "AnyTLS",
+@@ -83,6 +84,7 @@ impl OutboundKind {
              OutboundKind::ShadowQuic => "ShadowQuic",
              OutboundKind::Naive => "Naive",
+             OutboundKind::EasyTier => "EasyTier",
 +            OutboundKind::SntpEclipse => "SNTP",
          }
      }
  
-@@ -120,7 +122,8 @@ impl OutboundKind {
+@@ -123,7 +125,8 @@ impl OutboundKind {
              | OutboundKind::Mieru
              | OutboundKind::AnyTls
              | OutboundKind::ShadowQuic
@@ -476,18 +465,18 @@ index 2ebaf5a2..6f30ea56 100644
      }
  }
 diff --git a/crates/config/src/proxy/parse.rs b/crates/config/src/proxy/parse.rs
-index e3f16a68..33513799 100644
+index 1285e31d..f7cff67c 100644
 --- a/crates/config/src/proxy/parse.rs
 +++ b/crates/config/src/proxy/parse.rs
-@@ -51,6 +51,7 @@ pub const T1_PROXY_TYPES: &[&str] = &[
-     "rematch",
+@@ -54,6 +54,7 @@ pub const T1_PROXY_TYPES: &[&str] = &[
      "gost-relay",
      "naive",
+     "easytier",
 +    "sntp-eclipse",
  ];
- pub const T2_PROXY_TYPES: &[&str] = &["tailscale", "easytier", "zerotier", "sudoku", "trusttunnel"];
+ pub const T2_PROXY_TYPES: &[&str] = &["tailscale", "zerotier", "sudoku", "trusttunnel"];
  
-@@ -213,6 +214,7 @@ fn parse_typed(
+@@ -243,6 +244,7 @@ fn parse_typed(
          "hysteria" => ProxyKind::Hysteria(Box::new(parse_hysteria(f, caps)?)),
          "ssr" => ProxyKind::Ssr(parse_ssr(f)?),
          "snell" => ProxyKind::Snell(parse_snell(f)?),
@@ -495,7 +484,7 @@ index e3f16a68..33513799 100644
          "mieru" => ProxyKind::Mieru(parse_mieru(f)?),
          "ssh" => ProxyKind::Ssh(parse_ssh(f)?),
          "shadowquic" => ProxyKind::ShadowQuic(Box::new(parse_shadowquic(f)?)),
-@@ -573,6 +575,17 @@ fn parse_snell(f: &mut Fields<'_>) -> R<SnellOpts> {
+@@ -608,6 +610,17 @@ fn parse_snell(f: &mut Fields<'_>) -> R<SnellOpts> {
      Ok(out)
  }
  
@@ -514,7 +503,7 @@ index e3f16a68..33513799 100644
      let server = f.req_string("server")?;
      let port = f.u16("port")?;
 diff --git a/crates/config/src/proxy/types.rs b/crates/config/src/proxy/types.rs
-index 5e8fe790..f98ea876 100644
+index ba02e1f1..eaa79a6a 100644
 --- a/crates/config/src/proxy/types.rs
 +++ b/crates/config/src/proxy/types.rs
 @@ -597,6 +597,15 @@ pub struct SnellOpts {
@@ -533,23 +522,23 @@ index 5e8fe790..f98ea876 100644
  #[derive(Clone, Debug, Default, PartialEq, Eq)]
  pub struct MieruOpts {
      pub server: String,
-@@ -677,6 +686,7 @@ pub enum ProxyKind {
-     Ssh(SshOpts),
+@@ -678,6 +687,7 @@ pub enum ProxyKind {
      ShadowQuic(Box<ShadowQuicOpts>),
      Naive(Box<NaiveOpts>),
+     EasyTier(Box<super::EasyTierOpts>),
 +    SntpEclipse(Box<SntpEclipseOpts>),
  }
  
  impl ProxyKind {
-@@ -706,6 +716,7 @@ impl ProxyKind {
-             ProxyKind::Ssh(_) => "ssh",
+@@ -708,6 +718,7 @@ impl ProxyKind {
              ProxyKind::ShadowQuic(_) => "shadowquic",
              ProxyKind::Naive(_) => "naive",
+             ProxyKind::EasyTier(_) => "easytier",
 +            ProxyKind::SntpEclipse(_) => "sntp-eclipse",
          }
      }
  
-@@ -736,6 +747,7 @@ impl ProxyKind {
+@@ -739,6 +750,7 @@ impl ProxyKind {
              ProxyKind::Ssh(o) => Some((&o.server, o.port)),
              ProxyKind::ShadowQuic(o) => Some((&o.server, o.port)),
              ProxyKind::Naive(o) => Some((&o.server, o.port)),
@@ -558,10 +547,10 @@ index 5e8fe790..f98ea876 100644
      }
  }
 diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
-index 44bcf53a..3dae67dd 100644
+index ba367f08..59c53131 100644
 --- a/crates/engine/Cargo.toml
 +++ b/crates/engine/Cargo.toml
-@@ -27,6 +27,10 @@ concord-rules = { workspace = true }
+@@ -33,6 +33,10 @@ concord-rules = { workspace = true }
  concord-tls = { workspace = true }
  concord-tun = { workspace = true }
  concord-tunnel = { workspace = true }
@@ -573,10 +562,10 @@ index 44bcf53a..3dae67dd 100644
  socket2 = { workspace = true }
  async-trait = { workspace = true }
 diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
-index 6cbe2add..31f86783 100644
+index b4510e47..005ba679 100644
 --- a/crates/engine/src/engine.rs
 +++ b/crates/engine/src/engine.rs
-@@ -187,7 +187,7 @@ pub struct Engine {
+@@ -246,7 +246,7 @@ pub struct Engine {
      >,
      /// The engine's own tasks on its tracker, which only the end of the work they do stops.
      pub(crate) own: Tasks,
@@ -585,7 +574,7 @@ index 6cbe2add..31f86783 100644
      /// Every background task the engine starts; shutdown ends them and waits, so nothing
      /// outlives the engine.
      tasks: TaskTracker,
-@@ -275,12 +275,12 @@ impl Engine {
+@@ -323,12 +323,12 @@ impl Engine {
          });
          let geo_store = Arc::new(GeoStore::new(".").with_opener(BoundedGeoOpener::direct()));
          let proxy_tasks = Arc::new(ProxyTasks::new(own.clone()));
@@ -600,7 +589,7 @@ index 6cbe2add..31f86783 100644
          let clock = Arc::new(ClockOffset::default());
          let ordered_events = events::OrderedEvents::new(events.clone(), own.clone());
          let mitm = Arc::new(MitmService::new(
-@@ -463,6 +463,80 @@ impl Engine {
+@@ -469,6 +469,80 @@ impl Engine {
      pub fn mitm(&self) -> &MitmService {
          &self.mitm
      }
@@ -682,7 +671,7 @@ index 6cbe2add..31f86783 100644
      pub(crate) fn task_count(&self) -> usize {
          self.tasks.len()
 diff --git a/crates/engine/src/engine/lifecycle.rs b/crates/engine/src/engine/lifecycle.rs
-index f548b6a4..ce6efbd0 100644
+index 5b31ef5c..8673ba61 100644
 --- a/crates/engine/src/engine/lifecycle.rs
 +++ b/crates/engine/src/engine/lifecycle.rs
 @@ -51,6 +51,7 @@ impl Engine {
@@ -694,10 +683,10 @@ index f548b6a4..ce6efbd0 100644
      }
  
 diff --git a/crates/engine/src/engine/update.rs b/crates/engine/src/engine/update.rs
-index 4668c840..54d41db4 100644
+index 71170728..28ee3b12 100644
 --- a/crates/engine/src/engine/update.rs
 +++ b/crates/engine/src/engine/update.rs
-@@ -49,6 +49,7 @@ impl Engine {
+@@ -150,6 +150,7 @@ impl Engine {
          self.shared.geo.reopen();
          self.shared.geo.store.set_dir(home.root());
          home.reclaim();
@@ -706,17 +695,18 @@ index 4668c840..54d41db4 100644
      }
  
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index 2362a005..8c2f4eaa 100644
+index ba3f3883..b018bfae 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
-@@ -51,3 +51,5 @@ pub use usage::{UsageBatch, UsageEntry, UsageMeasure};
+@@ -61,3 +61,6 @@ pub use tun::TunStartError;
+ pub use tun::{InheritedTun, InheritedTunError};
+ pub use usage::{UsageBatch, UsageEntry, UsageMeasure};
  pub use views::*;
- 
- pub use concord_tunnel::ExplainFlow;
 +
++pub use concord_tunnel::ExplainFlow;
 +pub use concord_tunnel::traffic_stats::StatsOptions;
 diff --git a/crates/engine/src/probe/mod.rs b/crates/engine/src/probe/mod.rs
-index 5e4dbb8b..bffae9c0 100644
+index ac6e1e07..de311ab6 100644
 --- a/crates/engine/src/probe/mod.rs
 +++ b/crates/engine/src/probe/mod.rs
 @@ -4,6 +4,7 @@ mod outbound_ip;
@@ -727,9 +717,9 @@ index 5e4dbb8b..bffae9c0 100644
  #[cfg(test)]
  mod testing;
  #[cfg(test)]
-@@ -41,6 +42,22 @@ pub trait ProbeEnv: Send + Sync {
-     /// `None` routes by the rules as an inbound connection would; `Some` pins the outbound.
-     async fn dial(&self, target: &Address, proxy: Option<&str>) -> io::Result<Dialed>;
+@@ -47,6 +48,22 @@ pub trait ProbeEnv: Send + Sync {
+     /// route does not fix the exit.
+     async fn route(&self, target: &Address, proxy: Option<&str>) -> Option<String>;
  
 +    async fn speed_udp(
 +        &self,
@@ -750,7 +740,7 @@ index 5e4dbb8b..bffae9c0 100644
      fn knows(&self, proxy: &str) -> bool;
  
      fn stamp(&self) -> RouteStamp;
-@@ -143,6 +160,7 @@ mod unit {
+@@ -151,6 +168,7 @@ mod unit {
                  "spotify",
                  "tiktok",
                  "discord",
@@ -1397,7 +1387,7 @@ index 00000000..8254e43d
 +    Bytes::from(data)
 +}
 diff --git a/crates/engine/src/probe_env.rs b/crates/engine/src/probe_env.rs
-index e2164e0a..cf0c2e25 100644
+index 961e3bf9..43f6a960 100644
 --- a/crates/engine/src/probe_env.rs
 +++ b/crates/engine/src/probe_env.rs
 @@ -2,7 +2,7 @@ use std::io;
@@ -1409,8 +1399,8 @@ index e2164e0a..cf0c2e25 100644
  use concord_tls::TrustStore;
  use concord_tunnel::Tunnel;
  
-@@ -28,6 +28,58 @@ impl ProbeEnv for TunnelProbes {
-         })
+@@ -33,6 +33,58 @@ impl ProbeEnv for TunnelProbes {
+         self.tunnel.probe_route(target, proxy).await
      }
  
 +    async fn speed_udp(
@@ -1469,10 +1459,10 @@ index e2164e0a..cf0c2e25 100644
          self.tunnel
              .runtime()
 diff --git a/crates/proto/src/registry.rs b/crates/proto/src/registry.rs
-index 6d09975c..51187936 100644
+index b3bd3269..4f722ec6 100644
 --- a/crates/proto/src/registry.rs
 +++ b/crates/proto/src/registry.rs
-@@ -200,6 +200,18 @@ macro_rules! with_methods {
+@@ -199,6 +199,18 @@ macro_rules! with_methods {
              { kind: unary, fun: mesh_login, name: "mesh.login", exec: Serial, params: $crate::types::MeshParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
              { kind: unary, fun: mesh_ping, name: "mesh.ping", exec: Concurrent, params: $crate::types::MeshPingParams, result: $crate::types::MeshPingResult, event: (), policy: None, cap: None }
  
@@ -1492,7 +1482,7 @@ index 6d09975c..51187936 100644
              { kind: unary, fun: probe_services, name: "probe.services", exec: Concurrent, params: $crate::types::ServicesParams, result: $crate::types::ServiceList, event: (), policy: None, cap: None }
  
 diff --git a/crates/proto/src/types/config.rs b/crates/proto/src/types/config.rs
-index eeb7e2d7..44cfe1ac 100644
+index 69cd7b83..20e2c3f9 100644
 --- a/crates/proto/src/types/config.rs
 +++ b/crates/proto/src/types/config.rs
 @@ -4,6 +4,10 @@ use super::{
@@ -1601,10 +1591,10 @@ index 3a207478..e6f729de 100644
  mod live;
  mod mesh;
 diff --git a/crates/proxy/Cargo.toml b/crates/proxy/Cargo.toml
-index 953f21a4..9b6bac11 100644
+index 0a2faf79..206c9cef 100644
 --- a/crates/proxy/Cargo.toml
 +++ b/crates/proxy/Cargo.toml
-@@ -54,6 +54,8 @@ sha2 = { workspace = true }
+@@ -55,6 +55,8 @@ sha2 = { workspace = true }
  shake = { workspace = true }
  md-5 = { workspace = true }
  hmac = { workspace = true }
@@ -1614,7 +1604,7 @@ index 953f21a4..9b6bac11 100644
  blake3 = { workspace = true }
  aes = { workspace = true }
 diff --git a/crates/proxy/src/anytls/session.rs b/crates/proxy/src/anytls/session.rs
-index 972cace3..b0a31b9a 100644
+index f9df19df..d71937c3 100644
 --- a/crates/proxy/src/anytls/session.rs
 +++ b/crates/proxy/src/anytls/session.rs
 @@ -1,5 +1,6 @@
@@ -1666,9 +1656,9 @@ index 972cace3..b0a31b9a 100644
 +    }
 +
      pub(super) fn close(self: &Arc<Self>) {
-         let (removed, lent, writer) = {
-             let mut table = lock(&self.streams);
-@@ -747,6 +755,7 @@ mod tests {
+         // A parked writer stays for the write loop, which shuts the connection down.
+         let (removed, lent) = {
+@@ -752,6 +760,7 @@ mod tests {
              die,
              peer_version: AtomicU8::new(0),
              padding: Arc::new(ArcSwap::from_pointee(Padding::default_scheme())),
@@ -1677,7 +1667,7 @@ index 972cace3..b0a31b9a 100644
                  seq: 1,
                  pool: Weak::new(),
 diff --git a/crates/proxy/src/anytls/stream.rs b/crates/proxy/src/anytls/stream.rs
-index af9ff2ac..5c308a2f 100644
+index 4f171243..64bb9048 100644
 --- a/crates/proxy/src/anytls/stream.rs
 +++ b/crates/proxy/src/anytls/stream.rs
 @@ -1,4 +1,5 @@
@@ -1686,7 +1676,7 @@ index af9ff2ac..5c308a2f 100644
  use std::pin::Pin;
  use std::sync::Arc;
  use std::task::{Context, Poll, ready};
-@@ -341,8 +342,12 @@ impl AsyncWrite for WriteHalf {
+@@ -379,8 +380,12 @@ impl AsyncWrite for WriteHalf {
  }
  
  impl Stream for AnyTlsStream {
@@ -1702,18 +1692,18 @@ index af9ff2ac..5c308a2f 100644
      fn poll_read_buffer(
          &mut self,
 diff --git a/crates/proxy/src/build.rs b/crates/proxy/src/build.rs
-index deb53d06..98e2675f 100644
+index d364fa34..ea671290 100644
 --- a/crates/proxy/src/build.rs
 +++ b/crates/proxy/src/build.rs
-@@ -55,5 +55,6 @@ fn build_kind(def: &ProxyDef, ctx: &BuildCtx) -> Result<Arc<dyn Outbound>, Build
-         ProxyKind::Ssh(opts) => crate::ssh::build(def, opts, ctx),
+@@ -56,5 +56,6 @@ fn build_kind(def: &ProxyDef, ctx: &BuildCtx) -> Result<Arc<dyn Outbound>, Build
          ProxyKind::ShadowQuic(opts) => crate::shadowquic::build(def, opts, ctx),
          ProxyKind::Mieru(opts) => crate::mieru::build(def, opts, ctx),
+         ProxyKind::EasyTier(opts) => crate::easytier::build(def, opts, ctx),
 +        ProxyKind::SntpEclipse(opts) => crate::sntp_eclipse::build(def, opts, ctx),
      }
  }
 diff --git a/crates/proxy/src/capabilities.rs b/crates/proxy/src/capabilities.rs
-index e95bcb52..721972d2 100644
+index c896f31c..7bf4a8fd 100644
 --- a/crates/proxy/src/capabilities.rs
 +++ b/crates/proxy/src/capabilities.rs
 @@ -30,6 +30,11 @@ fn minimal(kind: &str) -> Value {
@@ -1727,9 +1717,9 @@ index e95bcb52..721972d2 100644
 +        }),
          "ssh" => json!({"username": "u", "password": "p"}),
          "mieru" => json!({"transport": "TCP", "username": "u", "password": "p"}),
-         _ => json!({}),
+         "easytier" => json!({"network-name": "n", "peers": ["tcp://127.0.0.1:1"]}),
 diff --git a/crates/proxy/src/hysteria/mod.rs b/crates/proxy/src/hysteria/mod.rs
-index 9dfe359a..ced91fa2 100644
+index 63059723..746fe6fc 100644
 --- a/crates/proxy/src/hysteria/mod.rs
 +++ b/crates/proxy/src/hysteria/mod.rs
 @@ -138,7 +138,8 @@ impl Hysteria {
@@ -1743,10 +1733,10 @@ index 9dfe359a..ced91fa2 100644
          Ok((conn, stream))
      }
 diff --git a/crates/proxy/src/hysteria2/mod.rs b/crates/proxy/src/hysteria2/mod.rs
-index 019ab848..fe835381 100644
+index f0f7dccb..eed10c9f 100644
 --- a/crates/proxy/src/hysteria2/mod.rs
 +++ b/crates/proxy/src/hysteria2/mod.rs
-@@ -226,8 +226,12 @@ impl Outbound for Hysteria2 {
+@@ -230,8 +230,12 @@ impl Outbound for Hysteria2 {
  
      async fn connect(&self, cx: &DialCx<'_>, dst: &Address) -> io::Result<BoxStream> {
          let (conn, send, recv) = self.open_stream(cx).await?;
@@ -1761,10 +1751,10 @@ index 019ab848..fe835381 100644
      }
  
 diff --git a/crates/proxy/src/lib.rs b/crates/proxy/src/lib.rs
-index b1d9ce9d..7f8b4ed0 100644
+index 76fb20c0..05632b37 100644
 --- a/crates/proxy/src/lib.rs
 +++ b/crates/proxy/src/lib.rs
-@@ -21,6 +21,7 @@ mod mieru;
+@@ -22,6 +22,7 @@ mod mieru;
  mod naive;
  mod node;
  mod openvpn;
@@ -1772,7 +1762,7 @@ index b1d9ce9d..7f8b4ed0 100644
  mod quic;
  mod reject;
  mod rematch;
-@@ -30,6 +31,7 @@ mod session_slot;
+@@ -31,6 +32,7 @@ mod session_slot;
  mod shadowquic;
  mod smux;
  mod snell;
@@ -1890,10 +1880,10 @@ index 275efc0a..2e721e27 100644
          underlay.spawn_writer(sink, queue, FrameWriter::new(key, user, pattern));
          let mut reader = Reader::new(source, key);
 diff --git a/crates/proxy/src/node.rs b/crates/proxy/src/node.rs
-index ce58ce9b..d0f492af 100644
+index 730e9a9e..a44fcd95 100644
 --- a/crates/proxy/src/node.rs
 +++ b/crates/proxy/src/node.rs
-@@ -11,6 +11,8 @@ use concord_net::dial_stream;
+@@ -11,6 +11,8 @@ use concord_net::{dial_each, dial_stream};
  use concord_tls::{TlsConn, TlsConnector};
  use concord_transport::{DialScope, TransportStack};
  
@@ -1922,7 +1912,7 @@ index ce58ce9b..d0f492af 100644
  /// How a node reaches its own server: directly, or through another node by name.
  #[derive(Clone)]
  pub(crate) struct Egress {
-@@ -218,7 +233,9 @@ impl Link {
+@@ -248,7 +263,9 @@ impl Link {
                      concord_common::CoreError::DialerLoop(self.egress.name().to_string()).into(),
                  );
              }
@@ -1933,7 +1923,7 @@ index ce58ce9b..d0f492af 100644
          }
          let dial = || self.egress.dial(cx, &self.server);
          let secured: BoxStream = match &self.tls {
-@@ -229,9 +246,12 @@ impl Link {
+@@ -259,9 +276,12 @@ impl Link {
              }
              None => dial().await?,
          };
@@ -2072,7 +2062,7 @@ index 077beb06..5e72f107 100644
          let mut opened = 0;
          for id in 1..=2 * places as u32 {
 diff --git a/crates/proxy/src/shadowquic/mod.rs b/crates/proxy/src/shadowquic/mod.rs
-index 0f70a464..86382272 100644
+index 8eb54dc7..c5fe8af6 100644
 --- a/crates/proxy/src/shadowquic/mod.rs
 +++ b/crates/proxy/src/shadowquic/mod.rs
 @@ -174,7 +174,9 @@ impl ShadowQuic {
@@ -3142,7 +3132,7 @@ index 00000000..fd8a1d3f
 +    }
 +}
 diff --git a/crates/proxy/src/ssh/mod.rs b/crates/proxy/src/ssh/mod.rs
-index 9036f676..fa6513e6 100644
+index 7e71dc60..f53a6733 100644
 --- a/crates/proxy/src/ssh/mod.rs
 +++ b/crates/proxy/src/ssh/mod.rs
 @@ -4,6 +4,7 @@ mod tests;
@@ -3153,8 +3143,8 @@ index 9036f676..fa6513e6 100644
  use std::pin::Pin;
  use std::sync::Arc;
  use std::task::{Context, Poll, ready};
-@@ -12,7 +13,7 @@ use async_trait::async_trait;
- use base64::Engine;
+@@ -13,7 +14,7 @@ use base64::Engine;
+ use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
  use concord_common::{
      Address, BoxStream, CoreError, DialCx, Outbound, OutboundInfo, OutboundKind, PacketSession,
 -    Tasks,
@@ -3162,7 +3152,7 @@ index 9036f676..fa6513e6 100644
  };
  use concord_config::proxy::{ProxyDef, SshOpts};
  use russh::client::{self, Handle, Handler};
-@@ -29,7 +30,8 @@ use tokio::sync::oneshot;
+@@ -30,7 +31,8 @@ use tokio::sync::oneshot;
  
  use self::rsa_key::{RsaSigner, Sign};
  use crate::ctx::{BuildCtx, BuildError};
@@ -3172,7 +3162,7 @@ index 9036f676..fa6513e6 100644
  use crate::session_slot::SessionSlot;
  
  enum Key {
-@@ -44,6 +46,11 @@ struct HostKeys {
+@@ -45,6 +47,11 @@ struct HostKeys {
      _ended: oneshot::Sender<()>,
  }
  
@@ -3184,7 +3174,7 @@ index 9036f676..fa6513e6 100644
  impl Handler for HostKeys {
      type Error = russh::Error;
  
-@@ -78,7 +85,7 @@ struct Ssh {
+@@ -79,7 +86,7 @@ struct Ssh {
      key: Option<Key>,
      host_keys: Vec<Vec<u8>>,
      config: Arc<client::Config>,
@@ -3193,7 +3183,7 @@ index 9036f676..fa6513e6 100644
      tasks: Tasks,
  }
  
-@@ -157,19 +164,21 @@ fn auth_error(err: russh::Error) -> io::Error {
+@@ -158,19 +165,21 @@ fn auth_error(err: russh::Error) -> io::Error {
  }
  
  impl Ssh {
@@ -3219,7 +3209,7 @@ index 9036f676..fa6513e6 100644
          let (ended, session_ended) = oneshot::channel();
          self.tasks.spawn_to_end(async move {
              let _ = session_ended.await;
-@@ -235,7 +244,7 @@ impl Ssh {
+@@ -236,7 +245,7 @@ impl Ssh {
                  "ssh: unable to authenticate",
              ));
          }
@@ -3228,7 +3218,7 @@ index 9036f676..fa6513e6 100644
      }
  }
  
-@@ -252,6 +261,7 @@ impl Outbound for Ssh {
+@@ -257,6 +266,7 @@ impl Outbound for Ssh {
              Address::Socket(addr) => addr.ip().to_string(),
          };
          let channel = handle
@@ -3236,7 +3226,7 @@ index 9036f676..fa6513e6 100644
              .channel_open_direct_tcpip(host, u32::from(dst.port()), "127.0.0.1", 0)
              .await
              .map_err(|err| match err {
-@@ -260,9 +270,12 @@ impl Outbound for Ssh {
+@@ -265,9 +275,12 @@ impl Outbound for Ssh {
                  }
                  err => io::Error::other(format!("ssh: {err}")),
              })?;
@@ -3253,7 +3243,7 @@ index 9036f676..fa6513e6 100644
  
      async fn associate(
 diff --git a/crates/proxy/src/tuic/mod.rs b/crates/proxy/src/tuic/mod.rs
-index d9802885..8f314555 100644
+index 75666db2..b22d91a9 100644
 --- a/crates/proxy/src/tuic/mod.rs
 +++ b/crates/proxy/src/tuic/mod.rs
 @@ -65,15 +65,20 @@ impl Tuic {
@@ -3297,7 +3287,7 @@ index d9802885..8f314555 100644
  }
  
 diff --git a/crates/proxy/src/vless/mod.rs b/crates/proxy/src/vless/mod.rs
-index 5c9173bb..483f7d0e 100644
+index f34d8f9c..c23ae2b9 100644
 --- a/crates/proxy/src/vless/mod.rs
 +++ b/crates/proxy/src/vless/mod.rs
 @@ -8,6 +8,7 @@ use std::sync::Arc;
@@ -3360,7 +3350,7 @@ index 5c9173bb..483f7d0e 100644
  }
  
 diff --git a/crates/quic/src/lib.rs b/crates/quic/src/lib.rs
-index b1a11a6f..813ccd94 100644
+index 6da07136..21af08bd 100644
 --- a/crates/quic/src/lib.rs
 +++ b/crates/quic/src/lib.rs
 @@ -12,6 +12,7 @@ mod tasks;
@@ -3371,7 +3361,7 @@ index b1a11a6f..813ccd94 100644
  use std::pin::Pin;
  use std::sync::{Arc, Mutex};
  use std::task::{Context, Poll};
-@@ -211,6 +212,7 @@ pub struct QuicStream {
+@@ -217,6 +218,7 @@ pub struct QuicStream {
      send: SendStream,
      recv: RecvStream,
      _hold: Box<dyn Send + Sync>,
@@ -3379,7 +3369,7 @@ index b1a11a6f..813ccd94 100644
  }
  
  impl QuicStream {
-@@ -220,8 +222,14 @@ impl QuicStream {
+@@ -226,8 +228,14 @@ impl QuicStream {
              send,
              recv,
              _hold: hold,
@@ -3394,7 +3384,7 @@ index b1a11a6f..813ccd94 100644
  }
  
  impl AsyncRead for QuicStream {
-@@ -255,11 +263,17 @@ impl AsyncWrite for QuicStream {
+@@ -261,11 +269,17 @@ impl AsyncWrite for QuicStream {
  }
  
  impl Stream for QuicStream {
@@ -3487,7 +3477,7 @@ index 0cf62306..7542e919 100644
 +        default: read_requirements, write_requirements, poll_read_buffer, poll_write_buffer, tcp, needs_handshake, direct, into_tcp);
  }
 diff --git a/crates/tunnel/Cargo.toml b/crates/tunnel/Cargo.toml
-index 272af825..cf66383d 100644
+index 263df09b..5698d5a5 100644
 --- a/crates/tunnel/Cargo.toml
 +++ b/crates/tunnel/Cargo.toml
 @@ -31,6 +31,10 @@ aws-lc-rs = { workspace = true }
@@ -3502,10 +3492,10 @@ index 272af825..cf66383d 100644
  [dev-dependencies]
  concord-common = { workspace = true, features = ["io", "fuzzing"] }
 diff --git a/crates/tunnel/src/lib.rs b/crates/tunnel/src/lib.rs
-index ba7c8635..7727fe05 100644
+index 481dbc6b..7012f14e 100644
 --- a/crates/tunnel/src/lib.rs
 +++ b/crates/tunnel/src/lib.rs
-@@ -10,6 +10,7 @@ pub mod sniff;
+@@ -11,6 +11,7 @@ pub mod sniff;
  pub mod table;
  mod target;
  mod tcp;
@@ -4187,10 +4177,10 @@ index 00000000..e1ba3e57
 +    }
 +}
 diff --git a/schema/api.json b/schema/api.json
-index 30e572f3..0e26cae8 100644
+index 9b6f952e..ffd6b838 100644
 --- a/schema/api.json
 +++ b/schema/api.json
-@@ -806,6 +806,126 @@
+@@ -795,6 +795,126 @@
          "$ref": "#/$defs/MeshPingResult"
        }
      },
@@ -4317,7 +4307,7 @@ index 30e572f3..0e26cae8 100644
      {
        "name": "probe.outboundIp",
        "kind": "unary",
-@@ -5690,6 +5810,233 @@
+@@ -6074,6 +6194,233 @@
        ],
        "description": "How a ping reached its peer."
      },
@@ -4552,24 +4542,24 @@ index 30e572f3..0e26cae8 100644
        "type": "object",
        "properties": {
 diff --git a/schema/config-schema.json b/schema/config-schema.json
-index 7590318a..bc887899 100644
+index 0e3011ed..620d3d69 100644
 --- a/schema/config-schema.json
 +++ b/schema/config-schema.json
-@@ -535,7 +535,8 @@
-       "dns",
+@@ -537,7 +537,8 @@
        "rematch",
        "gost-relay",
--      "naive"
-+      "naive",
+       "naive",
+-      "easytier"
++      "easytier",
 +      "sntp-eclipse"
      ],
      "t2": [
        "tailscale",
 diff --git a/xtask/src/layers.rs b/xtask/src/layers.rs
-index 64dc2b07..333a82da 100644
+index 8028bc1e..226b767b 100644
 --- a/xtask/src/layers.rs
 +++ b/xtask/src/layers.rs
-@@ -153,6 +153,7 @@ const LAYERS: &[(&str, Opt, &[&str])] = &[
+@@ -161,6 +161,7 @@ const LAYERS: &[(&str, Opt, &[&str])] = &[
              "concord-dns",
              "concord-group",
              "concord-tunnel",

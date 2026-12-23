@@ -170,28 +170,15 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
         RouteMotionHoldMixin<MemoryInfo>,
         TrafficBeatMixin<MemoryInfo> {
   var _detailOpen = false;
-  var _desktop = false;
 
   @override
   bool get showTrend =>
-      _coreInProcess ||
-      _desktop ||
-      ref.read(appSettingProvider).memoryTrend;
+      _coreInProcess || ref.read(appSettingProvider).memoryTrend;
 
   bool get _coreInProcess => widget.coreInProcess ?? system.isAndroid;
 
   @override
   bool get canPoll => super.canPoll && !_detailOpen;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final desktop = DashboardDensityScope.of(context).isDesktop;
-    if (desktop != _desktop) {
-      _desktop = desktop;
-      reschedulePoll();
-    }
-  }
 
   @override
   Future<void> poll(PollGuard isCurrent) async {
