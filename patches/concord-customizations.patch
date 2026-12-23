@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 63e453a0..0ed45a1b 100644
+index 63e453a0..ccb1ccf1 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -1123,6 +1123,7 @@ dependencies = [
@@ -31,7 +31,7 @@ index 63e453a0..0ed45a1b 100644
   "tracing",
   "tun-rs",
   "uuid",
-+ "x25519-dalek 2.0.1",
++ "x25519-dalek",
   "x509-parser",
  ]
  
@@ -50,7 +50,7 @@ index 63e453a0..0ed45a1b 100644
   "tokio-util",
   "tracing",
 diff --git a/Cargo.toml b/Cargo.toml
-index d81f8dcd..e8e20546 100644
+index d81f8dcd..ca989331 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -156,6 +156,8 @@ sha1 = "0.11"
@@ -58,7 +58,7 @@ index d81f8dcd..e8e20546 100644
  md-5 = "0.11"
  hmac = "0.13"
 +hkdf = "0.13"
-+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
++x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
  blake2 = "0.11"
  blake3 = "1"
  aes = "0.9"
@@ -695,15 +695,14 @@ index 71170728..28ee3b12 100644
      }
  
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index ba3f3883..b018bfae 100644
+index ba3f3883..b62df402 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
-@@ -61,3 +61,6 @@ pub use tun::TunStartError;
+@@ -61,3 +61,5 @@ pub use tun::TunStartError;
  pub use tun::{InheritedTun, InheritedTunError};
  pub use usage::{UsageBatch, UsageEntry, UsageMeasure};
  pub use views::*;
 +
-+pub use concord_tunnel::ExplainFlow;
 +pub use concord_tunnel::traffic_stats::StatsOptions;
 diff --git a/crates/engine/src/probe/mod.rs b/crates/engine/src/probe/mod.rs
 index ac6e1e07..de311ab6 100644
@@ -1481,21 +1480,6 @@ index b3bd3269..4f722ec6 100644
              { kind: unary, fun: probe_outbound_ip, name: "probe.outboundIp", exec: Concurrent, params: $crate::types::OutboundIpParams, result: $crate::types::OutboundIp, event: (), policy: None, cap: None }
              { kind: unary, fun: probe_services, name: "probe.services", exec: Concurrent, params: $crate::types::ServicesParams, result: $crate::types::ServiceList, event: (), policy: None, cap: None }
  
-diff --git a/crates/proto/src/types/config.rs b/crates/proto/src/types/config.rs
-index 69cd7b83..20e2c3f9 100644
---- a/crates/proto/src/types/config.rs
-+++ b/crates/proto/src/types/config.rs
-@@ -4,6 +4,10 @@ use super::{
-     EngineStatus, FindProcessMode, Issue, Json, LogLevel, Output, ProfileRef, TunnelMode, Warning,
- };
- 
-+fn is_zero(value: &u64) -> bool {
-+    *value == 0
-+}
-+
- dto! {
-     pub struct ClientInfo {
-         pub name: String,
 diff --git a/crates/proto/src/types/customization.rs b/crates/proto/src/types/customization.rs
 new file mode 100644
 index 00000000..ef24c040
@@ -2929,16 +2913,17 @@ index 00000000..3f8c13c7
 +}
 diff --git a/crates/proxy/src/sntp_eclipse/udp.rs b/crates/proxy/src/sntp_eclipse/udp.rs
 new file mode 100644
-index 00000000..fd8a1d3f
+index 00000000..41df9cbc
 --- /dev/null
 +++ b/crates/proxy/src/sntp_eclipse/udp.rs
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,200 @@
 +use std::io;
 +use std::sync::Mutex;
 +use std::sync::atomic::{AtomicBool, Ordering};
 +use std::task::{Context, Poll};
 +
 +use concord_common::sync::lock;
++use concord_common::waiters::Ticket;
 +use concord_common::{
 +    Address, BoxRead, BoxStream, BoxWrite, PacketBuf, PacketSession, Stream, Tasks,
 +};
@@ -3071,9 +3056,10 @@ index 00000000..fd8a1d3f
 +}
 +
 +impl PacketSession for SntpUdpSession {
-+    fn poll_send(
++    fn poll_send_with(
 +        &self,
 +        _cx: &mut Context<'_>,
++        _ticket: Option<&mut Ticket>,
 +        pkt: &mut PacketBuf,
 +        dst: &Address,
 +    ) -> Poll<io::Result<()>> {
@@ -3132,7 +3118,7 @@ index 00000000..fd8a1d3f
 +    }
 +}
 diff --git a/crates/proxy/src/ssh/mod.rs b/crates/proxy/src/ssh/mod.rs
-index 7e71dc60..f53a6733 100644
+index 7e71dc60..a942fa36 100644
 --- a/crates/proxy/src/ssh/mod.rs
 +++ b/crates/proxy/src/ssh/mod.rs
 @@ -4,6 +4,7 @@ mod tests;
@@ -3152,12 +3138,10 @@ index 7e71dc60..f53a6733 100644
  };
  use concord_config::proxy::{ProxyDef, SshOpts};
  use russh::client::{self, Handle, Handler};
-@@ -30,7 +31,8 @@ use tokio::sync::oneshot;
- 
+@@ -31,6 +32,7 @@ use tokio::sync::oneshot;
  use self::rsa_key::{RsaSigner, Sign};
  use crate::ctx::{BuildCtx, BuildError};
--use crate::node::Link;
-+use crate::node::{Link, info_for};
+ use crate::node::Link;
 +use crate::peer::with_peer;
  use crate::session_slot::SessionSlot;
  
@@ -3287,7 +3271,7 @@ index 75666db2..b22d91a9 100644
  }
  
 diff --git a/crates/proxy/src/vless/mod.rs b/crates/proxy/src/vless/mod.rs
-index f34d8f9c..c23ae2b9 100644
+index f34d8f9c..749e5513 100644
 --- a/crates/proxy/src/vless/mod.rs
 +++ b/crates/proxy/src/vless/mod.rs
 @@ -8,6 +8,7 @@ use std::sync::Arc;
@@ -3298,12 +3282,10 @@ index f34d8f9c..c23ae2b9 100644
  };
  use concord_config::proxy::{ProxyDef, VlessOpts};
  
-@@ -31,7 +32,8 @@ use crate::ctx::{BuildCtx, BuildError};
- use crate::dgram::{Decoded, Decoder, Encoder, StreamSession};
+@@ -32,6 +33,7 @@ use crate::dgram::{Decoded, Decoder, Encoder, StreamSession};
  use crate::lazy::{HeadFirst, Kick};
  use crate::link::{Flavor, LinkSpec, build_link};
--use crate::node::Link;
-+use crate::node::{Link, info_for};
+ use crate::node::Link;
 +use crate::peer::with_peer;
  use crate::v2ray::{
      PACKET_ADDR_MAGIC, PacketEncoding, XudpReceiver, XudpSender, parse_packet_encoding, user_id,
@@ -3492,7 +3474,7 @@ index 263df09b..5698d5a5 100644
  [dev-dependencies]
  concord-common = { workspace = true, features = ["io", "fuzzing"] }
 diff --git a/crates/tunnel/src/lib.rs b/crates/tunnel/src/lib.rs
-index 481dbc6b..7012f14e 100644
+index 481dbc6b..2d406c9c 100644
 --- a/crates/tunnel/src/lib.rs
 +++ b/crates/tunnel/src/lib.rs
 @@ -11,6 +11,7 @@ pub mod sniff;
@@ -3503,6 +3485,71 @@ index 481dbc6b..7012f14e 100644
  mod udp;
  mod upstream;
  mod usage;
+@@ -19,7 +20,7 @@ use concord_common::intercept;
+ 
+ pub use dns_upstream::DnsUpstreams;
+ pub use runtime::Parts as RuntimeParts;
+-pub use runtime::{LiveOptions, Runtime, Tunnel, TunnelStatus};
++pub use runtime::{LiveOptions, RouteExplanation, Runtime, Tunnel, TunnelStatus};
+ pub use table::{ConnTable, Registration, Tracked};
+ pub use udp::ConnectionMemory;
+ pub use usage::{SLOT_SECONDS, UsageBytes, UsageKey};
+diff --git a/crates/tunnel/src/runtime.rs b/crates/tunnel/src/runtime.rs
+index 6182ba41..63f4f0b4 100644
+--- a/crates/tunnel/src/runtime.rs
++++ b/crates/tunnel/src/runtime.rs
+@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
+ use crate::dns_upstream::DnsUpstreams;
+ use crate::flow::{FlowState, MeshUse};
+ use crate::intercept::{ConnInterceptor, UpstreamDialer};
+-use crate::route::route;
++use crate::route::{Decision, route};
+ use crate::sniff::Dispatcher;
+ use crate::table::ConnTable;
+ use crate::tcp;
+@@ -476,6 +476,42 @@ impl Tunnel {
+             lookup: None,
+         }
+     }
++
++    /// `route.check`: the route the rules give a name right now, with nothing
++    /// dialled, no `lazy` group woken, and no name resolved beyond what rules need.
++    pub async fn explain(&self, host: &Address, proxy: Option<&str>) -> Option<RouteExplanation> {
++        let runtime = self.inner.runtime.load_full()?;
++        let mut flow = tcp::inner_flow(host, concord_common::Network::Tcp, proxy);
++        crate::flow::pre_handle(&mut flow, &runtime.dns).ok()?;
++        let live = runtime.live();
++        let decision = route(&mut flow, &runtime, &live, Touch::No).await.ok()?;
++        Some(RouteExplanation::from_decision(&flow, decision))
++    }
++}
++
++#[derive(Clone, Debug)]
++pub struct RouteExplanation {
++    pub target: String,
++    pub chain: Box<[Arc<str>]>,
++    pub rule: String,
++    pub payload: String,
++    pub remote: String,
++}
++
++impl RouteExplanation {
++    fn from_decision(flow: &FlowState, decision: Decision) -> Self {
++        let (rule, payload) = match &decision.rule {
++            Some(rule) => (rule.type_name.to_string(), rule.payload.to_string()),
++            None => (String::new(), String::new()),
++        };
++        RouteExplanation {
++            target: decision.target,
++            chain: decision.chain,
++            rule,
++            payload,
++            remote: flow.remote_text(),
++        }
++    }
+ }
+ 
+ impl FlowHandler for Tunnel {
 diff --git a/crates/tunnel/src/table.rs b/crates/tunnel/src/table.rs
 index 1c311045..50aa60e1 100644
 --- a/crates/tunnel/src/table.rs
