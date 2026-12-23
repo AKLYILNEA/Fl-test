@@ -396,7 +396,7 @@ class _Turning extends _Change {
   final FlagGlobe globe;
 }
 
-class _CountryBadge extends StatefulWidget {
+class _CountryBadge extends ConsumerStatefulWidget {
   const _CountryBadge({
     required this.flag,
     required this.size,
@@ -412,10 +412,10 @@ class _CountryBadge extends StatefulWidget {
   final VoidCallback onRefresh;
 
   @override
-  State<_CountryBadge> createState() => _CountryBadgeState();
+  ConsumerState<_CountryBadge> createState() => _CountryBadgeState();
 }
 
-class _CountryBadgeState extends State<_CountryBadge>
+class _CountryBadgeState extends ConsumerState<_CountryBadge>
     with SingleTickerProviderStateMixin {
   // Above zero, or the incoming flag is not painted and so not rasterized.
   static const _primed = AlwaysStoppedAnimation(1 / 255);
@@ -523,6 +523,21 @@ class _CountryBadgeState extends State<_CountryBadge>
   }
 
   Future<void> _turnTo(String code) async {
+    final colorScheme = context.colorScheme;
+    final themeSpec = ref.read(themeSettingProvider);
+    final dynamicSeed = ref
+        .read(dynamicColorProvider)
+        .seedOf(colorScheme.brightness);
+    final seedColor = themeSpec.primaryColor != null
+        ? Color(themeSpec.primaryColor!)
+        : dynamicSeed;
+    final cardColor = DashboardColors.of(context).card;
+    final flagOverlay = countryFlagOverlayStyle(
+      colorScheme,
+      themeSpec.colorStyle,
+    );
+    const ringPadding = 3.0;
+    final ringFraction = ringPadding / widget.size;
     final preparing = _Preparing(
       code,
       FlagGlobe.load(
@@ -531,6 +546,27 @@ class _CountryBadgeState extends State<_CountryBadge>
         to: code,
         pixels: (widget.size * MediaQuery.devicePixelRatioOf(context) * 2)
             .ceil(),
+        badgeStyleOf: (flagCode) {
+          final dual = countryFlagDualAuraColors(
+            flagCode,
+            colorScheme,
+            themeSpec.colorStyle,
+            seedColor: seedColor,
+          );
+          return FlagGlobeBadgeStyle(
+            ringStart: Color.alphaBlend(
+              dual.primary.withValues(alpha: dual.peakAlpha),
+              cardColor,
+            ),
+            ringEnd: Color.alphaBlend(
+              dual.secondary.withValues(alpha: dual.peakAlpha),
+              cardColor,
+            ),
+            gradientTilt: dual.gradientTilt,
+            colorMatrix: flagOverlay.colorMatrix,
+            ringFraction: ringFraction,
+          );
+        },
       ),
     );
     _change = preparing;
@@ -695,9 +731,17 @@ class _CircleFlag extends ConsumerWidget {
         height: size,
         renderingStrategy: RenderingStrategy.raster,
         semanticsLabel: code.toUpperCase(),
-        placeholderBuilder: (_) => SkeletonPill(width: size, height: size),
-        imageBuilder: (_, flag) => _MarkShadow(child: flag),
-        errorBuilder: (_, _, _) => _MarkShadow(child: fallback),
+        placeholderBuilder: (_) => placeholder
+            ? SkeletonPill(width: size, height: size)
+            : SizedBox.square(dimension: size),
+        imageBuilder: (_, flag) {
+          onReady();
+          return _MarkShadow(child: flag);
+        },
+        errorBuilder: (_, _, _) {
+          onReady();
+          return _MarkShadow(child: fallback);
+        },
       );
     }
     final colorScheme = context.colorScheme;

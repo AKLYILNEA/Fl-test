@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/manager/font_manager.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -96,27 +97,41 @@ class ThemeSummary extends ConsumerWidget {
                 : CrossAxisAlignment.start,
             spacing: 14,
             children: [
-              Wrap(
-                alignment: center ? WrapAlignment.center : WrapAlignment.start,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                spacing: 10,
-                children: [
-                  Text(
-                    'Aa',
-                    style: AppTextStyle.display
-                        .of(context, emphasized: true)
-                        .copyWith(fontFamily: theme.fontFamily),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      theme.fontFamily ?? strings.defaultText,
-                      style: AppTextStyle.footnote
-                          .of(context)
-                          .copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ),
-                ],
+              ValueListenableBuilder<String?>(
+                valueListenable: FontManager.fontFamilyNotifier,
+                builder: (context, fontFamily, _) {
+                  final customFontName = FontManager.selectedName;
+                  final effectiveFontFamily = fontFamily ?? theme.fontFamily;
+                  return Wrap(
+                    alignment: center
+                        ? WrapAlignment.center
+                        : WrapAlignment.start,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 10,
+                    children: [
+                      Text(
+                        'Aa',
+                        style: AppTextStyle.display
+                            .of(context, emphasized: true)
+                            .copyWith(fontFamily: effectiveFontFamily),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          customFontName ??
+                              effectiveFontFamily ??
+                              strings.defaultText,
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(
+                                fontFamily: effectiveFontFamily,
+                                color: colors.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               Wrap(
                 alignment: center ? WrapAlignment.center : WrapAlignment.start,

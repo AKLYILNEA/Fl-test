@@ -1,11 +1,28 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:fl_clash/common/country_flags.dart';
 import 'package:flutter/animation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
+class FlagGlobeBadgeStyle {
+  const FlagGlobeBadgeStyle({
+    required this.ringStart,
+    required this.ringEnd,
+    required this.gradientTilt,
+    required this.colorMatrix,
+    required this.ringFraction,
+  });
+
+  final Color ringStart;
+  final Color ringEnd;
+  final double gradientTilt;
+  final List<double> colorMatrix;
+  final double ringFraction;
+}
 
 const _tilt = 16 * math.pi / 180;
 const _gloss = 0.7;
@@ -73,6 +90,7 @@ class FlagGlobe {
     required String from,
     required String to,
     required int pixels,
+    FlagGlobeBadgeStyle? Function(String code)? badgeStyleOf,
   }) async {
     final images = <ui.Image>[];
     try {
@@ -80,7 +98,14 @@ class FlagGlobe {
         'shaders/flag_globe.frag',
       );
       for (final code in [from, to]) {
-        images.add(await _texture(bundle, code, pixels));
+        images.add(
+          await _texture(
+            bundle,
+            code,
+            pixels,
+            badgeStyle: badgeStyleOf?.call(code),
+          ),
+        );
       }
       return FlagGlobe._(program.fragmentShader(), images[0], images[1]);
     } catch (_) {
@@ -94,25 +119,87 @@ class FlagGlobe {
   static Future<ui.Image> _texture(
     AssetBundle bundle,
     String code,
-    int pixels,
-  ) async {
-    final svg = await bundle.loadString(
-      'packages/circle_flags/assets/svg/$code.svg',
-      cache: false,
-    );
-    // Unmasked: the sphere samples up to the rim, where the mask is half clear.
-    final info = await vg.loadPicture(
-      SvgStringLoader(
-        svg
-            .replaceFirst(RegExp('<mask .*?</mask>'), '')
-            .replaceFirst(' mask="url(#a)"', ''),
-      ),
-      null,
-    );
+    int pixels, {
+    FlagGlobeBadgeStyle? badgeStyle,
+  }) async {
+    final localAsset = countryFlagAsset(code);
+    final info = await (localAsset != null
+        ? (() async {
+            final svg = await bundle.loadString(localAsset, cache: false);
+            return vg.loadPicture(SvgStringLoader(svg), null);
+          })()
+        : (() async {
+            final svg = await bundle.loadString(
+              'packages/circle_flags/assets/svg/$code.svg',
+              cache: false,
+            );
+            // Unmasked: the sphere samples up to the rim, where the mask is half clear.
+            return vg.loadPicture(
+              SvgStringLoader(
+                svg
+                    .replaceFirst(RegExp('<mask .*?</mask>'), '')
+                    .replaceFirst(' mask="url(#a)"', ''),
+              ),
+              null,
+            );
+          })());
     final recorder = ui.PictureRecorder();
-    ui.Canvas(recorder)
-      ..scale(pixels / info.size.width, pixels / info.size.height)
-      ..drawPicture(info.picture);
+    final canvas = ui.Canvas(recorder);
+    final side = pixels.toDouble();
+    if (localAsset != null && badgeStyle != null) {
+      // Fill the entire square with the badge ring gradient so sphere-edge
+      // sampling never hits transparent or black pixels.
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, side, side),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment(-badgeStyle.gradientTilt, -1.0),
+            end: Alignment(badgeStyle.gradientTilt, 1.0),
+            colors: [badgeStyle.ringStart, badgeStyle.ringEnd],
+          ).createShader(Rect.fromLTWH(0, 0, side, side)),
+      );
+      final ringPx = side * badgeStyle.ringFraction;
+      final innerDiameter = math.max(1.0, side - ringPx * 2);
+      final innerRect = Rect.fromLTWH(
+        ringPx,
+        ringPx,
+        innerDiameter,
+        innerDiameter,
+      );
+      canvas.save();
+      canvas.clipPath(Path()..addOval(innerRect));
+      canvas.saveLayer(
+        innerRect,
+        Paint()..colorFilter = ColorFilter.matrix(badgeStyle.colorMatrix),
+      );
+      final center = side / 2;
+      canvas.translate(center, center);
+      canvas.scale(1.02);
+      final fitScale = math.max(
+        innerDiameter / info.size.width,
+        innerDiameter / info.size.height,
+      );
+      canvas.scale(fitScale);
+      canvas.translate(-info.size.width / 2, -info.size.height / 2);
+      canvas.drawPicture(info.picture);
+      canvas.restore();
+      canvas.restore();
+    } else if (localAsset != null) {
+      final center = side / 2;
+      canvas.translate(center, center);
+      canvas.scale(1.02);
+      final fitScale = math.max(
+        side / info.size.width,
+        side / info.size.height,
+      );
+      canvas.scale(fitScale);
+      canvas.translate(-info.size.width / 2, -info.size.height / 2);
+      canvas.drawPicture(info.picture);
+    } else {
+      canvas
+        ..scale(pixels / info.size.width, pixels / info.size.height)
+        ..drawPicture(info.picture);
+    }
     final picture = recorder.endRecording();
     final ui.Image rendered;
     try {
